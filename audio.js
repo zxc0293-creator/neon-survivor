@@ -1,6 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR - Synthwave Audio Engine (audio.js)
-   Web Audio API 기반 BGM(일반/보스전) & 효과음 합성기
+   NEON CORE SURVIVOR v5.2.5 - Synthwave Audio Engine (audio.js)
+   5개 바이옴 전용 BGM / 피버 가속 / 보석 연속 음정 상승 /
+   다층 네온 효과음 / 컴프레서 & 모바일 백그라운드 자동 정지
    ========================================================= */
 
 window.SoundEngine = (() => {
@@ -12,468 +13,558 @@ window.SoundEngine = (() => {
 
   let bgmEnabled = true;
   let sfxEnabled = true;
-  let bgmRunning = false;
-  let bgmMode = 'normal'; // 'normal' | 'boss'
+  let bgmActive = false;
+  let bgmMode = 'normal';     // 'normal' | 'boss'
+  let currentBiome = 'neon_grid';
+  let feverActive = false;
 
-  let stepIndex = 0;
-  let nextNoteTime = 0;
-  let schedulerId = null;
+  let stepIdx = 0;
+  let bgmTimer = null;
 
-  // 효과음 과부하(클리핑) 방지용 마지막 재생 시각 기록
+  // 연사·다중 히트 쓰로틀링 & 보석 음정 콤보
   const lastPlayed = {};
+  let xpComboStep = 0;
+  let lastXpTime = 0;
 
-  // 음계 주파수 헬퍼 (MIDI 노트 -> Hz)
-  function midiToFreq(m) {
-    return 440 * Math.pow(2, (m - 69) / 12);
+  // 보석 연속 획득 시 올라가는 네온 펜타토닉/메이저 음계 (MIDI)
+  const XP_SCALE = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96, 98];
+
+  // =========================================================
+  // 5개 바이옴 + 보스전 전용 신스웨이브 트랙 데이터 (16스텝 패턴)
+  // =========================================================
+  const TRACKS = {
+    // 1구역: 네온 그리드 (경쾌한 레트로 신스웨이브, A minor)
+    neon_grid: {
+      bpm: 126,
+      bassWave: 'sawtooth',
+      leadWave: 'square',
+      bassCutoff: 520,
+      leadCutoff: 2400,
+      bass: [45, 0, 45, 45, 48, 0, 48, 0, 41, 0, 41, 41, 43, 0, 40, 0],
+      lead: [69, 0, 72, 0, 76, 72, 0, 79, 77, 0, 76, 0, 74, 72, 71, 0],
+      kick: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0],
+      snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      hat:  [1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1]
+    },
+
+    // 2구역: 빙결 섹터 (영롱한 크리스탈 아르페지오, D minor)
+    cryo_sector: {
+      bpm: 114,
+      bassWave: 'triangle',
+      leadWave: 'sine',
+      bassCutoff: 420,
+      leadCutoff: 3400,
+      bass: [38, 0, 0, 38, 41, 0, 0, 41, 45, 0, 0, 45, 43, 0, 40, 0],
+      lead: [74, 77, 81, 86, 81, 77, 74, 0, 76, 79, 84, 88, 84, 79, 76, 0],
+      kick: [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+      snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      hat:  [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1]
+    },
+
+    // 3구역: 고압 발전소 (강렬한 일렉트로 인더스트리얼, E Phrygian)
+    volt_foundry: {
+      bpm: 136,
+      bassWave: 'sawtooth',
+      leadWave: 'sawtooth',
+      bassCutoff: 760,
+      leadCutoff: 2800,
+      bass: [40, 40, 0, 41, 40, 0, 43, 40, 40, 40, 0, 45, 43, 41, 40, 0],
+      lead: [64, 0, 65, 64, 71, 0, 72, 71, 64, 0, 67, 65, 64, 62, 64, 0],
+      kick: [1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0],
+      snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1],
+      hat:  [1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1]
+    },
+
+    // 4구역: 부식 늪지 (몽환적인 애시드 신스, G Dorian)
+    toxic_mire: {
+      bpm: 118,
+      bassWave: 'sawtooth',
+      leadWave: 'triangle',
+      bassCutoff: 640,
+      leadCutoff: 1900,
+      bass: [43, 0, 43, 46, 0, 43, 48, 0, 43, 0, 50, 48, 46, 0, 41, 0],
+      lead: [67, 0, 70, 0, 72, 0, 70, 74, 0, 72, 0, 70, 67, 0, 65, 0],
+      kick: [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0],
+      snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      hat:  [1, 0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0, 1]
+    },
+
+    // 5구역: 심연의 일식 (웅장한 최종 결전풍, C minor)
+    void_eclipse: {
+      bpm: 142,
+      bassWave: 'sawtooth',
+      leadWave: 'square',
+      bassCutoff: 680,
+      leadCutoff: 3000,
+      bass: [36, 36, 48, 36, 39, 39, 51, 39, 44, 44, 56, 44, 43, 43, 55, 43],
+      lead: [72, 0, 75, 79, 80, 0, 79, 75, 74, 0, 72, 70, 72, 75, 79, 84],
+      kick: [1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+      snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1],
+      hat:  [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1]
+    },
+
+    // 보스전 전용 (긴박한 하이템포 사이버 록)
+    boss: {
+      bpm: 150,
+      bassWave: 'sawtooth',
+      leadWave: 'sawtooth',
+      bassCutoff: 850,
+      leadCutoff: 3200,
+      bass: [38, 38, 50, 38, 38, 38, 49, 38, 36, 36, 48, 36, 41, 41, 43, 45],
+      lead: [74, 0, 74, 77, 81, 0, 80, 77, 74, 72, 74, 79, 81, 84, 86, 0],
+      kick: [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0],
+      snare: [0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1],
+      hat:  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+    }
+  };
+
+  function midiToFreq(midi) {
+    return 440 * Math.pow(2, (midi - 69) / 12);
   }
 
-  // 일반전 신스웨이브 패턴 (A minor, 16스텝 x 4마디 = 64스텝, 132 BPM)
-  const NORMAL_BASS_ROOTS = [
-    45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 48, 47, // Am
-    41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 43, 45, // F
-    48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 50, 48, // C
-    43, 43, 43, 43, 43, 43, 43, 43, 40, 40, 40, 40, 40, 43, 45, 47  // G -> E
-  ];
-
-  const NORMAL_ARP = [
-    69, 0, 72, 0, 76, 0, 72, 76, 81, 0, 76, 0, 72, 0, 76, 72,
-    65, 0, 69, 0, 72, 0, 69, 72, 77, 0, 72, 0, 69, 0, 72, 69,
-    72, 0, 76, 0, 79, 0, 76, 79, 84, 0, 79, 0, 76, 0, 79, 76,
-    67, 0, 71, 0, 74, 0, 71, 74, 76, 0, 79, 0, 76, 74, 71, 0
-  ];
-
-  // 보스전 하이텐션 패턴 (E Phrygian, 32스텝 루프, 148 BPM)
-  const BOSS_BASS = [
-    40, 40, 52, 40, 40, 40, 52, 41, 40, 40, 52, 40, 43, 43, 41, 40,
-    40, 40, 52, 40, 41, 41, 53, 41, 43, 43, 55, 43, 47, 46, 43, 41
-  ];
-
-  const BOSS_LEAD = [
-    76, 0, 77, 76, 0, 79, 0, 77, 76, 0, 72, 0, 76, 77, 79, 0,
-    83, 0, 81, 79, 0, 77, 76, 0, 79, 0, 83, 0, 84, 83, 79, 77
-  ];
+  function createNoiseBuffer(audioCtx) {
+    const length = audioCtx.sampleRate * 0.5;
+    const buffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    return buffer;
+  }
 
   function init() {
     if (!ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return false;
+      if (!AudioCtx) return;
       ctx = new AudioCtx();
 
-      // 마스터 컴프레서로 다중 효과음 출력 안정화
+      // 마스터 컴프레서 (모바일 스피커 클리핑·찢어짐 방지)
       const compressor = ctx.createDynamicsCompressor();
-      compressor.threshold.value = -14;
-      compressor.knee.value = 18;
-      compressor.ratio.value = 6;
-      compressor.attack.value = 0.005;
-      compressor.release.value = 0.12;
+      compressor.threshold.setValueAtTime(-16, ctx.currentTime);
+      compressor.knee.setValueAtTime(18, ctx.currentTime);
+      compressor.ratio.setValueAtTime(6, ctx.currentTime);
+      compressor.attack.setValueAtTime(0.005, ctx.currentTime);
+      compressor.release.setValueAtTime(0.12, ctx.currentTime);
 
       masterGain = ctx.createGain();
-      masterGain.gain.value = 0.72;
+      masterGain.gain.setValueAtTime(0.85, ctx.currentTime);
 
       bgmGain = ctx.createGain();
-      bgmGain.gain.value = bgmEnabled ? 0.30 : 0;
+      bgmGain.gain.setValueAtTime(bgmEnabled ? 0.24 : 0, ctx.currentTime);
 
       sfxGain = ctx.createGain();
-      sfxGain.gain.value = sfxEnabled ? 0.48 : 0;
+      sfxGain.gain.setValueAtTime(sfxEnabled ? 0.52 : 0, ctx.currentTime);
 
       bgmGain.connect(compressor);
       sfxGain.connect(compressor);
       compressor.connect(masterGain);
       masterGain.connect(ctx.destination);
 
-      // 화이트 노이즈 버퍼 1회 생성 (드럼/폭발 공용)
-      const len = ctx.sampleRate * 1.0;
-      noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
-      const data = noiseBuffer.getChannelData(0);
-      for (let i = 0; i < len; i++) {
-        data[i] = Math.random() * 2 - 1;
-      }
+      noiseBuffer = createNoiseBuffer(ctx);
     }
 
-    if (ctx.state === 'suspended') {
+    if (ctx && ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
     }
-    return true;
+  }
+
+  // 모바일 앱 전환 / 화면 꺼짐 시 백그라운드 끊김 방지
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return;
+    if (document.hidden) {
+      if (ctx.state === 'running') ctx.suspend().catch(() => {});
+    } else if (bgmActive || sfxEnabled) {
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    }
+  });
+
+  // =========================================================
+  // HUD 자동 동기화 (engine.js 수정 없이 바이옴·피버 실시간 감지)
+  // =========================================================
+  function syncEnvironmentFromHud() {
+    const pill = document.getElementById('biomePill');
+    if (pill && pill.textContent) {
+      const t = pill.textContent;
+      if (t.includes('빙결')) currentBiome = 'cryo_sector';
+      else if (t.includes('발전소')) currentBiome = 'volt_foundry';
+      else if (t.includes('늪지')) currentBiome = 'toxic_mire';
+      else if (t.includes('심연')) currentBiome = 'void_eclipse';
+      else currentBiome = 'neon_grid';
+    }
+    const fw = document.getElementById('feverWrap');
+    feverActive = !!(fw && fw.classList.contains('active'));
   }
 
   // =========================================================
-  // BGM 신스 악기 & 스텝 시퀀서
+  // 기본 신스 & 드럼 합성 헬퍼
   // =========================================================
-  function playKick(time, punch = 1) {
+  function playTone(freq, type, startTime, duration, volume, dest, opts = {}) {
+    if (!ctx || !dest || freq <= 0) return;
     const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(145 * punch, time);
-    osc.frequency.exponentialRampToValueAtTime(38, time + 0.11);
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, startTime);
 
-    g.gain.setValueAtTime(0.75, time);
-    g.gain.exponentialRampToValueAtTime(0.001, time + 0.14);
+    if (opts.endFreq) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.endFreq), startTime + duration);
+    }
 
-    osc.connect(g);
-    g.connect(bgmGain);
-    osc.start(time);
-    osc.stop(time + 0.15);
+    let node = osc;
+    if (opts.cutoff) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = opts.filterType || 'lowpass';
+      filter.frequency.setValueAtTime(opts.cutoff, startTime);
+      if (opts.q) filter.Q.setValueAtTime(opts.q, startTime);
+      if (opts.endCutoff) {
+        filter.frequency.exponentialRampToValueAtTime(Math.max(80, opts.endCutoff), startTime + duration);
+      }
+      osc.connect(filter);
+      node = filter;
+    }
+
+    const attack = opts.attack || 0.006;
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(volume, startTime + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+    node.connect(gain);
+    gain.connect(dest);
+
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.02);
   }
 
-  function playSnare(time) {
-    if (!noiseBuffer) return;
+  function playNoise(startTime, duration, volume, dest, opts = {}) {
+    if (!ctx || !noiseBuffer || !dest) return;
     const src = ctx.createBufferSource();
     src.buffer = noiseBuffer;
 
     const filter = ctx.createBiquadFilter();
-    filter.type = 'highpass';
-    filter.frequency.value = 1100;
+    filter.type = opts.filterType || 'bandpass';
+    filter.frequency.setValueAtTime(opts.freq || 1800, startTime);
+    if (opts.endFreq) {
+      filter.frequency.exponentialRampToValueAtTime(Math.max(80, opts.endFreq), startTime + duration);
+    }
+    if (opts.q) filter.Q.setValueAtTime(opts.q, startTime);
 
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.32, time);
-    g.gain.exponentialRampToValueAtTime(0.001, time + 0.11);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(volume, startTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
     src.connect(filter);
-    filter.connect(g);
-    g.connect(bgmGain);
-    src.start(time);
-    src.stop(time + 0.12);
+    filter.connect(gain);
+    gain.connect(dest);
+
+    src.start(startTime);
+    src.stop(startTime + duration + 0.02);
   }
 
-  function playHihat(time, accent = false) {
-    if (!noiseBuffer) return;
-    const src = ctx.createBufferSource();
-    src.buffer = noiseBuffer;
+  // =========================================================
+  // BGM 시퀀서 (바이옴별 5트랙 + 보스전 + 피버 가속)
+  // =========================================================
+  function scheduleBgmStep() {
+    if (!bgmActive || !bgmEnabled) return;
 
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'highpass';
-    filter.frequency.value = 6500;
+    syncEnvironmentFromHud();
 
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(accent ? 0.14 : 0.07, time);
-    g.gain.exponentialRampToValueAtTime(0.001, time + (accent ? 0.06 : 0.03));
+    const trackKey = bgmMode === 'boss' ? 'boss' : (TRACKS[currentBiome] ? currentBiome : 'neon_grid');
+    const tr = TRACKS[trackKey];
+    const effectiveBpm = tr.bpm * (feverActive ? 1.13 : 1.0);
+    const stepSec = 60 / effectiveBpm / 4; // 16분음표 길이
 
-    src.connect(filter);
-    filter.connect(g);
-    g.connect(bgmGain);
-    src.start(time);
-    src.stop(time + 0.07);
-  }
+    if (ctx && ctx.state === 'running' && !document.hidden) {
+      const now = ctx.currentTime + 0.02;
+      const idx = stepIdx % 16;
 
-  function playBass(time, midi, dur, isBoss) {
-    const osc = ctx.createOscillator();
-    const filter = ctx.createBiquadFilter();
-    const g = ctx.createGain();
-
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(midiToFreq(midi), time);
-
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(isBoss ? 920 : 680, time);
-    filter.frequency.exponentialRampToValueAtTime(210, time + dur);
-    filter.Q.value = isBoss ? 4.5 : 2.5;
-
-    g.gain.setValueAtTime(0.28, time);
-    g.gain.exponentialRampToValueAtTime(0.001, time + dur);
-
-    osc.connect(filter);
-    filter.connect(g);
-    g.connect(bgmGain);
-    osc.start(time);
-    osc.stop(time + dur + 0.01);
-  }
-
-  function playLead(time, midi, dur, isBoss) {
-    const osc = ctx.createOscillator();
-    const filter = ctx.createBiquadFilter();
-    const g = ctx.createGain();
-
-    osc.type = isBoss ? 'sawtooth' : 'square';
-    osc.frequency.setValueAtTime(midiToFreq(midi), time);
-
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(isBoss ? 2600 : 1900, time);
-    filter.frequency.exponentialRampToValueAtTime(600, time + dur);
-
-    g.gain.setValueAtTime(isBoss ? 0.15 : 0.12, time);
-    g.gain.exponentialRampToValueAtTime(0.001, time + dur);
-
-    osc.connect(filter);
-    filter.connect(g);
-    g.connect(bgmGain);
-    osc.start(time);
-    osc.stop(time + dur + 0.02);
-  }
-
-  function scheduleStep(step, time) {
-    const isBoss = bgmMode === 'boss';
-    const bpm = isBoss ? 148 : 132;
-    const stepDur = 60 / bpm / 4;
-
-    if (!isBoss) {
-      const idx = step % 64;
-      const barStep = step % 16;
-
-      // 4-on-the-floor 킥 & 2·4박 스네어 & 오프비트 하이햇
-      if (barStep % 4 === 0) playKick(time, 1.0);
-      if (barStep === 4 || barStep === 12) playSnare(time);
-      if (barStep % 2 === 1) playHihat(time, barStep % 4 === 2);
-      else if (barStep % 4 === 2) playHihat(time, true);
-
-      // 드라이빙 16비트 신스 베이스
-      const bassNote = NORMAL_BASS_ROOTS[idx];
-      if (bassNote) {
-        const oct = (barStep % 2 === 1) ? 12 : 0;
-        playBass(time, bassNote + oct, stepDur * 0.9, false);
+      // 1) 베이스 라인
+      const bassNote = tr.bass[idx];
+      if (bassNote > 0) {
+        const cutoff = tr.bassCutoff * (feverActive ? 1.35 : 1.0);
+        playTone(midiToFreq(bassNote), tr.bassWave, now, stepSec * 0.92, 0.34, bgmGain, {
+          cutoff,
+          endCutoff: cutoff * 0.45,
+          q: currentBiome === 'toxic_mire' ? 6 : 2
+        });
       }
 
-      // 아르페지오 멜로디
-      const arpNote = NORMAL_ARP[idx];
-      if (arpNote) {
-        playLead(time, arpNote, stepDur * 1.45, false);
+      // 2) 리드 / 아르페지오 멜로디
+      const leadNote = tr.lead[idx];
+      if (leadNote > 0) {
+        const lVol = bgmMode === 'boss' ? 0.20 : 0.17;
+        playTone(midiToFreq(leadNote), tr.leadWave, now, stepSec * 1.15, lVol, bgmGain, {
+          cutoff: tr.leadCutoff * (feverActive ? 1.25 : 1.0)
+        });
+        // 피버 발동 시 옥타브 위 반짝이는 신스 레이어 추가!
+        if (feverActive && idx % 2 === 0) {
+          playTone(midiToFreq(leadNote + 12), 'triangle', now, stepSec * 0.7, 0.11, bgmGain);
+        }
       }
-    } else {
-      const idx = step % 32;
-      const barStep = step % 16;
 
-      // 보스전: 더블 킥 & 빠른 하이햇
-      if (barStep % 4 === 0 || barStep === 14) playKick(time, 1.15);
-      if (barStep === 4 || barStep === 12) playSnare(time);
-      playHihat(time, barStep % 2 === 0);
+      // 3) 킥 드럼
+      if (tr.kick[idx]) {
+        playTone(135, 'sine', now, 0.13, 0.46, bgmGain, { endFreq: 38, attack: 0.002 });
+      }
 
-      const bassNote = BOSS_BASS[idx];
-      if (bassNote) playBass(time, bassNote, stepDur * 0.85, true);
+      // 4) 스네어 드럼
+      if (tr.snare[idx]) {
+        playNoise(now, 0.11, 0.22, bgmGain, { filterType: 'highpass', freq: 1100 });
+        playTone(190, 'triangle', now, 0.07, 0.14, bgmGain, { endFreq: 80, attack: 0.002 });
+      }
 
-      const leadNote = BOSS_LEAD[idx];
-      if (leadNote) playLead(time, leadNote, stepDur * 1.3, true);
+      // 5) 하이햇 (피버 시 16비트 셔플 추가)
+      if (tr.hat[idx] || (feverActive && idx % 2 === 1)) {
+        const openHat = feverActive && idx % 4 === 2;
+        playNoise(now, openHat ? 0.075 : 0.032, openHat ? 0.11 : 0.065, bgmGain, {
+          filterType: 'highpass',
+          freq: 6200
+        });
+      }
     }
-  }
 
-  function scheduler() {
-    if (!ctx || !bgmRunning) return;
-    const lookahead = 0.12;
-    while (nextNoteTime < ctx.currentTime + lookahead) {
-      if (bgmEnabled) {
-        scheduleStep(stepIndex, nextNoteTime);
-      }
-      const bpm = bgmMode === 'boss' ? 148 : 132;
-      nextNoteTime += 60 / bpm / 4;
-      stepIndex++;
-    }
+    stepIdx = (stepIdx + 1) % 16;
+    bgmTimer = setTimeout(scheduleBgmStep, Math.max(60, Math.round(stepSec * 1000)));
   }
 
   function startBgm(mode = 'normal') {
-    if (!init()) return;
+    init();
     bgmMode = mode;
-    if (bgmRunning) return;
-    bgmRunning = true;
-    stepIndex = 0;
-    nextNoteTime = ctx.currentTime + 0.05;
-    schedulerId = setInterval(scheduler, 30);
+    bgmActive = true;
+    stepIdx = 0;
+    if (bgmTimer) {
+      clearTimeout(bgmTimer);
+      bgmTimer = null;
+    }
+    if (bgmEnabled) {
+      scheduleBgmStep();
+    }
   }
 
   function stopBgm() {
-    bgmRunning = false;
-    if (schedulerId) {
-      clearInterval(schedulerId);
-      schedulerId = null;
+    bgmActive = false;
+    if (bgmTimer) {
+      clearTimeout(bgmTimer);
+      bgmTimer = null;
     }
   }
 
   function setBgmMode(mode) {
-    if (bgmMode === mode) return;
-    bgmMode = mode;
-    stepIndex = 0;
+    bgmMode = mode || 'normal';
   }
 
-  function setBgmEnabled(flag) {
-    bgmEnabled = !!flag;
-    if (bgmGain && ctx) {
-      bgmGain.gain.setTargetAtTime(bgmEnabled ? 0.30 : 0, ctx.currentTime, 0.04);
-    }
+  function setBiome(biomeId) {
+    if (TRACKS[biomeId]) currentBiome = biomeId;
   }
 
-  function setSfxEnabled(flag) {
-    sfxEnabled = !!flag;
-    if (sfxGain && ctx) {
-      sfxGain.gain.setTargetAtTime(sfxEnabled ? 0.48 : 0, ctx.currentTime, 0.03);
-    }
+  function setFever(isActive) {
+    feverActive = !!isActive;
   }
 
   function toggleBgm() {
-    init();
-    setBgmEnabled(!bgmEnabled);
+    bgmEnabled = !bgmEnabled;
+    if (ctx && bgmGain) {
+      bgmGain.gain.setTargetAtTime(bgmEnabled ? 0.24 : 0, ctx.currentTime, 0.03);
+    }
+    if (bgmEnabled && bgmActive && !bgmTimer) {
+      scheduleBgmStep();
+    } else if (!bgmEnabled && bgmTimer) {
+      clearTimeout(bgmTimer);
+      bgmTimer = null;
+    }
     return bgmEnabled;
   }
 
   function toggleSfx() {
-    init();
-    setSfxEnabled(!sfxEnabled);
+    sfxEnabled = !sfxEnabled;
+    if (ctx && sfxGain) {
+      sfxGain.gain.setTargetAtTime(sfxEnabled ? 0.52 : 0, ctx.currentTime, 0.02);
+    }
     return sfxEnabled;
   }
 
   // =========================================================
-  // 전투 & UI 효과음 합성 (SFX)
+  // 다층 네온 효과음 (SFX) — 랜덤 피치 & 보석 음계 상승 포함
   // =========================================================
-  function canPlay(key, minMs) {
-    const now = performance.now();
-    if (lastPlayed[key] && now - lastPlayed[key] < minMs) return false;
-    lastPlayed[key] = now;
-    return true;
-  }
-
-  function tone(type, f1, f2, dur, vol, delay = 0) {
-    const t = ctx.currentTime + delay;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(f1, t);
-    if (f2 !== f1) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
-
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-
-    osc.connect(g);
-    g.connect(sfxGain);
-    osc.start(t);
-    osc.stop(t + dur + 0.01);
-  }
-
-  function noiseBurst(dur, vol, filterFreq = 800, filterType = 'lowpass', delay = 0) {
-    if (!noiseBuffer) return;
-    const t = ctx.currentTime + delay;
-    const src = ctx.createBufferSource();
-    src.buffer = noiseBuffer;
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = filterType;
-    filter.frequency.setValueAtTime(filterFreq, t);
-
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-
-    src.connect(filter);
-    filter.connect(g);
-    g.connect(sfxGain);
-    src.start(t);
-    src.stop(t + dur + 0.01);
-  }
+  const THROTTLE_MS = {
+    shoot: 45,
+    hit: 38,
+    crit: 55,
+    kill: 45,
+    xp: 35,
+    explosion: 65,
+    thunder: 75,
+    laser: 120
+  };
 
   function play(name) {
     if (!sfxEnabled) return;
-    if (!ctx && !init()) return;
-    if (ctx.state === 'suspended') return;
+    if (!ctx) init();
+    if (!ctx || ctx.state !== 'running') return;
+
+    const nowMs = performance.now();
+    const minGap = THROTTLE_MS[name] || 0;
+    if (minGap > 0 && nowMs - (lastPlayed[name] || 0) < minGap) return;
+    lastPlayed[name] = nowMs;
+
+    const t = ctx.currentTime;
+    const jitter = 0.90 + Math.random() * 0.20; // ±10% 미세 피치 흔들림
 
     switch (name) {
-      case 'shoot':
-        if (!canPlay('shoot', 55)) return;
-        tone('triangle', 760, 260, 0.06, 0.18);
+      case 'shoot': {
+        playTone(680 * jitter, 'square', t, 0.065, 0.13, sfxGain, {
+          endFreq: 210 * jitter, cutoff: 2600, attack: 0.002
+        });
         break;
+      }
 
-      case 'hit':
-        if (!canPlay('hit', 45)) return;
-        tone('square', 220, 110, 0.04, 0.10);
+      case 'hit': {
+        playTone(300 * jitter, 'triangle', t, 0.045, 0.14, sfxGain, {
+          endFreq: 110, attack: 0.002
+        });
         break;
+      }
 
       case 'crit':
-        if (!canPlay('crit', 55)) return;
-        tone('sawtooth', 980, 520, 0.07, 0.16);
+      case 'shatter': {
+        // 치명타 / 빙결 파쇄: 날카로운 크리스탈 스냅 + 하이 핑
+        playTone(1240 * jitter, 'triangle', t, 0.10, 0.22, sfxGain, { endFreq: 1960 * jitter, attack: 0.002 });
+        playTone(620 * jitter, 'sawtooth', t, 0.08, 0.14, sfxGain, { endFreq: 240, cutoff: 3200 });
+        playNoise(t, 0.055, 0.14, sfxGain, { filterType: 'highpass', freq: 3800 });
         break;
+      }
 
-      case 'kill':
-        if (!canPlay('kill', 45)) return;
-        tone('sawtooth', 320, 90, 0.08, 0.16);
+      case 'kill': {
+        playTone(440 * jitter, 'sine', t, 0.085, 0.16, sfxGain, { endFreq: 150, attack: 0.002 });
+        playNoise(t, 0.05, 0.10, sfxGain, { filterType: 'bandpass', freq: 1400 });
         break;
+      }
 
-      case 'xp':
-        if (!canPlay('xp', 38)) return;
-        tone('sine', 880 + Math.random() * 240, 1320, 0.06, 0.13);
+      case 'xp': {
+        // 연속 획득 시 도-레-미-파-솔 음정 상승!
+        if (nowMs - lastXpTime < 580) {
+          xpComboStep = Math.min(XP_SCALE.length - 1, xpComboStep + 1);
+        } else {
+          xpComboStep = 0;
+        }
+        lastXpTime = nowMs;
+        const f = midiToFreq(XP_SCALE[xpComboStep]);
+        playTone(f, 'sine', t, 0.09, 0.16, sfxGain, { endFreq: f * 1.06, attack: 0.003 });
+        playTone(f * 2, 'triangle', t + 0.015, 0.06, 0.06, sfxGain);
         break;
+      }
 
-      case 'pickup':
-        if (!canPlay('pickup', 80)) return;
-        tone('sine', 523, 1046, 0.14, 0.24);
-        tone('triangle', 784, 1568, 0.16, 0.18, 0.06);
+      case 'graze': {
+        playTone(1650 * jitter, 'sine', t, 0.07, 0.18, sfxGain, { endFreq: 2350, attack: 0.002 });
         break;
+      }
 
-      case 'levelup':
-        [523, 659, 784, 1046].forEach((f, i) => {
-          tone('triangle', f, f * 1.02, 0.18, 0.22, i * 0.06);
+      case 'pickup': {
+        playTone(659, 'triangle', t, 0.09, 0.20, sfxGain);
+        playTone(880, 'triangle', t + 0.06, 0.13, 0.22, sfxGain);
+        break;
+      }
+
+      case 'levelup': {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((f, i) => {
+          playTone(f, 'triangle', t + i * 0.065, 0.24, 0.24, sfxGain);
         });
         break;
+      }
 
-      case 'evolution':
-        [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => {
-          tone('sawtooth', f, f * 1.01, 0.24, 0.20, i * 0.065);
+      case 'evolution': {
+        // 웅장한 황금 진화 / 피버 / 유물 팡파르
+        const chord = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+        chord.forEach((f, i) => {
+          playTone(f, 'sawtooth', t + i * 0.055, 0.42, 0.18, sfxGain, { cutoff: 2800 });
+          playTone(f * 0.5, 'triangle', t + i * 0.055, 0.44, 0.14, sfxGain);
         });
         break;
+      }
 
-      case 'curse':
-        tone('sawtooth', 165, 92, 0.38, 0.28);
-        tone('square', 123, 73, 0.42, 0.22, 0.05);
+      case 'curse': {
+        // 불길한 저주 트라이톤 화음
+        playTone(220, 'sawtooth', t, 0.34, 0.22, sfxGain, { endFreq: 155, cutoff: 900 });
+        playTone(311, 'sawtooth', t + 0.05, 0.34, 0.18, sfxGain, { endFreq: 210, cutoff: 800 });
         break;
+      }
 
-      case 'boss':
-        tone('sawtooth', 180, 120, 0.35, 0.30, 0);
-        tone('sawtooth', 160, 100, 0.45, 0.30, 0.36);
+      case 'hurt': {
+        playTone(170, 'sawtooth', t, 0.19, 0.30, sfxGain, { endFreq: 55, cutoff: 750, attack: 0.002 });
+        playNoise(t, 0.12, 0.20, sfxGain, { filterType: 'lowpass', freq: 900 });
         break;
+      }
 
-      case 'shockwave':
-        tone('sine', 190, 36, 0.38, 0.42);
-        noiseBurst(0.28, 0.28, 900, 'bandpass');
+      case 'shield': {
+        playTone(980, 'sine', t, 0.18, 0.22, sfxGain, { endFreq: 1480 });
+        playTone(490, 'triangle', t, 0.20, 0.16, sfxGain, { endFreq: 740 });
         break;
-
-      case 'dash':
-        noiseBurst(0.14, 0.22, 1800, 'highpass');
-        tone('sine', 420, 880, 0.11, 0.16);
-        break;
-
-      case 'timestop':
-        tone('sine', 960, 120, 0.48, 0.32);
-        tone('triangle', 480, 70, 0.52, 0.24, 0.05);
-        break;
-
-      case 'laser':
-        if (!canPlay('laser', 140)) return;
-        tone('sawtooth', 620, 460, 0.18, 0.16);
-        break;
-
-      case 'thunder':
-        if (!canPlay('thunder', 90)) return;
-        noiseBurst(0.16, 0.28, 2200, 'highpass');
-        tone('sawtooth', 520, 110, 0.14, 0.18);
-        break;
+      }
 
       case 'explosion':
-        if (!canPlay('explosion', 75)) return;
-        tone('sine', 130, 32, 0.22, 0.30);
-        noiseBurst(0.20, 0.26, 650, 'lowpass');
+      case 'overload': {
+        // 묵직한 서브 베이스 + 폭발 필터 노이즈
+        playTone(135 * jitter, 'sine', t, 0.26, 0.34, sfxGain, { endFreq: 34, attack: 0.003 });
+        playNoise(t, 0.24, 0.28, sfxGain, { filterType: 'lowpass', freq: 1400, endFreq: 160 });
         break;
+      }
 
-      case 'shield':
-        tone('sine', 1100, 1760, 0.16, 0.26);
+      case 'thunder': {
+        // 날카로운 전격 크랙 + 다운 스윕
+        playNoise(t, 0.15, 0.24, sfxGain, { filterType: 'bandpass', freq: 3400, endFreq: 900, q: 2.5 });
+        playTone(980 * jitter, 'sawtooth', t, 0.12, 0.16, sfxGain, { endFreq: 180, cutoff: 3200 });
         break;
+      }
 
-      case 'hurt':
-        if (!canPlay('hurt', 120)) return;
-        tone('sawtooth', 150, 62, 0.16, 0.32);
+      case 'laser': {
+        playTone(420, 'sawtooth', t, 0.30, 0.18, sfxGain, { endFreq: 760, cutoff: 2600 });
+        playTone(840, 'sine', t, 0.28, 0.12, sfxGain, { endFreq: 1120 });
         break;
+      }
 
-      case 'gameover':
-        [392, 349, 311, 220].forEach((f, i) => {
-          tone('sawtooth', f, f * 0.88, 0.28, 0.22, i * 0.14);
+      case 'shockwave': {
+        playTone(260, 'sine', t, 0.34, 0.34, sfxGain, { endFreq: 42, attack: 0.004 });
+        playNoise(t, 0.22, 0.22, sfxGain, { filterType: 'bandpass', freq: 950, endFreq: 220 });
+        break;
+      }
+
+      case 'timestop': {
+        // 시간 정지 테이프 다운 스윕 + 얼음 종소리
+        playTone(880, 'triangle', t, 0.42, 0.24, sfxGain, { endFreq: 110, cutoff: 2200 });
+        playTone(1760, 'sine', t + 0.04, 0.32, 0.14, sfxGain, { endFreq: 1320 });
+        break;
+      }
+
+      case 'boss': {
+        // 사이버 경고 사이렌 2연타
+        for (let i = 0; i < 2; i++) {
+          const st = t + i * 0.22;
+          playTone(320, 'sawtooth', st, 0.19, 0.25, sfxGain, { endFreq: 540, cutoff: 1800 });
+        }
+        break;
+      }
+
+      case 'gameover': {
+        const down = [392, 349.23, 311.13, 261.63];
+        down.forEach((f, i) => {
+          playTone(f, 'sawtooth', t + i * 0.14, 0.32, 0.22, sfxGain, { cutoff: 1100 });
         });
+        break;
+      }
+
+      default:
         break;
     }
   }
 
   return {
     init,
+    play,
     startBgm,
     stopBgm,
     setBgmMode,
-    setBgmEnabled,
-    setSfxEnabled,
+    setBiome,
+    setFever,
     toggleBgm,
-    toggleSfx,
-    isBgmEnabled: () => bgmEnabled,
-    isSfxEnabled: () => sfxEnabled,
-    play
+    toggleSfx
   };
 })();
