@@ -2,13 +2,21 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>네온 코어 서바이버 v5.0 (Neon Core Survivor)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#050814" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>네온 코어 서바이버 v5.2</title>
+  <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <!-- 메인 게임 캔버스 -->
   <canvas id="gameCanvas"></canvas>
+
+  <!-- 원소 폭주(피버) 발동 시 화면 테두리 네온 효과 -->
+  <div id="feverFrame" class="fever-frame hidden"></div>
 
   <!-- 진화 순간 전체화면 컷인 연출 -->
   <div id="evoCutin" class="evo-cutin hidden">
@@ -21,23 +29,26 @@
     </div>
   </div>
 
-  <!-- 인게임 HUD -->
+  <!-- =========================================================
+       모바일 최적화 슬림 인게임 HUD (시야 최대화)
+       ========================================================= -->
   <div id="hud" class="hidden">
-    <!-- 좌측 상단: 체력, 경험치, 스테이지, 장착 슬롯 바 -->
+    <!-- 좌측 상단: 초슬림 정보 바 (WPN/PAS 슬롯 숨김 -> 일시정지에서 확인) -->
     <div class="hud-left">
       <div class="hud-row">
-        <span class="badge level-badge">LV. <strong id="levelText">1</strong></span>
-        <span class="badge stage-badge">STAGE <strong id="stageText">1 / 60</strong></span>
+        <span class="badge level-badge">LV.<strong id="levelText">1</strong></span>
+        <span class="badge stage-badge">ST.<strong id="stageText">1/60</strong></span>
         <span class="badge timer-badge" id="timerText">00:00</span>
+        <span class="badge biome-badge" id="biomePill">🌐 네온</span>
         <span class="badge mode-badge hidden" id="modeBadge">HARD</span>
       </div>
 
-      <!-- HP & 실드 & 부활 바 -->
+      <!-- HP 바 -->
       <div class="bar-wrap hp-wrap">
         <div class="bar-fill hp-fill" id="hpFill"></div>
         <span class="bar-text" id="hpText">120 / 120</span>
-        <span class="shield-pill hidden" id="shieldIndicator">🛡️ 실드</span>
-        <span class="revive-pill hidden" id="reviveIndicator">💖 x1</span>
+        <span class="shield-pill hidden" id="shieldIndicator">🛡️</span>
+        <span class="revive-pill hidden" id="reviveIndicator">💖1</span>
       </div>
 
       <!-- XP 바 -->
@@ -46,41 +57,33 @@
         <span class="bar-text xp-text" id="xpText">XP 0%</span>
       </div>
 
-      <!-- 처치 · 코어 · 저주 현황 -->
+      <!-- 원소 폭주(피버) 초슬림 게이지 -->
+      <div id="feverWrap" class="bar-wrap fever-wrap">
+        <div class="bar-fill fever-fill" id="feverFill"></div>
+        <span class="bar-text fever-text" id="feverText">⚡ OVERDRIVE 0%</span>
+      </div>
+
+      <!-- 처치 · 코어 · 콤보 · 저주 1줄 통합 -->
       <div class="hud-subrow">
-        <span>💀 <strong id="killText">0</strong></span>
-        <span class="core-inline">💠 <strong id="runCoreText">0</strong></span>
-        <span id="curseBadge" class="curse-pill hidden">☠ 저주 <strong id="curseCount">0</strong></span>
+        <span>💀<strong id="killText">0</strong></span>
+        <span class="core-inline">💠<strong id="runCoreText">0</strong></span>
+        <span id="comboInline" class="combo-pill hidden">🔥<strong id="comboCount">0</strong></span>
+        <span id="curseBadge" class="curse-pill hidden">☠<strong id="curseCount">0</strong></span>
       </div>
+    </div>
 
-      <!-- 상시 슬롯 HUD (무기 6칸 / 패시브 6칸) -->
-      <div class="slot-hud">
-        <div class="slot-row">
-          <span class="slot-label">WPN</span>
-          <div id="weaponSlots" class="slot-cells"></div>
-        </div>
-        <div class="slot-row">
-          <span class="slot-label">PAS</span>
-          <div id="passiveSlots" class="slot-cells"></div>
-        </div>
-      </div>
-
-      <!-- 킬 콤보 버프 HUD -->
-      <div id="comboHud" class="combo-hud hidden">
-        <div class="combo-top">
-          <span class="combo-num"><strong id="comboCount">0</strong> COMBO</span>
-          <span id="comboBuffText" class="combo-buff">이속 +0% · 공속 +0%</span>
-        </div>
-        <div class="combo-bar-wrap">
-          <div id="comboBarFill" class="combo-bar-fill"></div>
-        </div>
+    <!-- 우측 상단: 일시정지 버튼 1개 + 소형 반투명 미니맵 -->
+    <div class="hud-right">
+      <button id="btnPause" class="pause-fab" title="일시정지 및 빌드 확인">⏸</button>
+      <div class="minimap-frame">
+        <canvas id="minimapCanvas" width="88" height="88"></canvas>
       </div>
     </div>
 
     <!-- 중앙 상단: 보스 체력 & 실드 바 -->
     <div id="bossHud" class="boss-hud hidden">
       <div class="boss-header">
-        <span id="bossTag" class="boss-tag">WARNING // BOSS</span>
+        <span id="bossTag" class="boss-tag">BOSS</span>
         <span id="bossName" class="boss-name">OMEGA SENTINEL</span>
       </div>
       <div class="bar-wrap boss-bar-wrap">
@@ -90,70 +93,57 @@
       </div>
     </div>
 
-    <!-- 우측 상단: 컨트롤 버튼 + 미니맵 -->
-    <div class="hud-right">
-      <div class="hud-controls">
-        <button id="btnBgm" class="icon-btn active" title="배경음악 켜기/끄기">🎵 BGM</button>
-        <button id="btnSfx" class="icon-btn active" title="효과음 켜기/끄기">🔊 SFX</button>
-        <button id="btnPause" class="icon-btn" title="일시정지 및 빌드 확인 (P / ESC)">⏸</button>
-      </div>
-      <div class="minimap-frame">
-        <canvas id="minimapCanvas" width="132" height="132"></canvas>
-      </div>
-    </div>
-
-    <!-- 중앙 알림 배너 (보스 출현, 웨이브 이벤트, 유물 획득 등) -->
+    <!-- 중앙 알림 배너 (HUD와 겹치지 않는 전용 높이) -->
     <div id="alertBanner" class="alert-banner hidden"></div>
 
-    <!-- 하단 중앙: 액티브 스킬 바 -->
+    <!-- 하단 모바일 터치 액티브 스킬 바 (로비에서 장착한 2개) -->
     <div class="skill-bar">
-      <button id="skillShockwave" class="skill-btn ready" data-skill="shockwave">
-        <div class="skill-cd-overlay" id="cdShockwave"></div>
-        <span class="skill-icon">💥</span>
-        <span class="skill-name">충격파</span>
-        <span class="skill-key">SPACE</span>
+      <button id="skillBtn0" class="skill-btn ready">
+        <div class="skill-cd-overlay" id="cdSkill0"></div>
+        <span class="skill-icon" id="iconSkill0">💥</span>
+        <span class="skill-name" id="nameSkill0">전격 충격파</span>
       </button>
 
-      <button id="skillDash" class="skill-btn locked" data-skill="dash">
-        <div class="skill-cd-overlay" id="cdDash"></div>
-        <span class="skill-icon">💨</span>
-        <span class="skill-name">대시</span>
-        <span class="skill-key">SHIFT</span>
-      </button>
-
-      <button id="skillTimestop" class="skill-btn locked" data-skill="timestop">
-        <div class="skill-cd-overlay" id="cdTimestop"></div>
-        <span class="skill-icon">⏳</span>
-        <span class="skill-name">시간정지</span>
-        <span class="skill-key">E</span>
+      <button id="skillBtn1" class="skill-btn ready">
+        <div class="skill-cd-overlay" id="cdSkill1"></div>
+        <span class="skill-icon" id="iconSkill1">⏳</span>
+        <span class="skill-name" id="nameSkill1">빙결 정지</span>
       </button>
     </div>
   </div>
 
   <!-- =========================================================
-       시작 로비 오버레이 (캐릭터 선택 / 난이도 / 상점 / 도감)
+       시작 로비 오버레이 (캐릭터 4종 / 액티브 스킬 2슬롯 장착 / 상점 / 도감)
        ========================================================= -->
   <div id="startOverlay" class="overlay">
     <div class="modal start-modal">
       <div class="lobby-topbar">
-        <div class="title-kicker">REBIRTH EDITION // v5.0</div>
+        <div class="title-kicker">MOBILE EDITION // v5.2</div>
         <div class="core-wallet">💠 보유 코어 <strong id="lobbyCoreText">0</strong></div>
       </div>
 
       <h1 class="game-title">NEON CORE <span>SURVIVOR</span></h1>
       <p class="game-desc">
-        4명의 개성 있는 파일럿과 무기 6 · 패시브 6 슬롯 전략으로<br />
+        <strong>원소 연쇄 반응</strong>과 <strong>장착 스킬</strong>로 5개 바이옴을 돌파하고<br />
         60스테이지 최종 보스 <strong>이클립스 코어</strong>를 격파하세요!
       </p>
 
-      <!-- 난이도 선택 (60스테이지 클리어 시 하드 해금) -->
+      <!-- 난이도 토글 -->
       <div id="difficultyToggle" class="difficulty-toggle">
         <button id="btnDiffNormal" class="diff-btn active" data-diff="normal">⚡ NORMAL (60 STAGE)</button>
-        <button id="btnDiffHard" class="diff-btn locked" data-diff="hard">🔥 HARD (60스테이지 클리어 시 해금)</button>
+        <button id="btnDiffHard" class="diff-btn locked" data-diff="hard">🔒 HARD (60스테이지 클리어)</button>
       </div>
 
-      <!-- 4인 캐릭터 선택 그리드 -->
+      <!-- 4인 캐릭터 선택 -->
+      <div class="lobby-sec-title">1. 파일럿 선택</div>
       <div id="charGrid" class="char-grid"></div>
+
+      <!-- 액티브 스킬 2개 장착 -->
+      <div class="lobby-sec-head">
+        <span class="lobby-sec-title">2. 액티브 스킬 장착 (원소 연계)</span>
+        <span id="skillLoadoutCount" class="loadout-pill">2 / 2 장착</span>
+      </div>
+      <div id="skillLoadoutGrid" class="skill-loadout-grid"></div>
 
       <!-- 최고 기록 -->
       <div id="bestRecordBox" class="best-record hidden">
@@ -161,22 +151,22 @@
       </div>
 
       <div class="controls-guide">
-        <div><strong>이동</strong> : WASD / 방향키 / 화면 드래그 &nbsp;|&nbsp; <strong>메뉴</strong> : P / ESC</div>
-        <div><strong>스킬</strong> : Space(충격파) · Shift(대시) · E(시간정지)</div>
+        <div><strong>조작</strong> : 화면 아무 곳이나 드래그 이동 · 하단 터치 스킬 2종</div>
+        <div><strong>팁</strong> : 탄막을 아슬아슬하게 피하면 <strong>GRAZE</strong> (스킬 쿨감 + 피버 충전)</div>
       </div>
 
       <div class="lobby-actions">
-        <button id="btnStart" class="primary-btn">출격하기 (START)</button>
+        <button id="btnStart" class="primary-btn">🚀 출격하기 (START)</button>
         <div class="lobby-sub-actions">
-          <button id="btnOpenShop" class="secondary-btn">💠 코어 영구 강화 상점</button>
-          <button id="btnOpenCodex" class="secondary-btn">📖 진화 · 원소 반응 도감</button>
+          <button id="btnOpenShop" class="secondary-btn">💠 영구 강화 상점</button>
+          <button id="btnOpenCodex" class="secondary-btn">📖 진화·반응 도감</button>
         </div>
       </div>
     </div>
   </div>
 
   <!-- =========================================================
-       레벨업 강화 선택 오버레이 (리롤 / 패스 포함)
+       레벨업 강화 선택 오버레이 (리롤 / 패스)
        ========================================================= -->
   <div id="levelupOverlay" class="overlay hidden">
     <div class="modal levelup-modal">
@@ -188,40 +178,53 @@
       <div id="cardContainer" class="card-container"></div>
       <div class="levelup-footer">
         <button id="btnReroll" class="utility-btn">🎲 리롤 (<span id="rerollCountText">3</span>)</button>
-        <button id="btnPass" class="utility-btn pass-btn">⏭ 패스 (체력 +10% 회복)</button>
+        <button id="btnPass" class="utility-btn pass-btn">⏭ 패스 (체력 +10%)</button>
       </div>
     </div>
   </div>
 
   <!-- =========================================================
-       보스 유물 선택 오버레이 (슬롯 무제한 특수 보상)
+       보스 / 붉은 제단 유물 선택 오버레이
        ========================================================= -->
   <div id="relicOverlay" class="overlay hidden">
     <div class="modal relic-modal">
       <div class="modal-header">
-        <div class="title-kicker relic-kicker">BOSS REWARD // SLOT-FREE</div>
-        <h2>보스 유물 획득!</h2>
-        <p>무기·패시브 슬롯을 차지하지 않는 특수 유물을 하나 선택하세요</p>
+        <div class="title-kicker relic-kicker">RELIC REWARD // SLOT-FREE</div>
+        <h2>특수 유물 획득!</h2>
+        <p>무기·패시브 슬롯을 차지하지 않는 유물을 하나 선택하세요</p>
       </div>
       <div id="relicContainer" class="card-container"></div>
     </div>
   </div>
 
   <!-- =========================================================
-       일시정지 & 빌드 인스펙터 오버레이
+       일시정지 & 빌드 인스펙터 (BGM/SFX 토글 + 모듈 탭 상세보기)
        ========================================================= -->
   <div id="pauseOverlay" class="overlay hidden">
     <div class="modal pause-modal">
       <h2>PAUSED // 빌드 현황</h2>
-      <div id="pauseStats" class="stats-grid"></div>
-      <div class="build-section">
-        <h3>장착된 모듈 · 진화 · 유물 · 저주</h3>
-        <div id="pauseBuild" class="build-list"></div>
+
+      <!-- 인게임에서 옮겨온 사운드 컨트롤 -->
+      <div class="pause-sound-row">
+        <button id="btnBgm" class="sound-toggle-btn active">🎵 BGM 켜짐</button>
+        <button id="btnSfx" class="sound-toggle-btn active">🔊 SFX 켜짐</button>
       </div>
+
+      <div id="pauseStats" class="stats-grid"></div>
+
+      <div class="build-section">
+        <div class="build-head-row">
+          <h3>장착 모듈 · 진화 · 유물 · 저주</h3>
+          <span class="tap-guide">👆 항목을 탭하면 효과 확인</span>
+        </div>
+        <div id="pauseBuild" class="build-list"></div>
+        <div id="pauseDetailBox" class="module-detail-box hidden"></div>
+      </div>
+
       <div class="modal-actions-col">
         <button id="btnResume" class="primary-btn">계속하기</button>
         <div class="modal-actions">
-          <button id="btnPauseCodex" class="secondary-btn">📖 진화·반응 도감</button>
+          <button id="btnPauseCodex" class="secondary-btn">📖 도감</button>
           <button id="btnRestartPause" class="secondary-btn">다시 시작</button>
           <button id="btnLobbyPause" class="secondary-btn">로비로</button>
         </div>
@@ -230,7 +233,7 @@
   </div>
 
   <!-- =========================================================
-       60스테이지 클리어 엔딩 (VICTORY) 오버레이
+       60스테이지 클리어 엔딩 (VICTORY)
        ========================================================= -->
   <div id="victoryOverlay" class="overlay hidden">
     <div class="modal victory-modal">
@@ -243,24 +246,28 @@
       <div id="victoryStats" class="stats-grid"></div>
 
       <div class="build-section">
-        <h3>무기 · 상태이상 · 반응별 딜량 미터기</h3>
+        <h3>무기 · 상태이상 · 원소 반응 딜량 미터기</h3>
         <div id="victoryDamageMeter" class="damage-meter"></div>
       </div>
 
       <div class="build-section">
-        <h3>클리어 최종 빌드</h3>
+        <div class="build-head-row">
+          <h3>클리어 최종 빌드</h3>
+          <span class="tap-guide">👆 탭해서 효과 보기</span>
+        </div>
         <div id="victoryBuild" class="build-list"></div>
+        <div id="victoryDetailBox" class="module-detail-box hidden"></div>
       </div>
 
       <div class="modal-actions">
-        <button id="btnEndless" class="primary-btn">♾ 무한 모드 계속하기 (61+)</button>
+        <button id="btnEndless" class="primary-btn">♾ 무한 모드 계속하기</button>
         <button id="btnLobbyVictory" class="secondary-btn">로비로 돌아가기</button>
       </div>
     </div>
   </div>
 
   <!-- =========================================================
-       게임 오버 오버레이 (딜량 미터기 + 획득 코어)
+       게임 오버 오버레이
        ========================================================= -->
   <div id="gameoverOverlay" class="overlay hidden">
     <div class="modal gameover-modal">
@@ -270,13 +277,17 @@
       <div id="gameoverStats" class="stats-grid"></div>
 
       <div class="build-section">
-        <h3>무기 · 상태이상 · 반응별 딜량 미터기</h3>
+        <h3>무기 · 상태이상 · 원소 반응 딜량 미터기</h3>
         <div id="gameoverDamageMeter" class="damage-meter"></div>
       </div>
 
       <div class="build-section">
-        <h3>최종 빌드</h3>
+        <div class="build-head-row">
+          <h3>최종 빌드</h3>
+          <span class="tap-guide">👆 탭해서 효과 보기</span>
+        </div>
         <div id="gameoverBuild" class="build-list"></div>
+        <div id="gameoverDetailBox" class="module-detail-box hidden"></div>
       </div>
 
       <div class="modal-actions">
@@ -293,27 +304,27 @@
     <div class="modal shop-modal">
       <div class="lobby-topbar">
         <h2>💠 코어 영구 강화 상점</h2>
-        <div class="core-wallet">보유 코어 <strong id="shopCoreText">0</strong></div>
+        <div class="core-wallet">보유 <strong id="shopCoreText">0</strong></div>
       </div>
-      <p class="game-desc">런마다 획득한 네온 코어로 모든 캐릭터의 기초 성능을 영구 강화합니다.</p>
+      <p class="game-desc">런마다 모은 네온 코어로 모든 캐릭터의 기초 성능을 영구 강화합니다.</p>
       <div id="shopGrid" class="shop-grid"></div>
       <div class="modal-actions">
-        <button id="btnShopReset" class="secondary-btn danger-btn">🔄 강화 초기화 (전액 환불)</button>
+        <button id="btnShopReset" class="secondary-btn danger-btn">🔄 초기화 (전액 환불)</button>
         <button id="btnShopClose" class="primary-btn">닫기</button>
       </div>
     </div>
   </div>
 
   <!-- =========================================================
-       진화 & 원소 반응 도감 오버레이
+       진화 & 원소 반응 8종 도감 오버레이
        ========================================================= -->
   <div id="codexOverlay" class="overlay hidden">
     <div class="modal codex-modal">
       <div class="lobby-topbar">
         <h2>📖 진화 · 원소 반응 도감</h2>
-        <div id="codexProgress" class="core-wallet">해금 0 / 8</div>
+        <div id="codexProgress" class="core-wallet">진화 0 / 8</div>
       </div>
-      <p class="game-desc">무기 Lv.5 + 짝 패시브 Lv.3 이상 달성 시 진화 카드가 등장합니다. 미발견 진화는 <strong>???</strong>로 표시됩니다.</p>
+      <p class="game-desc">무기 Lv.5 + 짝 패시브 Lv.3 달성 시 진화 카드가 등장합니다. 원소 반응은 연쇄로 터집니다!</p>
 
       <div class="codex-section">
         <h3>★ 무기 진화 8종</h3>
@@ -321,7 +332,7 @@
       </div>
 
       <div class="codex-section">
-        <h3>⚗️ 원소 반응 4종 (상태이상 중첩 시 자동 발동)</h3>
+        <h3>⚗️ 원소 연쇄 반응 8종</h3>
         <div id="codexReactionGrid" class="codex-grid reaction-grid"></div>
       </div>
 
@@ -329,7 +340,7 @@
     </div>
   </div>
 
-  <!-- 게임 스크립트 (의존성 순서대로 로드, audio.js는 기존 파일 유지) -->
+  <!-- 게임 스크립트 (audio.js는 기존 파일 유지) -->
   <script src="data.js"></script>
   <script src="audio.js"></script>
   <script src="combat.js"></script>

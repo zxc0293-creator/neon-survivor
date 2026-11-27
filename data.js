@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v5.0 - Master Data Table (data.js)
-   캐릭터 4종 / 무기·패시브 슬롯 / 원소 반응 4종 / 60스테이지 6보스 /
-   보스 유물 8종 / 지수 스케일링 / 영구 상점 7종 / 도감 데이터
+   NEON CORE SURVIVOR v5.2 - Master Data Table (data.js)
+   모바일 최적화 / 장착 스킬 6종 / 원소 연쇄 반응 8종 /
+   5개 바이옴 / 필드 포드·제단 / 그레이즈·피버 / 60스테이지 6보스
    ========================================================= */
 
 window.GAME_DATA = (() => {
@@ -10,31 +10,43 @@ window.GAME_DATA = (() => {
     STAGE_DURATION: 15,         // 15초마다 스테이지 상승
     BOSS_INTERVAL: 10,          // 10스테이지마다 보스 출현
     FINAL_STAGE: 60,            // 60스테이지 최종 보스 격파 시 엔딩
+    BIOME_STAGES: 12,           // 12스테이지마다 바이옴 전환 (총 5개)
     WAVE_EVENT_INTERVAL: 45,    // 45초마다 웨이브 이벤트
-    BOSS_TARGET_FIGHT_SEC: 24,  // 보스 체력 산정 기준(평균 DPS × 24초)
-    DPS_WINDOW_SEC: 12,         // 평균 DPS 측정 구간(초)
+    FIELD_OBJECT_INTERVAL: 52,  // 52초마다 보급 포드 / 붉은 제단 출현
+    BOSS_TARGET_FIGHT_SEC: 24,  // 평균 DPS 연동 보스 체력 기준(초)
+    DPS_WINDOW_SEC: 12,
 
     WEAPON_SLOTS_BASE: 6,
     PASSIVE_SLOTS_BASE: 6,
+    ACTIVE_SKILL_SLOTS: 2,
     BASE_REROLLS: 3,
 
+    // 킬 콤보
     COMBO_MAX: 50,
     COMBO_DURATION: 4.0,
-    COMBO_MAX_SPD: 0.15,        // 50콤보 시 이속 +15%
-    COMBO_MAX_CDR: 0.12,        // 50콤보 시 공속/쿨감 +12%
+    COMBO_MAX_SPD: 0.15,
+    COMBO_MAX_CDR: 0.12,
+
+    // 원소 폭주 (피버) & 그레이즈
+    FEVER_MAX: 100,
+    FEVER_DURATION: 5.5,
+    FEVER_REACTION_GAIN: 7,
+    FEVER_GRAZE_GAIN: 5,
+    GRAZE_RADIUS: 42,
+    GRAZE_CD_REDUCE: 1.0,
 
     ZOOM_DESKTOP: 0.80,
-    ZOOM_MOBILE: 0.70,
+    ZOOM_MOBILE: 0.68,
     PLAYER_RADIUS: 10,
     PLAYER_BASE_HP: 120,
-    PLAYER_BASE_SPEED: 215,
-    PLAYER_PICKUP_RADIUS: 68,
-    MAX_ENEMIES: 210,
+    PLAYER_BASE_SPEED: 218,
+    PLAYER_PICKUP_RADIUS: 70,
+    MAX_ENEMIES: 200,
     CURSE_APPEAR_CHANCE: 0.38
   };
 
   // =========================================================
-  // 난이도 설정 (노멀 / 하드) & 시간 비례 지수 스케일링
+  // 난이도 설정 & 시간 비례 지수 스케일링
   // =========================================================
   const DIFFICULTIES = {
     normal: {
@@ -54,7 +66,7 @@ window.GAME_DATA = (() => {
       enemyDmgMult: 1.30,
       enemySpdMult: 1.12,
       spawnMult: 1.18,
-      relicChoices: 2, // 하드 모드: 보스 유물 선택지 감소
+      relicChoices: 2,
       coreMult: 1.65
     }
   };
@@ -98,7 +110,7 @@ window.GAME_DATA = (() => {
       traitText: '최대 체력 +50 · 방어력 +12% · 이동속도 -6%',
       stats: { maxHpAdd: 50, armorDrAdd: 0.12, moveSpeedMult: -0.06 },
       unlockedByDefault: false,
-      unlockText: '해금: 10스테이지 보스 처치',
+      unlockText: '10스테이지 보스 처치',
       unlockCost: 150
     },
     {
@@ -109,10 +121,10 @@ window.GAME_DATA = (() => {
       color: '#c084fc',
       startWeaponLabel: '체인 라이트닝 Lv.2',
       startUpgrades: { chain: 2 },
-      traitText: '상태이상 피해·지속 +30% · 공격 범위 +15% · 최대 체력 -20',
+      traitText: '원소·상태이상 피해 +30% · 범위 +15% · 최대 체력 -20',
       stats: { statusMult: 0.30, areaMult: 0.15, maxHpAdd: -20 },
       unlockedByDefault: false,
-      unlockText: '해금: 20스테이지 보스 처치 또는 무기 진화 1회',
+      unlockText: '20스테이지 보스 또는 진화 1회',
       unlockCost: 300
     },
     {
@@ -121,29 +133,166 @@ window.GAME_DATA = (() => {
       role: '소환 · 도박',
       icon: '🤖',
       color: '#ffd166',
-      startWeaponLabel: '보조 드론 Lv.2 (드론 2기 · 본체 무사격)',
+      startWeaponLabel: '보조 드론 Lv.2 (2기 · 본체 무사격)',
       startUpgrades: { drone: 2 },
       traitText: '쿨타임 -12% · 치명타 +10% · 행운 대폭 증가',
       stats: { cdrAdd: 0.12, critAdd: 0.10, luckAdd: 0.25 },
       unlockedByDefault: false,
-      unlockText: '해금: 30스테이지 보스 처치',
+      unlockText: '30스테이지 보스 처치',
       unlockCost: 450
     }
   ];
+
+  // =========================================================
+  // 2. 장착형 액티브 스킬 6종 (로비에서 2개 선택 · 원소 연계)
+  // =========================================================
+  const ACTIVE_SKILLS = [
+    {
+      id: 'sk_shockwave',
+      name: '전격 충격파',
+      shortName: '전격파',
+      icon: '💥',
+      elementLabel: '⚡ 감전 연계 · 탄막 소거',
+      cd: 8.5,
+      color: '#00f0ff',
+      desc: '주변 탄환을 지우고 적을 밀쳐내며 확정 감전을 부여합니다.'
+    },
+    {
+      id: 'sk_cryostop',
+      name: '빙결 정지',
+      shortName: '빙결정지',
+      icon: '⏳',
+      elementLabel: '❄️ 냉기 연계 · 시간 정지',
+      cd: 16.0,
+      color: '#67e8f9',
+      desc: '2.6초간 모든 적과 탄환을 멈추고 시야 내 적에게 냉기를 겁니다.'
+    },
+    {
+      id: 'sk_detonate',
+      name: '원소 과부하',
+      shortName: '원소폭발',
+      icon: '☢️',
+      elementLabel: '⚗️ 전체 상태이상 즉시 폭발',
+      cd: 10.5,
+      color: '#ffd166',
+      desc: '시야 내 상태이상이 걸린 모든 적을 즉시 폭발시켜 연쇄 반응을 촉발합니다.'
+    },
+    {
+      id: 'sk_napalm',
+      name: '네이팜 파동',
+      shortName: '네이팜',
+      icon: '🔥',
+      elementLabel: '🔥 화상 연계 · 용암 장판',
+      cd: 9.5,
+      color: '#fb923c',
+      desc: '주변에 화염 폭발과 지속 화상 장판을 깔아 적을 태워버립니다.'
+    },
+    {
+      id: 'sk_gravity',
+      name: '중력 붕괴',
+      shortName: '중력붕괴',
+      icon: '🌀',
+      elementLabel: '💫 기절 + 🎯 표식 연계',
+      cd: 11.0,
+      color: '#c084fc',
+      desc: '주변 적을 한 점으로 끌어모은 뒤 기절과 약점 표식을 동시에 새깁니다.'
+    },
+    {
+      id: 'sk_plague',
+      name: '역병 탄막',
+      shortName: '역병탄막',
+      icon: '☣️',
+      elementLabel: '☠️ 맹독 3중첩 관통 발사',
+      cd: 8.0,
+      color: '#4ade80',
+      desc: '사방으로 14발의 관통 독침을 쏘아 적에게 맹독 중첩을 퍼뜨립니다.'
+    }
+  ];
+
+  // =========================================================
+  // 3. 5개 바이옴 (12스테이지마다 전환, 배경 색감 + 환경 기믹)
+  // =========================================================
+  const BIOMES = [
+    {
+      id: 'neon_grid',
+      name: '네온 그리드',
+      shortLabel: '🌐 네온',
+      icon: '🌐',
+      stageRange: [1, 12],
+      bg: '#050814',
+      grid: 'rgba(0, 240, 255, 0.07)',
+      border: '#ff2a85',
+      gimmick: 'none',
+      banner: '🌐 1구역: 네온 그리드 진입 (표준 사이버 섹터)'
+    },
+    {
+      id: 'cryo_sector',
+      name: '빙결 섹터',
+      shortLabel: '❄️ 빙결',
+      icon: '❄️',
+      stageRange: [13, 24],
+      bg: '#04101f',
+      grid: 'rgba(103, 232, 249, 0.09)',
+      border: '#38bdf8',
+      gimmick: 'ice_slide',
+      banner: '❄️ 2구역: 빙결 섹터 (미끄러운 빙판 · 빙결 반응 피해 +20%)'
+    },
+    {
+      id: 'volt_foundry',
+      name: '고압 발전소',
+      shortLabel: '⚡ 발전소',
+      icon: '⚡',
+      stageRange: [25, 36],
+      bg: '#100820',
+      grid: 'rgba(250, 204, 21, 0.08)',
+      border: '#facc15',
+      gimmick: 'volt_strikes',
+      banner: '⚡ 3구역: 고압 발전소 (전장 랜덤 낙뢰 · 적에게도 감전 피해!)'
+    },
+    {
+      id: 'toxic_mire',
+      name: '부식 늪지',
+      shortLabel: '☣️ 늪지',
+      icon: '☣️',
+      stageRange: [37, 48],
+      bg: '#05140b',
+      grid: 'rgba(74, 222, 128, 0.08)',
+      border: '#4ade80',
+      gimmick: 'toxic_mist',
+      banner: '☣️ 4구역: 부식 늪지 (독성 안개 지대 생성 · 중독 연쇄 증폭!)'
+    },
+    {
+      id: 'void_eclipse',
+      name: '심연의 일식',
+      shortLabel: '🌑 심연',
+      icon: '🌑',
+      stageRange: [49, 999],
+      bg: '#150410',
+      grid: 'rgba(255, 42, 133, 0.09)',
+      border: '#ffd166',
+      gimmick: 'gravity_pulse',
+      banner: '🌑 최종 구역: 심연의 일식 (중력 왜곡 · 경험치/코어 보너스 +20%)'
+    }
+  ];
+
+  function getBiomeForStage(stage) {
+    const idx = Math.min(BIOMES.length - 1, Math.floor((Math.max(1, stage) - 1) / CONFIG.BIOME_STAGES));
+    return BIOMES[idx];
+  }
 
   const CATEGORY_META = {
     attack:    { label: '공격 무기', css: 'card-attack' },
     summon:    { label: '소환 무기', css: 'card-summon' },
     defense:   { label: '방어 패시브', css: 'card-defense' },
     utility:   { label: '유틸 패시브', css: 'card-utility' },
-    status:    { label: '상태이상 코어', css: 'card-status' },
+    status:    { label: '원소 코어', css: 'card-status' },
     evolution: { label: '★ 무기 진화', css: 'card-evolution' },
     curse:     { label: '☠ 저주 계약', css: 'card-curse' },
-    relic:     { label: '👑 보스 유물', css: 'card-relic' }
+    relic:     { label: '👑 특수 유물', css: 'card-relic' }
   };
 
   // =========================================================
-  // 2. 업그레이드 37종 (무기 슬롯 17종 / 패시브 슬롯 20종)
+  // 4. 업그레이드 36종 (무기 17종 / 패시브 19종 — 대시 제거, 스킬 증폭기 추가)
   // =========================================================
   const UPGRADES = [
     // --- 무기 슬롯 (17종: 공격 14 + 소환 3) ---
@@ -152,13 +301,13 @@ window.GAME_DATA = (() => {
     { id: 'orbital', name: '오비탈 블레이드', icon: '🪐', category: 'attack', slotType: 'weapon', maxLv: 5,
       desc: '플레이어 주위를 고속 회전하며 적을 베는 칼날 소환 (레벨당 개수·피해 증가)' },
     { id: 'chain', name: '체인 라이트닝', icon: '⚡', category: 'attack', slotType: 'weapon', maxLv: 5,
-      desc: '가까운 적에게 연쇄 전격 발사 (레벨당 연쇄 수·피해 증가)' },
+      desc: '가까운 적에게 연쇄 전격 발사 (레벨당 연쇄 수·피해 증가, 낮은 확률 감전)' },
     { id: 'homing', name: '호밍 미사일', icon: '🚀', category: 'attack', slotType: 'weapon', maxLv: 5,
       desc: '적을 자동 추적해 광역 폭발하는 유도 미사일 발사' },
     { id: 'nova', name: '노바 펄스 링', icon: '💥', category: 'attack', slotType: 'weapon', maxLv: 5,
       desc: '주기적으로 사방에 에너지 파동을 방출해 적을 밀쳐내고 피해' },
     { id: 'frost', name: '프로스트 웨이브', icon: '❄️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      desc: '주변 적에게 냉기(감속)와 피해를 부여 — 기절과 겹치면 [파쇄] 발동' },
+      desc: '주변 적에게 냉기(감속)와 피해 부여 — 기절·감전·화상과 원소 반응!' },
     { id: 'boomerang', name: '부메랑', icon: '🪃', category: 'attack', slotType: 'weapon', maxLv: 5,
       desc: '적을 관통해 날아갔다가 되돌아오며 두 번 타격하는 에너지 부메랑' },
     { id: 'laser', name: '레이저 빔', icon: '🔦', category: 'attack', slotType: 'weapon', maxLv: 5,
@@ -170,11 +319,11 @@ window.GAME_DATA = (() => {
     { id: 'ricochet', name: '반사탄', icon: '🎱', category: 'attack', slotType: 'weapon', maxLv: 5,
       desc: '화면 경계와 적 사이를 튕기며 연쇄 타격하는 고탄성 에너지구 발사' },
     { id: 'thunder', name: '낙뢰', icon: '🌩️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      desc: '시야 내 무작위 적 머리 위에 강력한 벼락을 내려 광역 피해' },
+      desc: '시야 내 무작위 적 머리 위에 강력한 벼락을 내려 광역 피해 + 감전' },
     { id: 'blackhole', name: '블랙홀', icon: '🌀', category: 'attack', slotType: 'weapon', maxLv: 5,
       desc: '주변 적들을 한 점으로 끌어모은 뒤 강력한 중력 폭발 발생' },
     { id: 'hazard', name: '화염/독 장판', icon: '☣️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      desc: '적 밀집 지역 바닥에 부식·독성 장판을 깔아 지속 피해' },
+      desc: '적 밀집 지역 바닥에 독성 장판을 깔아 지속 피해 + 중독 부여' },
     { id: 'drone', name: '보조 드론', icon: '🤖', category: 'summon', slotType: 'weapon', maxLv: 5,
       desc: '플레이어를 따라다니며 주변 적을 자동 사격하는 전투 드론 배치' },
     { id: 'turret', name: '터렛 설치', icon: '🗼', category: 'summon', slotType: 'weapon', maxLv: 5,
@@ -182,7 +331,7 @@ window.GAME_DATA = (() => {
     { id: 'clone', name: '홀로 분신', icon: '👥', category: 'summon', slotType: 'weapon', maxLv: 5,
       desc: '플레이어 뒤를 따르며 플라즈마 탄환을 함께 사격하는 잔상 분신 생성' },
 
-    // --- 패시브 슬롯 (20종: 유틸 7 + 방어 8 + 상태이상 5) ---
+    // --- 패시브 슬롯 (19종: 유틸 8 + 방어 6 + 원소 코어 5) ---
     { id: 'multishot', name: '멀티 샷', icon: '🔱', category: 'utility', slotType: 'passive', maxLv: 5,
       desc: '펄스 캐논·반사탄·부메랑·드론 등 모든 투사체 무기 발사 수 증가' },
     { id: 'pierce', name: '관통 탄환', icon: '🏹', category: 'utility', slotType: 'passive', maxLv: 5,
@@ -197,6 +346,8 @@ window.GAME_DATA = (() => {
       desc: '모든 경험치 보석 획득량 +22% 증가' },
     { id: 'luck', name: '행운 모듈', icon: '🍀', category: 'utility', slotType: 'passive', maxLv: 5,
       desc: '회복 키트·자석 드롭률 증가, 치명타 확률 +5% 추가' },
+    { id: 'sk_haste', name: '스킬 증폭기', icon: '⚡', category: 'utility', slotType: 'passive', maxLv: 5,
+      desc: '장착한 액티브 스킬 쿨타임 -10%, 위력 +20%, 원소 폭주 충전량 +18%' },
 
     { id: 'armor', name: '나노 장갑', icon: '🛡️', category: 'defense', slotType: 'passive', maxLv: 5,
       desc: '최대 체력 +25, 받는 피해량 8% 감소 (획득 시 체력 일부 회복)' },
@@ -208,27 +359,23 @@ window.GAME_DATA = (() => {
       desc: '피격 시 주변 적에게 강력한 반사 충격파 피해' },
     { id: 'vamp', name: '흡혈 탄환', icon: '🩸', category: 'defense', slotType: 'passive', maxLv: 5,
       desc: '적 처치 시 일정 확률로 체력 흡수 회복 (레벨당 확률·회복량 증가)' },
-    { id: 'dash', name: '대시 회피', icon: '💨', category: 'defense', slotType: 'passive', maxLv: 5,
-      desc: '[Shift] 액티브 스킬 해금: 짧은 무적 고속 이동 (레벨당 쿨타임 감소)' },
     { id: 'gravity', name: '중력장', icon: '🟣', category: 'defense', slotType: 'passive', maxLv: 5,
       desc: '플레이어 주변에 중력 오라를 전개해 범위 내 적 이동 속도 대폭 감소' },
-    { id: 'timestop', name: '시간 정지', icon: '⏳', category: 'defense', slotType: 'passive', maxLv: 5,
-      desc: '[E] 궁극기 해금: 몇 초간 모든 적과 탄환 완전 정지 (레벨당 지속↑ 쿨타임↓)' },
 
     { id: 'st_burn', name: '화상 코어', icon: '🔥', category: 'status', slotType: 'passive', maxLv: 5,
-      desc: '모든 공격에 화상(지속 화염 피해) 부여 — 감전·중독과 원소 반응!' },
+      desc: '공격에 화상 부여 — 감전(과부하) · 중독(맹독연소) · 냉기(융해) 연쇄!' },
     { id: 'st_shock', name: '감전 코어', icon: '⚡', category: 'status', slotType: 'passive', maxLv: 5,
-      desc: '모든 공격에 감전(주변 전이) 부여 — 화상·표식과 원소 반응!' },
+      desc: '공격에 감전 부여 — 화상(과부하) · 냉기(초전도) · 표식(고압) · 중독(부식)!' },
     { id: 'st_poison', name: '중독 코어', icon: '☠️', category: 'status', slotType: 'passive', maxLv: 5,
-      desc: '모든 공격에 최대 5중첩 맹독 부여 — 화상과 겹치면 [맹독 연소]!' },
+      desc: '공격에 최대 5중첩 맹독 — 화상(연소) · 표식(신경붕괴) · 감전(부식방전)!' },
     { id: 'st_mark', name: '표식 코어', icon: '🎯', category: 'status', slotType: 'passive', maxLv: 5,
-      desc: '약점 표식 각인(받는 피해 +30~50%) — 감전과 겹치면 [고압 연쇄]!' },
+      desc: '약점 표식 각인(받는 피해 +30~50%) — 감전(고압연쇄) · 중독(신경붕괴)!' },
     { id: 'st_stun', name: '기절 코어', icon: '💫', category: 'status', slotType: 'passive', maxLv: 5,
-      desc: '적에게 짧은 기절 부여 — 프로스트 냉기와 겹치면 [파쇄]!' }
+      desc: '적에게 짧은 기절 부여 — 프로스트 냉기와 겹치면 [빙결 파쇄] 발동!' }
   ];
 
   // =========================================================
-  // 3. 상태이상 5종(+냉기) & 원소 반응 4종
+  // 5. 상태이상 6종 & 원소 연쇄 반응 8종
   // =========================================================
   const STATUS_META = {
     burn:   { name: '화상', color: '#ff6b35', duration: 3.5, icon: '🔥' },
@@ -236,7 +383,7 @@ window.GAME_DATA = (() => {
     poison: { name: '중독', color: '#4ade80', duration: 4.5, maxStacks: 5, icon: '☠️' },
     mark:   { name: '표식', color: '#f472b6', duration: 5.0, icon: '🎯' },
     stun:   { name: '기절', color: '#fde047', duration: 0.9, icon: '💫' },
-    slow:   { name: '냉기', color: '#67e8f9', duration: 3.0, icon: '❄️' }
+    slow:   { name: '냉기', color: '#67e8f9', duration: 3.2, icon: '❄️' }
   };
 
   const REACTIONS = [
@@ -247,7 +394,7 @@ window.GAME_DATA = (() => {
       pair: ['burn', 'shock'],
       formula: '🔥 화상 + ⚡ 감전',
       color: '#ff9f1c',
-      desc: '화상과 감전이 충돌해 반경 내 강력한 광역 폭발과 넉백을 일으킵니다.'
+      desc: '강력한 광역 폭발과 넉백을 일으키며 주변 적에게 화상을 전이해 연쇄 폭발을 유도합니다.'
     },
     {
       id: 'react_combustion',
@@ -256,16 +403,16 @@ window.GAME_DATA = (() => {
       pair: ['burn', 'poison'],
       formula: '🔥 화상 + ☠️ 중독',
       color: '#a3e635',
-      desc: '적에게 쌓인 중독 중첩을 한꺼번에 연소시켜 막대한 즉시 폭발 피해를 입힙니다.'
+      desc: '쌓인 중독 중첩을 한꺼번에 연소시켜 폭발성 독가스 광역 폭딜을 가합니다.'
     },
     {
       id: 'react_shatter',
       name: '빙결 파쇄',
       icon: '💎',
       pair: ['slow', 'stun'],
-      formula: '❄️ 냉기(프로스트) + 💫 기절',
+      formula: '❄️ 냉기 + 💫 기절',
       color: '#67e8f9',
-      desc: '얼어붙은 적에게 기절 충격이 가해지면 몸체가 파쇄되며 최대 체력 비례 추가 피해를 입힙니다.'
+      desc: '얼어붙은 적을 파쇄해 최대 체력 비례 피해와 6방향 관통 얼음 파편을 방출합니다.'
     },
     {
       id: 'react_superconduct',
@@ -274,12 +421,48 @@ window.GAME_DATA = (() => {
       pair: ['shock', 'mark'],
       formula: '⚡ 감전 + 🎯 표식',
       color: '#f472b6',
-      desc: '표식이 새겨진 적을 중심으로 주변 적 3명에게 증폭된 고압 전격이 연쇄 방출됩니다.'
+      desc: '표식된 적을 기점으로 주변 4명에게 증폭된 고압 전격과 감전을 연쇄 전이합니다.'
+    },
+    {
+      id: 'react_cryoshock',
+      name: '초전도 방전',
+      icon: '🧊',
+      pair: ['shock', 'slow'],
+      formula: '⚡ 감전 + ❄️ 냉기',
+      color: '#93c5fd',
+      desc: '냉각 전격 파동을 터뜨리고 주변 적에게 [표식]을 각인해 고압 연쇄로 이어집니다.'
+    },
+    {
+      id: 'react_melt',
+      name: '열충격 융해',
+      icon: '🌡️',
+      pair: ['burn', 'slow'],
+      formula: '🔥 화상 + ❄️ 냉기',
+      color: '#fda4af',
+      desc: '극심한 온도차로 융해 폭발을 일으키며 짧은 [기절]을 걸어 빙결 파쇄를 촉발합니다.'
+    },
+    {
+      id: 'react_blight',
+      name: '신경 붕괴',
+      icon: '🦠',
+      pair: ['poison', 'mark'],
+      formula: '☠️ 중독 + 🎯 표식',
+      color: '#c084fc',
+      desc: '약점을 파고드는 치명적 독소 폭발과 함께 주변 적에게 맹독 2중첩을 확산합니다.'
+    },
+    {
+      id: 'react_toxin_volt',
+      name: '부식 방전',
+      icon: '🔋',
+      pair: ['poison', 'shock'],
+      formula: '☠️ 중독 + ⚡ 감전',
+      color: '#34d399',
+      desc: '적의 에너지 실드를 대폭 붕괴시키고 광역 부식 전격 링을 방출합니다.'
     }
   ];
 
   // =========================================================
-  // 4. 무기 진화 8종 (무기 Lv.5 + 짝 패시브 Lv.3, 유물로 완화 가능)
+  // 6. 무기 진화 8종 · 저주 5종 · 보스 유물 8종 · 영구 상점 7종
   // =========================================================
   const EVOLUTIONS = [
     { id: 'evo_cluster', name: '클러스터 미사일', icon: '☄️', weapon: 'homing', weaponReq: 5, passive: 'booster', passiveReq: 3,
@@ -300,9 +483,6 @@ window.GAME_DATA = (() => {
       desc: '화염/독 장판이 초대형 용암 역병지대로 진화해 화상과 중독을 동시에 폭격합니다.' }
   ];
 
-  // =========================================================
-  // 5. 저주 업그레이드 5종 (슬롯 무제한)
-  // =========================================================
   const CURSES = [
     { id: 'curse_blood', name: '피의 계약', icon: '🩸', desc: '모든 무기 공격력 +35%', penalty: '적 최대 체력 +25%',
       effect: { dmgMult: 0.35, enemyHpMult: 0.25 } },
@@ -316,12 +496,9 @@ window.GAME_DATA = (() => {
       effect: { areaMult: 0.25, dmgMult: 0.25, enemyDmgMult: 0.25, enemyHpMult: 0.15 } }
   ];
 
-  // =========================================================
-  // 6. 보스 유물 8종 (10~50스테이지 보스 상자 보상 · 슬롯 무제한)
-  // =========================================================
   const RELICS = [
     { id: 'relic_reroll', name: '운명의 주사위', icon: '🎲', repeatable: true,
-      desc: '레벨업 리롤 횟수 +3 즉시 충전, 행운 +15% 영구 증가' },
+      desc: '레벨업 리롤 +3 즉시 충전, 행운 +15% 영구 증가' },
     { id: 'relic_wpn_slot', name: '무기 확장 모듈', icon: '⚔️', repeatable: true,
       desc: '무기 슬롯 최대치 +1 확장, 모든 무기 공격력 +10%' },
     { id: 'relic_pas_slot', name: '패시브 확장 모듈', icon: '🧩', repeatable: true,
@@ -331,42 +508,32 @@ window.GAME_DATA = (() => {
     { id: 'relic_boss_slayer', name: '거신 학살자', icon: '👑', repeatable: true,
       desc: '보스 및 엘리트 대상 모든 피해 +32% 증가' },
     { id: 'relic_evo_catalyst', name: '진화 촉매', icon: '✨', repeatable: false,
-      desc: '모든 무기 진화에 필요한 짝 패시브 레벨 조건 -1 완화 (Lv.2로 진화 가능!)' },
+      desc: '모든 무기 진화에 필요한 짝 패시브 조건 -1 완화 (Lv.2로 진화!)' },
     { id: 'relic_vamp_heart', name: '진홍 심장', icon: '❤️‍🔥', repeatable: true,
       desc: '최대 체력 +45 및 즉시 회복, 적 처치 시 체력 흡수 확률 +6%' },
     { id: 'relic_overdrive', name: '네온 오버드라이브', icon: '🌟', repeatable: true,
-      desc: '공격 범위 +20%, 치명타 피해 +35%, 이동 속도 +10%' }
+      desc: '공격 범위 +20%, 원소 반응 피해 +25%, 이동 속도 +10%' }
   ];
 
-  // =========================================================
-  // 7. 코어 영구 강화 상점 7종 (localStorage 저장)
-  // =========================================================
   const META_UPGRADES = [
     { id: 'meta_hp', name: '기초 장갑 강화', icon: '🛡️', maxLv: 5,
-      costs: [40, 80, 130, 200, 300],
-      desc: '시작 최대 체력 +15 / 레벨' },
+      costs: [40, 80, 130, 200, 300], desc: '시작 최대 체력 +15 / 레벨' },
     { id: 'meta_dmg', name: '코어 출력 증폭', icon: '⚔️', maxLv: 5,
-      costs: [50, 95, 155, 230, 340],
-      desc: '모든 무기 공격력 +6% / 레벨' },
+      costs: [50, 95, 155, 230, 340], desc: '모든 무기 공격력 +6% / 레벨' },
     { id: 'meta_spd', name: '추진기 튜닝', icon: '👟', maxLv: 4,
-      costs: [40, 85, 145, 220],
-      desc: '기본 이동 속도 +5% / 레벨' },
+      costs: [40, 85, 145, 220], desc: '기본 이동 속도 +5% / 레벨' },
     { id: 'meta_xp', name: '데이터 수집기', icon: '💎', maxLv: 5,
-      costs: [45, 90, 150, 225, 320],
-      desc: '경험치 획득량 +8% / 레벨' },
+      costs: [45, 90, 150, 225, 320], desc: '경험치 획득량 +8% / 레벨' },
     { id: 'meta_reroll', name: '전술 재보급', icon: '🎲', maxLv: 3,
-      costs: [70, 150, 260],
-      desc: '시작 리롤 횟수 +1 / 레벨' },
+      costs: [70, 150, 260], desc: '시작 리롤 횟수 +1 / 레벨' },
     { id: 'meta_core', name: '코어 채굴기', icon: '💠', maxLv: 4,
-      costs: [60, 120, 200, 310],
-      desc: '런 종료 시 네온 코어 획득량 +15% / 레벨' },
+      costs: [60, 120, 200, 310], desc: '런 종료 시 네온 코어 획득량 +15% / 레벨' },
     { id: 'meta_revive', name: '예비 부활 코어', icon: '💖', maxLv: 1,
-      costs: [380],
-      desc: '매 판 시작 시 자동 부활 1회 기본 보유' }
+      costs: [380], desc: '매 판 시작 시 자동 부활 1회 기본 보유' }
   ];
 
   // =========================================================
-  // 8. 적 11종 (기본 7 + 후반 특수 적 4) & 웨이브 이벤트 5종
+  // 7. 적 11종 · 웨이브 이벤트 5종 · 60스테이지 6보스
   // =========================================================
   const ENEMIES = {
     basic:    { name: '드론',       r: 10, hp: 26,  spd: 84,  dmg: 10, xp: 6,  color: '#ff3b7f', shape: 'circle' },
@@ -377,7 +544,6 @@ window.GAME_DATA = (() => {
     mini:     { name: '미니슬라임', r: 7,  hp: 18,  spd: 126, dmg: 8,  xp: 4,  color: '#c7f9cc', shape: 'circle' },
     elite:    { name: '엘리트',     r: 18, hp: 270, spd: 90,  dmg: 24, xp: 48, color: '#ffd166', shape: 'star', isElite: true, shieldRatio: 0.35 },
 
-    // 후반 특수 적 4종
     charger:  { name: '돌진기',     r: 11, hp: 56,  spd: 88,  dmg: 17, xp: 18, color: '#ff595e', shape: 'arrow',  ai: 'charger',  chargeCd: 3.1 },
     shielder: { name: '실드가디언', r: 15, hp: 92,  spd: 65,  dmg: 18, xp: 26, color: '#38bdf8', shape: 'shield', ai: 'shielder', shieldRatio: 0.90 },
     barrage:  { name: '탄막포격기', r: 13, hp: 78,  spd: 64,  dmg: 15, xp: 28, color: '#f472b6', shape: 'oct',    ai: 'barrage',  shootCd: 2.5 },
@@ -385,60 +551,33 @@ window.GAME_DATA = (() => {
   };
 
   const WAVE_EVENTS = [
-    { id: 'surround',     banner: '⚠ 웨이브 이벤트: 고속 러너 사방 포위망!', minStage: 3,  pattern: 'ring',  enemyType: 'runner',  count: 20 },
-    { id: 'elite_squad',  banner: '⚠ 웨이브 이벤트: 정예 엘리트 분대 출현!', minStage: 4,  pattern: 'squad', enemyType: 'elite',   count: 3, escortType: 'shielder', escortCount: 3 },
-    { id: 'charger_rush', banner: '⚠ 웨이브 이벤트: 돌진 특공대 기습!',      minStage: 6,  pattern: 'flank', enemyType: 'charger', count: 10 },
-    { id: 'barrage_line', banner: '⚠ 웨이브 이벤트: 탄막 포격진 전개!',      minStage: 9,  pattern: 'ring',  enemyType: 'barrage', count: 8 },
-    { id: 'hydra_swarm',  banner: '⚠ 웨이브 이벤트: 군체 분열기 대침공!',    minStage: 11, pattern: 'ring',  enemyType: 'hydra',   count: 8 }
+    { id: 'surround',     banner: '⚠ 웨이브: 고속 러너 사방 포위망!', minStage: 3,  pattern: 'ring',  enemyType: 'runner',  count: 20 },
+    { id: 'elite_squad',  banner: '⚠ 웨이브: 정예 엘리트 분대 출현!', minStage: 4,  pattern: 'squad', enemyType: 'elite',   count: 3, escortType: 'shielder', escortCount: 3 },
+    { id: 'charger_rush', banner: '⚠ 웨이브: 돌진 특공대 기습!',      minStage: 6,  pattern: 'flank', enemyType: 'charger', count: 10 },
+    { id: 'barrage_line', banner: '⚠ 웨이브: 탄막 포격진 전개!',      minStage: 9,  pattern: 'ring',  enemyType: 'barrage', count: 8 },
+    { id: 'hydra_swarm',  banner: '⚠ 웨이브: 군체 분열기 대침공!',    minStage: 11, pattern: 'ring',  enemyType: 'hydra',   count: 8 }
   ];
 
-  // =========================================================
-  // 9. 60스테이지 6종 고유 보스 (10 / 20 / 30 / 40 / 50 / 60 최종)
-  // =========================================================
   const BOSSES = [
-    {
-      stage: 10, id: 'sentinel', name: 'OMEGA SENTINEL',
-      r: 30, baseHp: 1700, spd: 92, dmg: 24, color: '#ff2a85',
-      patterns: ['ring', 'telegraph_dash', 'aimed'],
-      desc: '원형 탄막과 조준 직선 돌진을 구사하는 선봉 보스'
-    },
-    {
-      stage: 20, id: 'overlord', name: 'CRIMSON OVERLORD',
-      r: 34, baseHp: 2800, spd: 82, dmg: 28, color: '#f97316',
-      patterns: ['spiral', 'summon', 'ring'],
-      desc: '나선 탄막과 증원 소환으로 압박하는 군단장 보스'
-    },
-    {
-      stage: 30, id: 'fortress', name: 'AEGIS FORTRESS',
-      r: 36, baseHp: 4200, spd: 70, dmg: 30, color: '#38bdf8',
-      shieldRatio: 0.45, hasSatellites: true,
-      patterns: ['shield_regen', 'ring', 'aimed'],
-      desc: '재생되는 에너지 실드와 회전 위성을 두른 요새 보스'
-    },
-    {
-      stage: 40, id: 'stalker', name: 'PHANTOM STALKER',
-      r: 28, baseHp: 5600, spd: 108, dmg: 32, color: '#a855f7',
-      patterns: ['blink', 'decoy', 'sniper_beam'],
-      desc: '순간이동·분신 교란·고출력 저격 빔을 구사하는 암살 보스'
-    },
-    {
-      stage: 50, id: 'architect', name: 'VOID ARCHITECT',
-      r: 34, baseHp: 7400, spd: 88, dmg: 35, color: '#e879f9',
-      patterns: ['void_well', 'meteor_zone', 'spiral'],
-      desc: '중력 우물과 연쇄 바닥 폭격으로 전장을 지배하는 설계자 보스'
-    },
-    {
-      stage: 60, id: 'eclipse', name: 'ECLIPSE CORE',
-      r: 40, baseHp: 11500, spd: 94, dmg: 38, color: '#ffd166',
+    { stage: 10, id: 'sentinel', name: 'OMEGA SENTINEL', r: 30, baseHp: 1700, spd: 92, dmg: 24, color: '#ff2a85',
+      patterns: ['ring', 'telegraph_dash', 'aimed'] },
+    { stage: 20, id: 'overlord', name: 'CRIMSON OVERLORD', r: 34, baseHp: 2800, spd: 82, dmg: 28, color: '#f97316',
+      patterns: ['spiral', 'summon', 'ring'] },
+    { stage: 30, id: 'fortress', name: 'AEGIS FORTRESS', r: 36, baseHp: 4200, spd: 70, dmg: 30, color: '#38bdf8',
+      shieldRatio: 0.45, hasSatellites: true, patterns: ['shield_regen', 'ring', 'aimed'] },
+    { stage: 40, id: 'stalker', name: 'PHANTOM STALKER', r: 28, baseHp: 5600, spd: 108, dmg: 32, color: '#a855f7',
+      patterns: ['blink', 'decoy', 'sniper_beam'] },
+    { stage: 50, id: 'architect', name: 'VOID ARCHITECT', r: 34, baseHp: 7400, spd: 88, dmg: 35, color: '#e879f9',
+      patterns: ['void_well', 'meteor_zone', 'spiral'] },
+    { stage: 60, id: 'eclipse', name: 'ECLIPSE CORE', r: 40, baseHp: 11500, spd: 94, dmg: 38, color: '#ffd166',
       isFinal: true, shieldRatio: 0.30,
       patterns: ['rot_laser', 'ring', 'aimed'],
-      phase2Patterns: ['rot_laser', 'meteor_zone', 'spiral', 'telegraph_dash'],
-      desc: '체력 50% 이하 시 네온 결계를 전개하며 각성하는 60스테이지 최종 보스'
-    }
+      phase2Patterns: ['rot_laser', 'meteor_zone', 'spiral', 'telegraph_dash'] }
   ];
 
-  // 빠른 조회용 맵
+  // 빠른 조회 맵
   const CHAR_MAP = Object.fromEntries(CHARACTERS.map(c => [c.id, c]));
+  const SKILL_MAP = Object.fromEntries(ACTIVE_SKILLS.map(s => [s.id, s]));
   const UPGRADE_MAP = Object.fromEntries(UPGRADES.map(u => [u.id, u]));
   const EVO_MAP = Object.fromEntries(EVOLUTIONS.map(e => [e.id, e]));
   const CURSE_MAP = Object.fromEntries(CURSES.map(c => [c.id, c]));
@@ -446,22 +585,21 @@ window.GAME_DATA = (() => {
   const META_MAP = Object.fromEntries(META_UPGRADES.map(m => [m.id, m]));
   const REACTION_MAP = Object.fromEntries(REACTIONS.map(r => [r.id, r]));
 
-  // 딜량 미터기용 소스 라벨 조회
   function getDamageSourceLabel(srcId) {
     if (EVO_MAP[srcId]) return `★ ${EVO_MAP[srcId].icon} ${EVO_MAP[srcId].name}`;
     if (UPGRADE_MAP[srcId]) return `${UPGRADE_MAP[srcId].icon} ${UPGRADE_MAP[srcId].name}`;
     if (REACTION_MAP[srcId]) return `⚗️ ${REACTION_MAP[srcId].name}`;
+    if (SKILL_MAP[srcId]) return `${SKILL_MAP[srcId].icon} ${SKILL_MAP[srcId].name}`;
     const extras = {
-      shockwave: '💥 충격파 스킬',
       thorns: '🌵 가시 장갑 반사',
       status_burn: '🔥 화상 지속피해',
       status_poison: '☠️ 중독 지속피해',
-      status_shock: '⚡ 감전 전이피해'
+      status_shock: '⚡ 감전 전이피해',
+      biome_hazard: '🌍 바이옴 환경 피해'
     };
     return extras[srcId] || srcId;
   }
 
-  // 카드 하단 진화 힌트 (도감 미발견 시 결과 이름 ??? 처리)
   function getEvolutionHint(upgradeId, discoveredEvos = {}) {
     const matches = EVOLUTIONS.filter(e => e.weapon === upgradeId || e.passive === upgradeId);
     if (!matches.length) return '';
@@ -473,7 +611,6 @@ window.GAME_DATA = (() => {
     }).join(' / ');
   }
 
-  // 이미 보유한 무기/패시브의 진화 짝인지 확인 (레벨업 카드 강조용)
   function isEvolutionPartnerForOwned(upgradeId, ownedUpgrades, ownedEvos) {
     return EVOLUTIONS.some(e => {
       if (ownedEvos[e.id]) return false;
@@ -489,6 +626,10 @@ window.GAME_DATA = (() => {
     getTimeScaling,
     CHARACTERS,
     CHAR_MAP,
+    ACTIVE_SKILLS,
+    SKILL_MAP,
+    BIOMES,
+    getBiomeForStage,
     CATEGORY_META,
     UPGRADES,
     UPGRADE_MAP,

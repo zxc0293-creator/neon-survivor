@@ -1,0 +1,19 @@
+{
+  "name": "네온 코어 서바이버",
+  "short_name": "네온코어",
+  "description": "원소 연쇄 반응과 장착 스킬로 빌드를 터뜨리는 모바일 로그라이트 서바이벌 슈터",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050814",
+  "theme_color": "#050814",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23050814'/%3E%3Ccircle cx='256' cy='256' r='164' fill='none' stroke='%2300f0ff' stroke-width='24'/%3E%3Ccircle cx='256' cy='256' r='92' fill='%2300f0ff'/%3E%3Ccircle cx='256' cy='256' r='44' fill='%23ff2a85'/%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
