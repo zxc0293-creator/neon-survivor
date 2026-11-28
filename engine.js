@@ -81,17 +81,14 @@
         cd: document.getElementById('cdSkill0'),
         icon: document.getElementById('iconSkill0'),
         name: document.getElementById('nameSkill0')
-      },
-      {
-        btn: document.getElementById('skillBtn1'),
-        cd: document.getElementById('cdSkill1'),
-        icon: document.getElementById('iconSkill1'),
-        name: document.getElementById('nameSkill1')
       }
     ],
 
     startOverlay: document.getElementById('startOverlay'),
     lobbyCoreText: document.getElementById('lobbyCoreText'),
+    lobbyStepChar: document.getElementById('lobbyStepChar'),
+    lobbyStepSkill: document.getElementById('lobbyStepSkill'),
+    selectedCharBanner: document.getElementById('selectedCharBanner'),
     btnDiffNormal: document.getElementById('btnDiffNormal'),
     btnDiffHard: document.getElementById('btnDiffHard'),
     charGrid: document.getElementById('charGrid'),
@@ -101,6 +98,8 @@
     bestStageText: document.getElementById('bestStageText'),
     bestTimeText: document.getElementById('bestTimeText'),
     bestKillText: document.getElementById('bestKillText'),
+    btnNextToSkill: document.getElementById('btnNextToSkill'),
+    btnBackToChar: document.getElementById('btnBackToChar'),
     btnStart: document.getElementById('btnStart'),
     btnOpenShop: document.getElementById('btnOpenShop'),
     btnOpenCodex: document.getElementById('btnOpenCodex'),
@@ -180,7 +179,7 @@
       bestRecord: null,
       selectedChar: 'runner',
       selectedDiff: 'normal',
-      equippedSkills: ['sk_shockwave', 'sk_cryostop']
+      equippedSkills: ['sk_shockwave']
     };
   }
 
@@ -193,11 +192,7 @@
       let eq = Array.isArray(parsed.equippedSkills)
         ? parsed.equippedSkills.filter(id => SKILL_MAP[id])
         : base.equippedSkills;
-      if (eq.length === 0) eq = ['sk_shockwave', 'sk_cryostop'];
-      if (eq.length === 1) {
-        const fallback = ACTIVE_SKILLS.find(s => s.id !== eq[0]);
-        if (fallback) eq.push(fallback.id);
-      }
+      if (eq.length === 0) eq = ['sk_shockwave'];
       return {
         ...base,
         ...parsed,
@@ -226,6 +221,7 @@
   // 전역 런 상태 및 입력
   // =========================================================
   let state = null;
+  let lobbyStep = 'char'; // 'char' | 'skill'
   let currentCards = [];
   let currentRelics = [];
   let bannerTimer = null;
@@ -298,38 +294,56 @@
   }
 
   // =========================================================
-  // 로비 · 캐릭터 선택 · 액티브 스킬 2슬롯 장착 · 상점 · 도감
+  // 로비 · 1단계 파일럿 선택 -> 2단계 액티브 스킬 1슬롯 장착 · 상점 · 도감
   // =========================================================
-  function toggleEquipSkill(skillId) {
-    const eq = [...saveData.equippedSkills];
-    const idx = eq.indexOf(skillId);
-    if (idx !== -1) {
-      if (eq.length > 1) eq.splice(idx, 1);
-    } else {
-      if (eq.length >= CONFIG.ACTIVE_SKILL_SLOTS) eq.shift();
-      eq.push(skillId);
+  function setLobbyStep(step) {
+    lobbyStep = step === 'skill' ? 'skill' : 'char';
+    ui.lobbyStepChar.classList.toggle('hidden', lobbyStep !== 'char');
+    ui.lobbyStepSkill.classList.toggle('hidden', lobbyStep !== 'skill');
+    if (lobbyStep === 'skill') {
+      renderSelectedCharBanner();
+      renderSkillLoadout();
     }
-    saveData.equippedSkills = eq;
+  }
+
+  function renderSelectedCharBanner() {
+    const charId = saveData.unlockedChars[saveData.selectedChar] ? saveData.selectedChar : 'runner';
+    const c = CHAR_MAP[charId] || CHAR_MAP.runner;
+    const isHard = saveData.hardUnlocked && saveData.selectedDiff === 'hard';
+    ui.selectedCharBanner.innerHTML = `
+      <div class="selected-char-main">
+        <span class="selected-char-icon">${c.icon}</span>
+        <div class="selected-char-meta">
+          <div class="selected-char-name">${c.name} · ${c.role}</div>
+          <div class="selected-char-sub">${c.startWeaponLabel}</div>
+        </div>
+      </div>
+      <span class="selected-char-diff ${isHard ? 'hard' : ''}">${isHard ? '🔥 HARD' : '⚡ NORMAL'}</span>
+    `;
+  }
+
+  function toggleEquipSkill(skillId) {
+    if (!SKILL_MAP[skillId]) return;
+    saveData.equippedSkills = [skillId];
     persistSave();
     Sound.play('pickup');
     renderSkillLoadout();
   }
 
   function renderSkillLoadout() {
-    const eq = saveData.equippedSkills;
-    ui.skillLoadoutCount.textContent = `${eq.length} / ${CONFIG.ACTIVE_SKILL_SLOTS} 장착`;
+    const equippedId = saveData.equippedSkills[0] || ACTIVE_SKILLS[0].id;
+    ui.skillLoadoutCount.textContent = `1 / ${CONFIG.ACTIVE_SKILL_SLOTS} 장착`;
     ui.skillLoadoutGrid.innerHTML = '';
 
     for (const sk of ACTIVE_SKILLS) {
-      const slotIdx = eq.indexOf(sk.id);
-      const equipped = slotIdx !== -1;
+      const equipped = sk.id === equippedId;
 
       const card = document.createElement('div');
       card.className = `loadout-card ${equipped ? 'equipped' : ''}`;
       card.innerHTML = `
         <div class="loadout-top">
           <span class="loadout-name">${sk.icon} ${sk.name}</span>
-          ${equipped ? `<span class="loadout-slot-tag">슬롯 ${slotIdx + 1}</span>` : ''}
+          ${equipped ? '<span class="loadout-slot-tag">✓ 장착됨</span>' : ''}
         </div>
         <div class="loadout-elem">${sk.elementLabel} · ${sk.cd}s</div>
         <div class="loadout-desc">${sk.desc}</div>
@@ -392,7 +406,9 @@
         card.addEventListener('click', () => {
           saveData.selectedChar = c.id;
           persistSave();
+          Sound.play('pickup');
           renderLobby();
+          setLobbyStep('skill');
         });
       } else {
         const unlockBtn = card.querySelector('.char-unlock-btn');
@@ -417,7 +433,9 @@
       ui.charGrid.appendChild(card);
     }
 
+    renderSelectedCharBanner();
     renderSkillLoadout();
+    setLobbyStep(lobbyStep);
 
     if (saveData.bestRecord) {
       ui.bestRecordBox.classList.remove('hidden');
@@ -527,16 +545,9 @@
     const charDef = CHAR_MAP[charId] || CHAR_MAP.runner;
     const meta = saveData.metaUpgrades || {};
 
-    const eqIds = [...saveData.equippedSkills];
-    while (eqIds.length < CONFIG.ACTIVE_SKILL_SLOTS) {
-      const next = ACTIVE_SKILLS.find(s => !eqIds.includes(s.id));
-      if (!next) break;
-      eqIds.push(next.id);
-    }
-    const activeSkills = eqIds.slice(0, CONFIG.ACTIVE_SKILL_SLOTS).map(id => {
-      const def = SKILL_MAP[id] || ACTIVE_SKILLS[0];
-      return { id: def.id, cd: 0, maxCd: def.cd };
-    });
+    const primarySkillId = saveData.equippedSkills[0] || ACTIVE_SKILLS[0].id;
+    const skillDef = SKILL_MAP[primarySkillId] || ACTIVE_SKILLS[0];
+    const activeSkills = [{ id: skillDef.id, cd: 0, maxCd: skillDef.cd }];
 
     const st = {
       mode: 'playing',
@@ -738,6 +749,7 @@
     ui.hud.classList.add('hidden');
     ui.feverFrame.classList.add('hidden');
     ui.startOverlay.classList.remove('hidden');
+    lobbyStep = 'char';
     renderLobby();
   }
 
@@ -3527,8 +3539,6 @@
     if (e.code === 'Space') {
       e.preventDefault();
       Combat.triggerActiveSkill(state, 0);
-    } else if (e.code === 'KeyE') {
-      Combat.triggerActiveSkill(state, 1);
     }
   });
 
@@ -3586,6 +3596,14 @@
     renderLobby();
   });
 
+  ui.btnNextToSkill.addEventListener('click', () => {
+    Sound.play('pickup');
+    setLobbyStep('skill');
+  });
+  ui.btnBackToChar.addEventListener('click', () => {
+    Sound.play('pickup');
+    setLobbyStep('char');
+  });
   ui.btnStart.addEventListener('click', startGame);
   ui.btnOpenShop.addEventListener('click', () => { renderShop(); ui.shopOverlay.classList.remove('hidden'); });
   ui.btnShopClose.addEventListener('click', () => ui.shopOverlay.classList.add('hidden'));
@@ -3623,7 +3641,6 @@
   });
 
   ui.skillBtns[0].btn.addEventListener('click', () => state && state.mode === 'playing' && Combat.triggerActiveSkill(state, 0));
-  ui.skillBtns[1].btn.addEventListener('click', () => state && state.mode === 'playing' && Combat.triggerActiveSkill(state, 1));
 
   // =========================================================
   // 초기화 & 프레임 루프

@@ -335,7 +335,7 @@ window.CombatSystem = (() => {
       }
     }
 
-    // 장착된 액티브 스킬 2종의 최대 쿨타임 갱신
+    // 장착된 액티브 스킬의 최대 쿨타임 갱신
     if (state.activeSkills) {
       for (const sk of state.activeSkills) {
         const def = SKILL_MAP[sk.id];

@@ -96,24 +96,18 @@
     <!-- 중앙 알림 배너 (HUD와 겹치지 않는 전용 높이) -->
     <div id="alertBanner" class="alert-banner hidden"></div>
 
-    <!-- 하단 모바일 터치 액티브 스킬 바 (로비에서 장착한 2개) -->
+    <!-- 하단 모바일 터치 액티브 스킬 바 (로비에서 장착한 1개) -->
     <div class="skill-bar">
       <button id="skillBtn0" class="skill-btn ready">
         <div class="skill-cd-overlay" id="cdSkill0"></div>
         <span class="skill-icon" id="iconSkill0">💥</span>
         <span class="skill-name" id="nameSkill0">전격 충격파</span>
       </button>
-
-      <button id="skillBtn1" class="skill-btn ready">
-        <div class="skill-cd-overlay" id="cdSkill1"></div>
-        <span class="skill-icon" id="iconSkill1">⏳</span>
-        <span class="skill-name" id="nameSkill1">빙결 정지</span>
-      </button>
     </div>
   </div>
 
   <!-- =========================================================
-       시작 로비 오버레이 (캐릭터 4종 / 액티브 스킬 2슬롯 장착 / 상점 / 도감)
+       시작 로비 오버레이 (2단계: 1. 파일럿 선택 -> 2. 액티브 스킬 1슬롯 장착)
        ========================================================= -->
   <div id="startOverlay" class="overlay">
     <div class="modal start-modal">
@@ -128,38 +122,53 @@
         60스테이지 최종 보스 <strong>이클립스 코어</strong>를 격파하세요!
       </p>
 
-      <!-- 난이도 토글 -->
-      <div id="difficultyToggle" class="difficulty-toggle">
-        <button id="btnDiffNormal" class="diff-btn active" data-diff="normal">⚡ NORMAL (60 STAGE)</button>
-        <button id="btnDiffHard" class="diff-btn locked" data-diff="hard">🔒 HARD (60스테이지 클리어)</button>
+      <!-- STEP 1: 난이도 & 파일럿 선택 -->
+      <div id="lobbyStepChar">
+        <!-- 난이도 토글 -->
+        <div id="difficultyToggle" class="difficulty-toggle">
+          <button id="btnDiffNormal" class="diff-btn active" data-diff="normal">⚡ NORMAL (60 STAGE)</button>
+          <button id="btnDiffHard" class="diff-btn locked" data-diff="hard">🔒 HARD (60스테이지 클리어)</button>
+        </div>
+
+        <!-- 4인 캐릭터 선택 -->
+        <div class="lobby-sec-head">
+          <span class="lobby-sec-title">STEP 1. 파일럿 선택</span>
+          <span class="step-hint-pill">탭하면 스킬 선택으로 이동</span>
+        </div>
+        <div id="charGrid" class="char-grid"></div>
+
+        <!-- 최고 기록 -->
+        <div id="bestRecordBox" class="best-record hidden">
+          최고 기록: <strong id="bestStageText">STAGE 1</strong> · <strong id="bestTimeText">00:00</strong> · 처치 <strong id="bestKillText">0</strong>
+        </div>
+
+        <div class="lobby-actions">
+          <button id="btnNextToSkill" class="primary-btn">다음: 액티브 스킬 장착 →</button>
+          <div class="lobby-sub-actions">
+            <button id="btnOpenShop" class="secondary-btn">💠 영구 강화 상점</button>
+            <button id="btnOpenCodex" class="secondary-btn">📖 진화·반응 도감</button>
+          </div>
+        </div>
       </div>
 
-      <!-- 4인 캐릭터 선택 -->
-      <div class="lobby-sec-title">1. 파일럿 선택</div>
-      <div id="charGrid" class="char-grid"></div>
+      <!-- STEP 2: 액티브 스킬 1개 장착 & 출격 -->
+      <div id="lobbyStepSkill" class="hidden">
+        <div id="selectedCharBanner" class="selected-char-banner"></div>
 
-      <!-- 액티브 스킬 2개 장착 -->
-      <div class="lobby-sec-head">
-        <span class="lobby-sec-title">2. 액티브 스킬 장착 (원소 연계)</span>
-        <span id="skillLoadoutCount" class="loadout-pill">2 / 2 장착</span>
-      </div>
-      <div id="skillLoadoutGrid" class="skill-loadout-grid"></div>
+        <div class="lobby-sec-head">
+          <span class="lobby-sec-title">STEP 2. 액티브 스킬 장착 (1개 선택)</span>
+          <span id="skillLoadoutCount" class="loadout-pill">1 / 1 장착</span>
+        </div>
+        <div id="skillLoadoutGrid" class="skill-loadout-grid"></div>
 
-      <!-- 최고 기록 -->
-      <div id="bestRecordBox" class="best-record hidden">
-        최고 기록: <strong id="bestStageText">STAGE 1</strong> · <strong id="bestTimeText">00:00</strong> · 처치 <strong id="bestKillText">0</strong>
-      </div>
+        <div class="controls-guide">
+          <div><strong>조작</strong> : 화면 아무 곳이나 드래그 이동 · 하단 터치 스킬 1종 (PC: Space)</div>
+          <div><strong>팁</strong> : 탄막을 아슬아슬하게 피하면 <strong>GRAZE</strong> (스킬 쿨감 + 피버 충전)</div>
+        </div>
 
-      <div class="controls-guide">
-        <div><strong>조작</strong> : 화면 아무 곳이나 드래그 이동 · 하단 터치 스킬 2종</div>
-        <div><strong>팁</strong> : 탄막을 아슬아슬하게 피하면 <strong>GRAZE</strong> (스킬 쿨감 + 피버 충전)</div>
-      </div>
-
-      <div class="lobby-actions">
-        <button id="btnStart" class="primary-btn">🚀 출격하기 (START)</button>
-        <div class="lobby-sub-actions">
-          <button id="btnOpenShop" class="secondary-btn">💠 영구 강화 상점</button>
-          <button id="btnOpenCodex" class="secondary-btn">📖 진화·반응 도감</button>
+        <div class="lobby-actions">
+          <button id="btnStart" class="primary-btn">🚀 출격하기 (START)</button>
+          <button id="btnBackToChar" class="secondary-btn">← 파일럿 다시 선택</button>
         </div>
       </div>
     </div>

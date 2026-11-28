@@ -25,7 +25,7 @@ window.GAME_DATA = (() => {
 
     WEAPON_SLOTS_BASE: 6,
     PASSIVE_SLOTS_BASE: 6,
-    ACTIVE_SKILL_SLOTS: 2,
+    ACTIVE_SKILL_SLOTS: 1,
     BASE_REROLLS: 3,
     BASE_BANISHES: 3,
 
@@ -166,7 +166,7 @@ window.GAME_DATA = (() => {
   ];
 
   // =========================================================
-  // 2. 장착형 액티브 스킬 6종 (로비에서 2개 선택 · 원소 연계)
+  // 2. 장착형 액티브 스킬 6종 (로비에서 1개 선택 · 원소 연계)
   // =========================================================
   const ACTIVE_SKILLS = [
     {

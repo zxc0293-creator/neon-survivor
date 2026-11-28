@@ -474,22 +474,22 @@ html, body {
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 
-/* 하단 모바일 터치 스킬 바 (2버튼 컴팩트 반투명) */
+/* 하단 모바일 터치 스킬 바 (1버튼 컴팩트 반투명) */
 .skill-bar {
   position: absolute;
   bottom: calc(14px + var(--safe-bottom));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  gap: 14px;
+  justify-content: center;
   pointer-events: auto;
 }
 
 .skill-btn {
   position: relative;
-  width: 68px;
-  height: 62px;
-  border-radius: 14px;
+  width: 80px;
+  height: 66px;
+  border-radius: 15px;
   border: 1.5px solid rgba(0, 240, 255, 0.45);
   background: rgba(8, 14, 30, 0.72);
   color: var(--text);
@@ -529,12 +529,12 @@ html, body {
   pointer-events: none;
 }
 
-.skill-icon { font-size: 21px; z-index: 1; line-height: 1.1; }
+.skill-icon { font-size: 22px; z-index: 1; line-height: 1.1; }
 .skill-name {
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 800;
   z-index: 1;
-  max-width: 62px;
+  max-width: 72px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -646,6 +646,74 @@ html, body {
   background: rgba(255, 209, 102, 0.16);
   border: 1px solid rgba(255, 209, 102, 0.45);
   color: #ffe58f;
+}
+
+.step-hint-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+/* 2단계 상단 선택된 파일럿 요약 배너 */
+.selected-char-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: linear-gradient(155deg, rgba(0, 240, 255, 0.14), rgba(15, 23, 48, 0.94));
+  border: 1.5px solid rgba(0, 240, 255, 0.45);
+  text-align: left;
+}
+
+.selected-char-main {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.selected-char-icon {
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.selected-char-meta {
+  min-width: 0;
+}
+
+.selected-char-name {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #fff;
+}
+
+.selected-char-sub {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fde68a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.selected-char-diff {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(0, 240, 255, 0.16);
+  border: 1px solid rgba(0, 240, 255, 0.45);
+  color: var(--cyan);
+}
+
+.selected-char-diff.hard {
+  background: rgba(255, 59, 92, 0.22);
+  border-color: var(--red);
+  color: #ffb3c1;
 }
 
 /* 난이도 토글 */
