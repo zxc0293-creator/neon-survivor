@@ -169,6 +169,7 @@
     pauseModeNote: document.getElementById('pauseModeNote'),
     btnBgm: document.getElementById('btnBgm'),
     btnSfx: document.getElementById('btnSfx'),
+    btnAmbient: document.getElementById('btnAmbient'),
     pauseStats: document.getElementById('pauseStats'),
     pauseSlotInfo: document.getElementById('pauseSlotInfo'),
     pauseBuild: document.getElementById('pauseBuild'),
@@ -242,7 +243,8 @@
       bestRecord: null,
       selectedChar: 'runner',
       selectedDiff: 'normal',
-      equippedSkills: ['sk_shockwave']
+      equippedSkills: ['sk_shockwave'],
+      ambientEnabled: true
     };
   }
 
@@ -281,7 +283,8 @@
         discoveredEvos: parsed.discoveredEvos || {},
         unlockedUpgrades: mergedUnlocked,
         disabledUpgrades: cleanDisabled,
-        equippedSkills: eq.slice(0, CONFIG.ACTIVE_SKILL_SLOTS)
+        equippedSkills: eq.slice(0, CONFIG.ACTIVE_SKILL_SLOTS),
+        ambientEnabled: parsed.ambientEnabled !== false
       };
     } catch {
       return createDefaultSave();
@@ -360,17 +363,17 @@
     }
   }
 
-  // 바이옴별 배경 시차 입자 풀 생성 (모바일 60fps 최적화 40개)
+  // 바이옴별 극저대비 배경 입자 풀 생성 (탄환 시인성 최우선 · 24개)
   function createAmbientParticles() {
     const list = [];
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 24; i++) {
       list.push({
         u: Math.random(),
         v: Math.random(),
-        size: 1.5 + Math.random() * 2.8,
-        speed: 0.4 + Math.random() * 0.9,
+        size: 1.8 + Math.random() * 1.8,
+        speed: 0.25 + Math.random() * 0.55,
         phase: Math.random() * Math.PI * 2,
-        parallax: 0.25 + Math.random() * 0.35
+        parallax: 0.16 + Math.random() * 0.22
       });
     }
     return list;
@@ -849,11 +852,16 @@
       visualTrail: [],
       trailTick: 0,
 
-      // v6.0 협동 상태
+      // v6.5 협동 상태 & SOS 핑 + 액티브 단기 버프
       downed: false,
       downTimer: 0,
       reviveProgress: 0,
       revivingCount: 0,
+      sosPingTimer: 0,
+      sosCd: 0,
+      skillSpeedTimer: 0,
+      skillDashTimer: 0,
+      plagueLeechTimer: 0,
       eliminated: false,
       disconnected: false,
       input: { dx: 0, dy: 0, pendingSkill: null },
@@ -890,6 +898,7 @@
       phoenixHealBudget: 8,
       drones: [],
       wisps: [],
+      sentinels: [],
       clones: [],
       orbitals: [],
       pylons: [],
@@ -1216,6 +1225,8 @@
   }
 
   function handlePlayerDowned(p) {
+    if (p) p.sosPingTimer = 3.0;
+    Sound.play('sos');
     showBanner(`🆘 ${p.tag} 다운! 원 안에서 동료가 부활시켜 주세요 (30초)`, 'boss');
   }
 
@@ -1638,41 +1649,31 @@
     }
     const mb = state.maxBonuses;
     const caps = CONFIG.MAX_BONUS_CAPS || {
-      dmgMult: 0.25, critDmg: 0.40, reactionDmg: 0.40,
-      maxHpAdd: 100, moveSpeedMult: 0.20, cdrAdd: 0.10, luckAdd: 0.30
+      dmgMult: 0.40, critDmg: 0.40, reactionDmg: 0.60,
+      maxHpAdd: 150, moveSpeedMult: 0.35, cdrAdd: 0.10, luckAdd: 0.30
     };
     state.maxBonusCount = (state.maxBonusCount || 0) + 1;
 
     if (bonusDef.id === 'max_firepower') {
-      const wasCapped = (mb.dmgMult || 0) >= caps.dmgMult - 1e-6 && (mb.critDmg || 0) >= caps.critDmg - 1e-6;
-      mb.dmgMult = Math.min(caps.dmgMult, (mb.dmgMult || 0) + 0.025);
-      mb.critDmg = Math.min(caps.critDmg, (mb.critDmg || 0) + 0.04);
+      const wasCapped = (mb.dmgMult || 0) >= caps.dmgMult - 1e-6;
+      mb.dmgMult = Math.min(caps.dmgMult, (mb.dmgMult || 0) + 0.04);
       Combat.recomputeStats(state);
       if (wasCapped) {
-        const heal = Math.round(state.player.maxHp * 0.10);
+        const heal = Math.round(state.player.maxHp * 0.15);
         state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
       }
     } else if (bonusDef.id === 'max_resonance') {
-      mb.reactionDmg = Math.min(caps.reactionDmg, (mb.reactionDmg || 0) + 0.04);
+      mb.reactionDmg = Math.min(caps.reactionDmg, (mb.reactionDmg || 0) + 0.06);
       Combat.recomputeStats(state);
-      Combat.addFever(state, 20, true);
+      Combat.addFever(state, 15, true);
     } else if (bonusDef.id === 'max_nanorepair') {
-      mb.maxHpAdd = Math.min(caps.maxHpAdd, (mb.maxHpAdd || 0) + 8);
+      mb.maxHpAdd = Math.min(caps.maxHpAdd, (mb.maxHpAdd || 0) + 15);
       Combat.recomputeStats(state);
-      const heal = Math.round(state.player.maxHp * 0.20);
+      const heal = Math.round(state.player.maxHp * 0.25);
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
-      if (state.activeSkills) {
-        for (const sk of state.activeSkills) {
-          sk.cd = Math.max(0, sk.cd - (sk.maxCd || 8) * 0.30);
-        }
-      }
     } else if (bonusDef.id === 'max_overdrive') {
-      const wasCapped = (mb.moveSpeedMult || 0) >= caps.moveSpeedMult - 1e-6
-        && (mb.cdrAdd || 0) >= caps.cdrAdd - 1e-6
-        && (mb.luckAdd || 0) >= caps.luckAdd - 1e-6;
-      mb.moveSpeedMult = Math.min(caps.moveSpeedMult, (mb.moveSpeedMult || 0) + 0.02);
-      mb.cdrAdd = Math.min(caps.cdrAdd, (mb.cdrAdd || 0) + 0.01);
-      mb.luckAdd = Math.min(caps.luckAdd, (mb.luckAdd || 0) + 0.03);
+      const wasCapped = (mb.moveSpeedMult || 0) >= caps.moveSpeedMult - 1e-6;
+      mb.moveSpeedMult = Math.min(caps.moveSpeedMult, (mb.moveSpeedMult || 0) + 0.035);
       Combat.recomputeStats(state);
       if (wasCapped) {
         Combat.addFever(state, 15, true);
@@ -1780,6 +1781,11 @@
     }).join('')}</div>`;
   }
 
+  function formatCardDescHtml(text) {
+    if (!text) return '';
+    return String(text).replace(/([+-]\d+(?:\.\d+)?%?(?:초|발|기|개)?|\d+(?:\.\d+)?배|\d+→\d+)/g, '<span class="stat-num">$1</span>');
+  }
+
   function renderLevelUpCards() {
     const { weapons, passives } = getSlotCounts();
     ui.levelupSlotInfo.textContent = `무기 ${weapons}/${state.stats.weaponSlots}  ·  패시브 ${passives}/${state.stats.passiveSlots}`;
@@ -1818,42 +1824,45 @@
         lvlText = 'EVOLUTION';
         const w = UPGRADE_MAP[item.data.weapon];
         const p = UPGRADE_MAP[item.data.passive];
-        hintText = `조합 완료: ${w.name} + ${p.name}`;
-        tagsHtml = renderTagPillsHtml(getSourceTags(item.data.id));
+        hintText = `★ 조합 완료: ${w.name} + ${p.name}`;
+        tagsHtml = renderTagPillsHtml(getSourceTags(item.data.id).slice(0, 2));
       } else if (item.kind === 'curse') {
         meta = CATEGORY_META.curse;
         lvlText = '슬롯 무제한';
-        hintText = `⚠ 패널티: ${item.data.penalty}`;
+        hintText = `⚠ ${item.data.penalty}`;
       } else if (item.kind === 'max_bonus') {
         meta = CATEGORY_META.max_bonus;
         const mb = state.maxBonuses || {};
         const caps = CONFIG.MAX_BONUS_CAPS || {};
         if (item.data.id === 'max_firepower') {
-          const cur = Math.round((mb.dmgMult || 0) * 1000) / 10;
-          const cap = Math.round((caps.dmgMult || 0.25) * 100);
+          const cur = Math.round((mb.dmgMult || 0) * 100);
+          const cap = Math.round((caps.dmgMult || 0.40) * 100);
           lvlText = cur >= cap ? 'MAX CAP' : `+${cur}% / ${cap}%`;
         } else if (item.data.id === 'max_resonance') {
           const cur = Math.round((mb.reactionDmg || 0) * 100);
-          const cap = Math.round((caps.reactionDmg || 0.40) * 100);
+          const cap = Math.round((caps.reactionDmg || 0.60) * 100);
           lvlText = cur >= cap ? 'MAX CAP' : `+${cur}% / ${cap}%`;
         } else if (item.data.id === 'max_nanorepair') {
           const cur = Math.round(mb.maxHpAdd || 0);
-          const cap = caps.maxHpAdd || 100;
+          const cap = caps.maxHpAdd || 150;
           lvlText = cur >= cap ? 'MAX CAP' : `+${cur} / ${cap} HP`;
         } else if (item.data.id === 'max_overdrive') {
-          const cur = Math.round((mb.cdrAdd || 0) * 100);
-          const cap = Math.round((caps.cdrAdd || 0.10) * 100);
-          lvlText = cur >= cap ? 'MAX CAP' : `-${cur}% / ${cap}% CD`;
+          const cur = Math.round((mb.moveSpeedMult || 0) * 1000) / 10;
+          const cap = Math.round((caps.moveSpeedMult || 0.35) * 100);
+          lvlText = cur >= cap ? 'MAX CAP' : `+${cur}% / ${cap}%`;
         } else {
           lvlText = 'MAX BONUS';
         }
       } else {
         meta = CATEGORY_META[item.data.category] || CATEGORY_META.attack;
         const cur = state.upgrades[item.data.id] || 0;
-        lvlText = cur === 0 ? 'NEW' : `Lv.${cur} → Lv.${cur + 1}`;
-        hintText = getEvolutionHint(item.data.id, saveData.discoveredEvos);
+        lvlText = cur === 0 ? 'NEW' : `Lv.${cur} → ${cur + 1}`;
         evoPartnerTag = isEvolutionPartnerForOwned(item.data.id, state.upgrades, state.evolutions);
-        tagsHtml = renderTagPillsHtml(item.data.tags);
+        const rawHint = getEvolutionHint(item.data.id, saveData.discoveredEvos);
+        hintText = evoPartnerTag && rawHint ? `★ 진화 재료 · ${rawHint.replace(/^★\s*진화:\s*/, '')}` : rawHint;
+        if (item.data.slotType === 'weapon') {
+          tagsHtml = renderTagPillsHtml((item.data.tags || []).slice(0, 2));
+        }
       }
 
       btn.className = `upgrade-card ${meta.css}${isBanishable ? ' banishable' : ''}`;
@@ -1862,14 +1871,13 @@
           <span class="card-type">${meta.label}</span>
           <span class="card-lvl">${state.banishMode && isBanishable ? '🚫 클릭 시 제외' : lvlText}</span>
         </div>
-        ${evoPartnerTag ? '<div class="card-evo-tag">★ 진화 재료!</div>' : ''}
         <div class="card-head-inline">
           <span class="card-icon">${item.data.icon}</span>
           <span class="card-title">${item.data.name}</span>
+          ${tagsHtml}
         </div>
-        ${tagsHtml}
-        <div class="card-desc">${item.data.desc}</div>
-        ${hintText ? `<div class="card-hint">${hintText}</div>` : ''}
+        <div class="card-desc">${formatCardDescHtml(item.data.desc)}</div>
+        ${hintText ? `<div class="card-hint${evoPartnerTag ? ' evo-ready' : ''}">${hintText}</div>` : ''}
       `;
       btn.addEventListener('click', () => (state.banishMode ? banishCard(idx) : selectCard(idx)));
       ui.cardContainer.appendChild(btn);
@@ -1952,8 +1960,8 @@
       } else {
         const id = item.data.id;
         state.upgrades[id] = (state.upgrades[id] || 0) + 1;
-        if (id === 'armor') {
-          pl.hp = Math.min(pl.maxHp + 25, pl.hp + 22);
+        if (id === 'vitality') {
+          pl.hp = Math.min(pl.maxHp + 35, pl.hp + 35);
         }
         if (isLocalViewer) Sound.play('pickup');
         Combat.recomputeStats(state, pl);
@@ -1973,17 +1981,17 @@
         }
         if (isLocalViewer) {
           Sound.play('evolution');
-          showBanner('👑 황금 보급! 공격력 +6% · 체력 100% 회복 · 스킬 쿨 초기화!', 'evo');
+          showBanner('👑 황금 보급! 공격력 +8% · 체력 100% 회복 · 스킬 쿨 초기화!', 'evo');
         }
       } else {
         state.relics[r.id] = (state.relics[r.id] || 0) + 1;
         if (r.id === 'relic_reroll') {
-          state.rerolls += 3;
+          state.rerolls += 4;
           state.banishes += 2;
         }
         Combat.recomputeStats(state, pl);
         if (r.id === 'relic_vamp_heart') {
-          pl.hp = Math.min(pl.maxHp, pl.hp + 50);
+          pl.hp = Math.min(pl.maxHp, pl.hp + 60);
         }
         if (isLocalViewer) {
           Sound.play('pickup');
@@ -2359,8 +2367,8 @@
     } else {
       const id = item.data.id;
       state.upgrades[id] = (state.upgrades[id] || 0) + 1;
-      if (id === 'armor') {
-        state.player.hp = Math.min(state.player.maxHp + 25, state.player.hp + 22);
+      if (id === 'vitality') {
+        state.player.hp = Math.min(state.player.maxHp + 35, state.player.hp + 35);
       }
       Sound.play('pickup');
       Combat.recomputeStats(state);
@@ -2391,7 +2399,7 @@
           <span class="card-icon">${r.icon}</span>
           <span class="card-title">${r.name}</span>
         </div>
-        <div class="card-desc">${r.desc}</div>
+        <div class="card-desc">${formatCardDescHtml(r.desc)}</div>
       `;
       btn.addEventListener('click', () => selectRelic(idx));
       ui.relicContainer.appendChild(btn);
@@ -2442,17 +2450,17 @@
         for (const sk of state.activeSkills) sk.cd = 0;
       }
       Sound.play('evolution');
-      showBanner('👑 황금 보급! 공격력 +6% · 체력 100% 회복 · 스킬 쿨 초기화!', 'evo');
+      showBanner('👑 황금 보급! 공격력 +8% · 체력 100% 회복 · 스킬 쿨 초기화!', 'evo');
     } else {
       state.relics[r.id] = (state.relics[r.id] || 0) + 1;
       if (r.id === 'relic_reroll') {
-        state.rerolls += 3;
+        state.rerolls += 4;
         state.banishes += 2;
       }
 
       Combat.recomputeStats(state);
       if (r.id === 'relic_vamp_heart') {
-        state.player.hp = Math.min(state.player.maxHp, state.player.hp + 50);
+        state.player.hp = Math.min(state.player.maxHp, state.player.hp + 60);
       }
 
       Sound.play('pickup');
@@ -2877,6 +2885,7 @@
     };
 
     state.enemies.push(boss);
+    state.bossIntroArrowTimer = 2.2;
     Sound.setBgmMode('boss');
     Sound.play('boss');
     state.camera.shake = boss.isFinal ? 20 : 14;
@@ -2981,8 +2990,13 @@
     }
 
     const activePlayers = Combat.getActivePlayers(state);
+    if ((state.bossIntroArrowTimer || 0) > 0) {
+      state.bossIntroArrowTimer = Math.max(0, state.bossIntroArrowTimer - dt);
+    }
     for (let pi = 0; pi < activePlayers.length; pi++) {
       const pl = activePlayers[pi];
+      if ((pl.sosPingTimer || 0) > 0) pl.sosPingTimer = Math.max(0, pl.sosPingTimer - dt);
+      if ((pl.sosCd || 0) > 0) pl.sosCd = Math.max(0, pl.sosCd - dt);
       if (pl.activeSkills) {
         for (const sk of pl.activeSkills) {
           if (sk.cd > 0) sk.cd = Math.max(0, sk.cd - dt);
@@ -3027,7 +3041,7 @@
           pl.facingY = dy / len;
         }
 
-        const pMoveSpd = (pl.stats && pl.stats.moveSpeed) || CONFIG.PLAYER_BASE_SPEED;
+        const pMoveSpd = ((pl.stats && pl.stats.moveSpeed) || CONFIG.PLAYER_BASE_SPEED) * ((pl.skillSpeedTimer || 0) > 0 ? 1.35 : 1.0);
         const targetVx = dx * pMoveSpd * comboSpd * feverSpd;
         const targetVy = dy * pMoveSpd * comboSpd * feverSpd;
 
@@ -3146,6 +3160,8 @@
       }
       if (e.hitFlash > 0) e.hitFlash -= dt;
       if (e.orbCd > 0) e.orbCd -= dt;
+      if ((e._dashHitCd || 0) > 0) e._dashHitCd = Math.max(0, e._dashHitCd - dt);
+      if ((e.napalmSlow || 0) > 0) e.napalmSlow = Math.max(0, e.napalmSlow - dt);
       if ((e.hitScale || 1) > 1) e.hitScale = Math.max(1, e.hitScale - dt * 2.8);
 
       if ((e.invulnTimer || 0) > 0) {
@@ -3166,6 +3182,9 @@
             const baseSlowMult = e.status.slowMult || 0.45;
             const coreSlowMult = 0.45 - maxCoreSlowLv * 0.035;
             spdMult *= Math.max(0.25, Math.min(baseSlowMult, coreSlowMult));
+          }
+          if ((e.napalmSlow || 0) > 0) {
+            spdMult *= 0.70;
           }
           for (let gi = 0; gi < gravAuras.length; gi++) {
             const ga = gravAuras[gi];
@@ -3195,7 +3214,7 @@
                   e.shootCd = e.isDecoy ? 1.8 : 2.3;
                   state.eBullets.push({
                     x: e.x, y: e.y, vx: Math.cos(a) * 240, vy: Math.sin(a) * 240,
-                    r: 4.5, dmg: e.dmg, life: 3.0, color: e.isDecoy ? '#c084fc' : '#00f5d4'
+                    r: 4.8, dmg: e.dmg, life: 3.0, color: e.isDecoy ? '#c084fc' : '#ff3b6b'
                   });
                 }
               } else {
@@ -3436,9 +3455,24 @@
     }
 
     const localSkills = (p && p.activeSkills) || state.activeSkills || [];
+    const showSosBtn = !!(state.isCoop && p && p.downed && !p.eliminated);
     localSkills.forEach((sk, idx) => {
       const slotUi = ui.skillBtns[idx];
       if (!slotUi) return;
+      if (idx === 0 && showSosBtn) {
+        const sosCd = p.sosCd || 0;
+        slotUi.btn.className = sosCd > 0 ? 'skill-btn sos-mode cooldown' : 'skill-btn sos-mode ready';
+        slotUi.cd.style.height = `${Math.min(100, (sosCd / 2.5) * 100)}%`;
+        if (slotUi.icon.textContent !== '🆘') slotUi.icon.textContent = '🆘';
+        const rem = Math.ceil(p.downTimer || 0);
+        slotUi.name.textContent = sosCd > 0 ? `신호 전송 (${rem}s)` : `구조 요청 (${rem}s)`;
+        state._wasSosBtn = true;
+        return;
+      }
+      if (idx === 0 && state._wasSosBtn) {
+        state._wasSosBtn = false;
+        setupSkillBarLabels();
+      }
       if (sk.cd > 0) {
         slotUi.btn.className = 'skill-btn cooldown';
         slotUi.cd.style.height = `${Math.min(100, (sk.cd / Math.max(0.1, sk.maxCd)) * 100)}%`;
@@ -3487,25 +3521,28 @@
   }
 
   function renderAmbientParticles(w, h) {
+    if (saveData.ambientEnabled === false) return;
     const gmk = state.biome.gimmick;
     const cam = state.camera;
     ctx.save();
     for (const ap of state.ambientParticles) {
-      const sx = (((ap.u * w - cam.x * ap.parallax * 0.25) % w) + w) % w;
-      const sy = (((ap.v * h - cam.y * ap.parallax * 0.25) % h) + h) % h;
+      const sx = (((ap.u * w - cam.x * ap.parallax * 0.22) % w) + w) % w;
+      const sy = (((ap.v * h - cam.y * ap.parallax * 0.22) % h) + h) % h;
 
       if (gmk === 'ice_slide') {
-        // 눈보라 입자
-        ctx.fillStyle = 'rgba(207, 250, 254, 0.42)';
+        // 빙결 섹터: 탄환과 혼동 없는 옅은 대각선 서리 빗금 (/)
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.11)';
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.arc(sx, sy, ap.size, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(sx - 5, sy + 5);
+        ctx.lineTo(sx + 5, sy - 5);
+        ctx.stroke();
       } else if (gmk === 'volt_strikes') {
-        // 번쩍이는 전기 스파크
+        // 고압 발전소: 극미세 번개 꺾임선
         const blink = Math.sin(ap.phase);
-        if (blink > 0.35) {
-          ctx.strokeStyle = `rgba(250, 204, 21, ${(blink - 0.35) * 0.9})`;
-          ctx.lineWidth = 1.4;
+        if (blink > 0.55) {
+          ctx.strokeStyle = `rgba(250, 204, 21, ${(blink - 0.55) * 0.28})`;
+          ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.moveTo(sx - 4, sy - 3);
           ctx.lineTo(sx, sy);
@@ -3513,27 +3550,37 @@
           ctx.stroke();
         }
       } else if (gmk === 'toxic_mist') {
-        // 피어오르는 독 방울
-        const r = ap.size * (1.2 + 0.35 * Math.sin(state.elapsed * 2 + ap.phase));
-        ctx.strokeStyle = 'rgba(74, 222, 128, 0.30)';
-        ctx.fillStyle = 'rgba(74, 222, 128, 0.09)';
-        ctx.lineWidth = 1;
+        // 부식 늪지: 탄환과 스케일이 완전히 다른 대형 흐린 안개 링
+        const r = 18 + ap.size * 4;
+        ctx.strokeStyle = 'rgba(74, 222, 128, 0.055)';
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.arc(sx, sy, r * 1.4, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
         ctx.stroke();
       } else if (gmk === 'gravity_pulse') {
-        // 심연의 붉은·황금 별먼지
-        const tw = 0.25 + 0.35 * Math.abs(Math.sin(state.elapsed * 2 + ap.phase));
-        ctx.fillStyle = ap.phase > 3.1 ? `rgba(255, 209, 102, ${tw})` : `rgba(255, 42, 133, ${tw})`;
+        // 심연의 일식: 원형 점 대신 옅은 십자 성운 마커 (+)
+        const tw = 0.05 + 0.06 * Math.abs(Math.sin(state.elapsed * 1.4 + ap.phase));
+        ctx.strokeStyle = ap.phase > 3.1 ? `rgba(255, 209, 102, ${tw})` : `rgba(244, 114, 182, ${tw})`;
+        ctx.lineWidth = 1;
+        const arm = 3.2;
         ctx.beginPath();
-        ctx.arc(sx, sy, ap.size * 0.9, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(sx - arm, sy);
+        ctx.lineTo(sx + arm, sy);
+        ctx.moveTo(sx, sy - arm);
+        ctx.lineTo(sx, sy + arm);
+        ctx.stroke();
       } else {
-        // 네온 그리드: 사이버 데이터 픽셀
-        const tw = 0.14 + 0.18 * Math.abs(Math.sin(state.elapsed * 1.8 + ap.phase));
-        ctx.fillStyle = `rgba(0, 240, 255, ${tw})`;
-        ctx.fillRect(sx, sy, ap.size, ap.size * 2.2);
+        // 네온 그리드: 파란별/원형 제거 -> 극저대비 미세 회청색 십자 (+) 데이터 마커
+        const tw = 0.045 + 0.055 * Math.abs(Math.sin(state.elapsed * 1.3 + ap.phase));
+        ctx.strokeStyle = `rgba(148, 163, 184, ${tw})`;
+        ctx.lineWidth = 1;
+        const arm = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(sx - arm, sy);
+        ctx.lineTo(sx + arm, sy);
+        ctx.moveTo(sx, sy - arm);
+        ctx.lineTo(sx, sy + arm);
+        ctx.stroke();
       }
     }
     ctx.restore();
@@ -3600,6 +3647,21 @@
         ? `${p.tag} 부활 ${Math.round(revRatio * 100)}%${boost2x ? ' (2x!)' : ''}`
         : `${p.tag} DOWN ${Math.ceil(p.downTimer || 0)}s`;
       ctx.fillText(label, p.x, p.y - p.r - 22);
+
+      // SOS 구조 요청 발신 중: 이중 확산 레이더 링 + 살려주세요 강조 라벨
+      if ((p.sosPingTimer || 0) > 0) {
+        const wave = (t * 1.9) % 1;
+        const sosR = revR * (0.65 + wave * 1.35);
+        ctx.strokeStyle = `rgba(255, 209, 102, ${(1 - wave) * 0.92})`;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, sosR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.font = '900 13px sans-serif';
+        ctx.fillStyle = Math.floor(t * 8) % 2 === 0 ? '#ffd166' : '#ffffff';
+        ctx.fillText('🆘 살려주세요!', p.x, p.y - p.r - 38);
+      }
       ctx.restore();
       return;
     }
@@ -4568,6 +4630,22 @@
           ctx.fill();
         }
 
+        // 🛰️ 오버 센티널 / 하이퍼 세라핌 렌더링
+        const isSeraph = !!(pl.evolutions && pl.evolutions.evo_hyper_sentinel);
+        for (const sn of (pl.sentinels || [])) {
+          const evoS = isSeraph || sn.isEvo;
+          ctx.fillStyle = evoS ? 'rgba(255, 209, 102, 0.32)' : 'rgba(250, 204, 21, 0.24)';
+          ctx.strokeStyle = evoS ? '#fff5cc' : '#facc15';
+          ctx.lineWidth = evoS ? 2.4 : 1.9;
+          drawPolygon(sn.x, sn.y, evoS ? 10 : 7.8, 3, (sn.angle || 0) * 2.2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = evoS ? '#fde047' : '#ffffff';
+          ctx.beginPath();
+          ctx.arc(sn.x, sn.y, evoS ? 3.4 : 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
         const pOrbs = pl.orbitals || [];
         if (pOrbs.length > 0 && pl.upgrades && (pl.upgrades.orbital || 0) > 0) {
           const orbLv = pl.upgrades.orbital || 0;
@@ -4621,6 +4699,47 @@
         ctx.fill();
         ctx.fillStyle = isIcicle ? '#ffffff' : '#ffe4e6';
         ctx.fillRect(-len * 0.25, -1.6, len * 0.7, 3.2);
+      } else if (b.kind === 'boomerang') {
+        ctx.translate(b.x, b.y);
+        ctx.rotate(state.elapsed * (b.isEvo ? 18 : 13));
+        ctx.strokeStyle = col;
+        ctx.lineWidth = b.isEvo ? 4.2 : 3.2;
+        ctx.lineCap = 'round';
+        if (b.isEvo) {
+          ctx.beginPath();
+          ctx.arc(0, 0, b.r * 0.85, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.8;
+          drawPolygon(0, 0, b.r * 0.52, 4, 0);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, 0, b.r * 0.9, -1.1, 1.1);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, b.r * 0.9, -0.75, 0.75);
+          ctx.stroke();
+        }
+      } else if (b.kind === 'rail') {
+        const ang = Math.atan2(b.vy, b.vx);
+        ctx.translate(b.x, b.y);
+        ctx.rotate(ang);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 5.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-28, 0);
+        ctx.lineTo(14, 0);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-20, 0);
+        ctx.lineTo(14, 0);
+        ctx.stroke();
       } else if (b.kind === 'prism') {
         ctx.strokeStyle = col;
         ctx.globalAlpha = bAlpha * 0.6;
@@ -4665,20 +4784,26 @@
     for (const eb of state.eBullets) {
       if (Math.abs(eb.x - cam.x) > halfW + 30 || Math.abs(eb.y - cam.y) > halfH + 30) continue;
       const col = eb.color || '#ff2a85';
+      // 고대비 위험 탄환: 옅은 붉은 헤일로 + 짙은 검붉은 외곽 링 + 밝은 코어 + 흰 중심점
       ctx.fillStyle = col;
-      ctx.globalAlpha = 0.32;
+      ctx.globalAlpha = 0.28;
       ctx.beginPath();
-      ctx.arc(eb.x, eb.y, eb.r * 1.65, 0, Math.PI * 2);
+      ctx.arc(eb.x, eb.y, eb.r * 1.75, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
 
       ctx.fillStyle = col;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = '#1a0410';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(eb.x, eb.y, eb.r, 0, Math.PI * 2);
+      ctx.arc(eb.x, eb.y, eb.r + 0.6, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(eb.x, eb.y, Math.max(1.8, eb.r * 0.42), 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // 12) 시각 이펙트 (동료 무기 이펙트 40% 반투명)
@@ -4824,12 +4949,30 @@
       }
     }
 
+    // 14-a) 보스 출현 직후 2.2초 플레이어 주변 방향 가이드 화살촉
+    if ((state.bossIntroArrowTimer || 0) > 0 && p && !p.downed && !p.eliminated) {
+      const introBoss = state.enemies.find(e => e.isBoss && !e.dead);
+      if (introBoss) {
+        const ba = Math.atan2(introBoss.y - p.y, introBoss.x - p.x);
+        const pulse = 0.65 + 0.35 * Math.sin(state.elapsed * 16);
+        ctx.save();
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = introBoss.isFinal ? '#ffd166' : '#ff2a85';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        drawPolygon(p.x + Math.cos(ba) * 88, p.y + Math.sin(ba) * 88, 12.5, 3, ba);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     ctx.restore();
 
-    // 14-b) 협동 모드 화면 밖 동료 가장자리 화살표 (P1/P2/P3 색상 · 체력바 · 다운 경고)
+    // 14-b) 협동 모드 화면 밖 동료 가장자리 화살표 (P1/P2/P3 색상 · 체력바 · 다운 & SOS 강조)
     if (state.isCoop) {
-      const marginX = Math.max(38, w * 0.06);
-      const marginY = Math.max(58, h * 0.09);
+      const marginX = Math.max(42, w * 0.06);
+      const marginY = Math.max(66, h * 0.10);
       const maxDx = w / 2 - marginX;
       const maxDy = h / 2 - marginY;
       for (const ally of renderPlayers) {
@@ -4847,34 +4990,122 @@
         );
         const ex = w / 2 + vx * scaleEdge;
         const ey = h / 2 + vy * scaleEdge;
-        const col = ally.downed ? '#ff3b5c' : (ally.slotColor || CONFIG.COOP_PLAYER_COLORS[ally.id] || '#4ade80');
-        const blinkDown = ally.downed && Math.floor(state.elapsed * 6) % 2 === 0;
+        const isSos = ally.downed && (ally.sosPingTimer || 0) > 0;
+        const col = ally.downed ? (isSos ? '#ffd166' : '#ff3b5c') : (ally.slotColor || CONFIG.COOP_PLAYER_COLORS[ally.id] || '#4ade80');
+        const blinkDown = ally.downed && Math.floor(state.elapsed * (isSos ? 10 : 6)) % 2 === 0;
+        const badgeR = isSos ? 21 : (ally.downed ? 18 : 14);
 
         ctx.save();
-        ctx.globalAlpha = blinkDown ? 0.55 : 0.96;
-        ctx.fillStyle = col;
-        drawPolygon(ex + Math.cos(ang) * 14, ey + Math.sin(ang) * 14, 7.5, 3, ang);
+        if (isSos) {
+          const wave = (state.elapsed * 2.2) % 1;
+          ctx.strokeStyle = `rgba(255, 59, 92, ${(1 - wave) * 0.9})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(ex, ey, badgeR + wave * 24, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.globalAlpha = blinkDown ? 0.68 : 0.98;
+        ctx.fillStyle = isSos ? '#ff3b5c' : col;
+        drawPolygon(ex + Math.cos(ang) * (badgeR + 6), ey + Math.sin(ang) * (badgeR + 6), isSos ? 9.5 : 7.5, 3, ang);
         ctx.fill();
 
-        ctx.fillStyle = 'rgba(5, 8, 20, 0.85)';
+        ctx.fillStyle = ally.downed ? 'rgba(58, 10, 22, 0.94)' : 'rgba(5, 8, 20, 0.85)';
         ctx.strokeStyle = col;
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = isSos ? 2.6 : (ally.downed ? 2.2 : 1.6);
         ctx.beginPath();
-        ctx.arc(ex, ey, 14, 0, Math.PI * 2);
+        ctx.arc(ex, ey, badgeR, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = 'bold 10px sans-serif';
+        ctx.font = isSos ? '900 10.5px sans-serif' : 'bold 10px sans-serif';
         ctx.fillStyle = '#ffffff';
         ctx.fillText(ally.downed ? `🆘${Math.ceil(ally.downTimer || 0)}` : ally.tag, ex, ey - 2);
 
-        const hpPct = clamp(ally.hp / Math.max(1, ally.maxHp), 0, 1);
-        ctx.fillStyle = 'rgba(255,255,255,0.18)';
-        ctx.fillRect(ex - 10, ey + 6, 20, 3);
-        ctx.fillStyle = ally.downed ? '#ff3b5c' : col;
-        ctx.fillRect(ex - 10, ey + 6, 20 * hpPct, 3);
+        if (isSos) {
+          const distM = Math.round(Math.hypot(ally.x - p.x, ally.y - p.y) / 10);
+          ctx.font = '900 10px sans-serif';
+          ctx.fillStyle = '#ffd166';
+          ctx.fillText(`살려줘! ${ally.tag} ${distM}m`, ex, ey + badgeR + 11);
+        } else {
+          const hpPct = clamp(ally.hp / Math.max(1, ally.maxHp), 0, 1);
+          ctx.fillStyle = 'rgba(255,255,255,0.18)';
+          ctx.fillRect(ex - 10, ey + 6, 20, 3);
+          ctx.fillStyle = ally.downed ? '#ff3b5c' : col;
+          ctx.fillRect(ex - 10, ey + 6, 20 * hpPct, 3);
+        }
+        ctx.restore();
+      }
+    }
+
+    // 14-c) 화면 밖 보스 방향 표시기 (☠ 대형 경고 화살표 + 거리 표시)
+    const activeBosses = state.enemies.filter(e => e.isBoss && !e.dead);
+    if (activeBosses.length > 0 && p) {
+      const marginX = Math.max(46, w * 0.06);
+      const topSafe = Math.max(152, h * 0.17);
+      const botSafe = Math.max(92, h * 0.12);
+      const cxScreen = w / 2;
+      const cyScreen = (topSafe + (h - botSafe)) / 2;
+      const maxDx = w / 2 - marginX;
+      const maxDy = Math.max(40, (h - botSafe - topSafe) / 2);
+
+      for (const boss of activeBosses) {
+        const sx = (boss.x - cam.x) * cam.zoom + w / 2;
+        const sy = (boss.y - cam.y) * cam.zoom + h / 2;
+        if (sx >= 26 && sx <= w - 26 && sy >= 26 && sy <= h - 26) continue;
+
+        const vx = sx - cxScreen;
+        const vy = sy - cyScreen;
+        const ang = Math.atan2(vy, vx);
+        const scaleEdge = Math.min(
+          Math.abs(vx) > 0.001 ? maxDx / Math.abs(vx) : Infinity,
+          Math.abs(vy) > 0.001 ? maxDy / Math.abs(vy) : Infinity
+        );
+        const ex = cxScreen + vx * scaleEdge;
+        const ey = cyScreen + vy * scaleEdge;
+        const col = (boss.isFinal || boss.phase2) ? '#ffd166' : '#ff2a85';
+        const pulse = 0.72 + 0.28 * Math.sin(state.elapsed * 9);
+        const distM = Math.max(1, Math.round(Math.hypot(boss.x - p.x, boss.y - p.y) / 10));
+
+        ctx.save();
+        // 맥동 링
+        const wave = (state.elapsed * 1.6) % 1;
+        ctx.strokeStyle = boss.isFinal ? `rgba(255, 209, 102, ${(1 - wave) * 0.85})` : `rgba(255, 42, 133, ${(1 - wave) * 0.85})`;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 19 + wave * 16, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 방향 화살촉
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = col;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        drawPolygon(ex + Math.cos(ang) * 25, ey + Math.sin(ang) * 25, 10, 3, ang);
+        ctx.fill();
+        ctx.stroke();
+
+        // 보스 배지 원
+        ctx.globalAlpha = 0.96;
+        ctx.fillStyle = 'rgba(28, 6, 22, 0.92)';
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(boss.isFinal ? '👑' : '☠️', ex, ey - 3);
+
+        ctx.font = '900 9px sans-serif';
+        ctx.fillStyle = col;
+        ctx.fillText(`${distM}m`, ex, ey + 9);
         ctx.restore();
       }
     }
@@ -4925,8 +5156,16 @@
     for (const e of state.enemies) {
       if (e.dead || e.isDecoy) continue;
       miniCtx.fillStyle = e.isBoss ? '#ff2a85' : (e.isElite ? '#ffd166' : 'rgba(255, 80, 120, 0.7)');
-      const sz = e.isBoss ? 4.4 : (e.isElite ? 2.8 : 1.5);
+      const sz = e.isBoss ? 4.8 : (e.isElite ? 2.8 : 1.5);
       miniCtx.fillRect(e.x * scale - sz / 2, e.y * scale - sz / 2, sz, sz);
+      if (e.isBoss) {
+        const bWave = (state.elapsed * 2.2) % 1;
+        miniCtx.strokeStyle = `rgba(255, 42, 133, ${1 - bWave})`;
+        miniCtx.lineWidth = 1.4;
+        miniCtx.beginPath();
+        miniCtx.arc(e.x * scale, e.y * scale, 4 + bWave * 7, 0, Math.PI * 2);
+        miniCtx.stroke();
+      }
     }
 
     for (const fo of state.fieldObjects) {
@@ -4954,6 +5193,14 @@
         miniCtx.lineWidth = 1;
         miniCtx.stroke();
       }
+      if (pl.downed && (pl.sosPingTimer || 0) > 0) {
+        const sWave = (state.elapsed * 2.6) % 1;
+        miniCtx.strokeStyle = `rgba(255, 209, 102, ${1 - sWave})`;
+        miniCtx.lineWidth = 1.6;
+        miniCtx.beginPath();
+        miniCtx.arc(pl.x * scale, pl.y * scale, 3 + sWave * 11, 0, Math.PI * 2);
+        miniCtx.stroke();
+      }
     }
 
     const cam = state.camera;
@@ -4979,10 +5226,49 @@
   window.addEventListener('resize', handleResize);
   handleResize();
 
+  function triggerSosVisual(targetPlayer, remSec = null) {
+    if (!state || !targetPlayer) return;
+    targetPlayer.sosPingTimer = 3.2;
+    Sound.play('sos');
+    Combat.addEffect(state, {
+      type: 'shockwave', x: targetPlayer.x, y: targetPlayer.y,
+      r: 18, maxR: 210, color: '#ff3b5c', life: 0.50, maxLife: 0.50,
+      ownerId: targetPlayer.id, _localOnly: true
+    });
+    Combat.addEffect(state, {
+      type: 'ring', x: targetPlayer.x, y: targetPlayer.y,
+      r: 22, maxR: 150, color: '#ffd166', life: 0.42, maxLife: 0.42,
+      ownerId: targetPlayer.id, _localOnly: true
+    });
+    Combat.addFloatText(state, targetPlayer.x, targetPlayer.y - 34, `🆘 ${targetPlayer.tag} 살려주세요!`, '#ffd166', 15, true, { ownerId: state.localPlayerId });
+    const sec = remSec !== null ? remSec : Math.ceil(targetPlayer.downTimer || 0);
+    showBanner(`🆘 ${targetPlayer.tag} 구조 요청! (${sec}초 남음 · 원 안에서 부활)`, 'boss');
+  }
+
+  function triggerLocalSos() {
+    if (!state || state.mode !== 'playing' || !state.isCoop) return;
+    const localP = getLocalPlayer(state);
+    if (!localP || !localP.downed || localP.eliminated) return;
+    if ((localP.sosCd || 0) > 0) return;
+    localP.sosCd = 2.5;
+    const rem = Math.ceil(localP.downTimer || 0);
+    if (state.isHost) {
+      triggerSosVisual(localP, rem);
+      handleHostNetEvent({ t: 'p_sos', id: localP.id, x: Math.round(localP.x), y: Math.round(localP.y), rem });
+    } else if (Net) {
+      triggerSosVisual(localP, rem);
+      Net.sendEvent({ t: 'p_sos', id: state.localPlayerId });
+    }
+  }
+
   function triggerLocalSkill(slotIndex = 0) {
     if (!state || state.mode !== 'playing') return;
+    const localP = getLocalPlayer(state);
+    if (state.isCoop && localP && localP.downed && !localP.eliminated) {
+      triggerLocalSos();
+      return;
+    }
     if (state.isCoop && !state.isHost) {
-      const localP = getLocalPlayer(state);
       if (!localP || localP.downed || localP.eliminated) return;
       const sk = localP.activeSkills && localP.activeSkills[slotIndex];
       if (sk && sk.cd > 0) return;
@@ -5191,6 +5477,21 @@
     ui.btnSfx.textContent = on ? '🔊 SFX 켜짐' : '🔇 SFX 꺼짐';
   });
 
+  if (ui.btnAmbient) {
+    const syncAmbientBtn = () => {
+      const on = saveData.ambientEnabled !== false;
+      ui.btnAmbient.classList.toggle('active', on);
+      ui.btnAmbient.textContent = on ? '✨ 배경 효과 켜짐' : '✨ 배경 효과 꺼짐';
+    };
+    syncAmbientBtn();
+    ui.btnAmbient.addEventListener('click', () => {
+      saveData.ambientEnabled = saveData.ambientEnabled === false;
+      persistSave();
+      syncAmbientBtn();
+      playUiSfx('pickup');
+    });
+  }
+
   if (ui.skillBtns[0] && ui.skillBtns[0].btn) {
     const primarySkillBtn = ui.skillBtns[0].btn;
     primarySkillBtn.addEventListener('pointerdown', (e) => {
@@ -5326,6 +5627,14 @@
         handleHostCoopLevelUpAction(evt.id, evt.act, evt.idx);
       } else if (evt.t === 'rel_pick') {
         handleHostCoopRelicPick(evt.id, evt.idx);
+      } else if (evt.t === 'p_sos') {
+        const pl = state.players.find(p => p.id === evt.id);
+        if (pl && pl.downed && !pl.eliminated && (pl.sosCd || 0) <= 0) {
+          pl.sosCd = 2.0;
+          const rem = Math.ceil(pl.downTimer || 0);
+          triggerSosVisual(pl, rem);
+          handleHostNetEvent({ t: 'p_sos', id: pl.id, x: Math.round(pl.x), y: Math.round(pl.y), rem });
+        }
       }
       return;
     }
@@ -5351,6 +5660,7 @@
       spawnDeathVisuals({ x: evt.x, y: evt.y, color: evt.c || '#ff3b7f', r: evt.r || 10, isBoss: !!evt.b, isElite: !!evt.el });
       if (evt.b) Sound.play('explosion');
     } else if (evt.t === 'boss_spawn') {
+      state.bossIntroArrowTimer = 2.2;
       Sound.setBgmMode('boss');
       Sound.play('boss');
       state.camera.shake = evt.isFinal ? 20 : 14;
@@ -5379,8 +5689,19 @@
     } else if (evt.t === 'banner') {
       showBanner(evt.msg || '', evt.kind || '');
     } else if (evt.t === 'p_down') {
-      Sound.play('hurt');
+      const downedP = state.players.find(pl => pl.id === evt.id);
+      if (downedP) downedP.sosPingTimer = 3.0;
+      Sound.play('sos');
       showBanner(`🆘 P${evt.id + 1} 다운! 원 안에서 동료가 부활시켜 주세요!`, 'boss');
+    } else if (evt.t === 'p_sos') {
+      if (evt.id !== state.localPlayerId) {
+        const sosP = state.players.find(pl => pl.id === evt.id);
+        if (sosP) {
+          if (evt.x !== undefined) sosP.x = evt.x;
+          if (evt.y !== undefined) sosP.y = evt.y;
+          triggerSosVisual(sosP, evt.rem ?? Math.ceil(sosP.downTimer || 0));
+        }
+      }
     } else if (evt.t === 'p_rev') {
       Sound.play('evolution');
       Combat.addEffect(state, { type: 'shockwave', x: evt.x, y: evt.y, r: 16, maxR: 200, color: '#4ade80', life: 0.42, maxLife: 0.42, _localOnly: true });
@@ -5566,8 +5887,14 @@
 
     // 클라이언트 로컬 전용 시각 업데이트 (트레일·배경입자·데칼·파티클·이펙트·텍스트)
     const dt = rawDt;
+    if ((state.bossIntroArrowTimer || 0) > 0) {
+      state.bossIntroArrowTimer = Math.max(0, state.bossIntroArrowTimer - dt);
+    }
     for (const pl of state.players) {
-      if (!pl || pl.disconnected || pl.eliminated || pl.downed) continue;
+      if (!pl) continue;
+      if ((pl.sosPingTimer || 0) > 0) pl.sosPingTimer = Math.max(0, pl.sosPingTimer - dt);
+      if ((pl.sosCd || 0) > 0) pl.sosCd = Math.max(0, pl.sosCd - dt);
+      if (pl.disconnected || pl.eliminated || pl.downed) continue;
       const spd = Math.hypot(pl.vx, pl.vy);
       pl.trailTick = (pl.trailTick || 0) - dt;
       if (spd > 25 && pl.trailTick <= 0) {

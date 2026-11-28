@@ -399,7 +399,8 @@ window.SoundEngine = (() => {
     xp: 35,
     explosion: 65,
     thunder: 75,
-    laser: 120
+    laser: 120,
+    sos: 1200
   };
 
   function play(name) {
@@ -554,6 +555,16 @@ window.SoundEngine = (() => {
         for (let i = 0; i < 2; i++) {
           const st = t + i * 0.22;
           playTone(320, 'sawtooth', st, 0.19, 0.25, sfxGain, { endFreq: 540, cutoff: 1800 });
+        }
+        break;
+      }
+
+      case 'sos': {
+        // 협동 구조 요청 비콘음 (명료한 2연타 하이톤 핑)
+        for (let i = 0; i < 2; i++) {
+          const st = t + i * 0.20;
+          playTone(880, 'triangle', st, 0.11, 0.30, sfxGain, { endFreq: 1175, attack: 0.004 });
+          playTone(1318.5, 'sine', st + 0.06, 0.10, 0.20, sfxGain, { attack: 0.004 });
         }
         break;
       }

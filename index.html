@@ -7,9 +7,9 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>네온 코어 서바이버 v6.4</title>
+  <title>네온 코어 서바이버 v6.5</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=6.4" />
+  <link rel="stylesheet" href="style.css?v=6.5" />
 </head>
 <body>
   <!-- 메인 게임 캔버스 -->
@@ -115,7 +115,7 @@
   <div id="startOverlay" class="overlay">
     <div class="modal start-modal">
       <div class="lobby-topbar">
-        <div class="title-kicker">CO-OP EDITION // v6.4</div>
+        <div class="title-kicker">CO-OP EDITION // v6.5</div>
         <div class="core-wallet">💠 보유 코어 <strong id="lobbyCoreText">0</strong></div>
       </div>
 
@@ -272,10 +272,11 @@
       <h2>PAUSED // 빌드 현황</h2>
       <div id="pauseModeNote" class="coop-pause-note hidden"></div>
 
-      <!-- 인게임에서 옮겨온 사운드 컨트롤 -->
+      <!-- 인게임 사운드 및 배경 효과 컨트롤 -->
       <div class="pause-sound-row">
         <button id="btnBgm" class="sound-toggle-btn active">🎵 BGM 켜짐</button>
         <button id="btnSfx" class="sound-toggle-btn active">🔊 SFX 켜짐</button>
+        <button id="btnAmbient" class="sound-toggle-btn active">✨ 배경 효과 켜짐</button>
       </div>
 
       <div id="pauseStats" class="stats-grid"></div>
@@ -400,12 +401,12 @@
     <div class="modal codex-modal">
       <div class="lobby-topbar">
         <h2>📖 진화 · 원소 반응 도감</h2>
-        <div id="codexProgress" class="core-wallet">진화 0 / 26</div>
+        <div id="codexProgress" class="core-wallet">진화 0 / 30</div>
       </div>
       <p class="game-desc">무기 Lv.5 + 짝 패시브 Lv.3 달성 시 진화 카드가 등장합니다. 원소 반응은 연쇄로 터집니다!</p>
 
       <div class="codex-section">
-        <h3>★ 무기 진화 26종</h3>
+        <h3>★ 무기 진화 30종</h3>
         <div id="codexEvoGrid" class="codex-grid"></div>
       </div>
 
@@ -461,12 +462,12 @@
     </div>
   </div>
 
-  <!-- Supabase JS v2 CDN + 게임 스크립트 (v6.4 캐시 무효화 쿼리) -->
+  <!-- Supabase JS v2 CDN + 게임 스크립트 (v6.5 캐시 무효화 쿼리) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="data.js?v=6.4"></script>
-  <script src="audio.js?v=6.4"></script>
-  <script src="net.js?v=6.4"></script>
-  <script src="combat.js?v=6.4"></script>
-  <script src="engine.js?v=6.4"></script>
+  <script src="data.js?v=6.5"></script>
+  <script src="audio.js?v=6.5"></script>
+  <script src="net.js?v=6.5"></script>
+  <script src="combat.js?v=6.5"></script>
+  <script src="engine.js?v=6.5"></script>
 </body>
 </html>

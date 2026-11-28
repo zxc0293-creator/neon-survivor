@@ -521,6 +521,26 @@ html, body {
   opacity: 0.78;
 }
 
+.skill-btn.sos-mode {
+  width: 112px;
+  height: 70px;
+  border: 2px solid #ff3b5c;
+  background: linear-gradient(155deg, rgba(153, 27, 27, 0.92), rgba(58, 10, 22, 0.94));
+  box-shadow: 0 0 22px rgba(255, 59, 92, 0.72);
+  animation: sosBtnPulse 0.75s ease-in-out infinite alternate;
+}
+
+.skill-btn.sos-mode .skill-name {
+  max-width: 102px;
+  font-size: 11px;
+  color: #ffe4e6;
+}
+
+@keyframes sosBtnPulse {
+  from { transform: scale(1); box-shadow: 0 0 14px rgba(255, 59, 92, 0.55); border-color: #ff3b5c; }
+  to { transform: scale(1.05); box-shadow: 0 0 26px rgba(255, 209, 102, 0.85); border-color: #ffd166; }
+}
+
 .skill-cd-overlay {
   position: absolute;
   left: 0;
@@ -1060,21 +1080,21 @@ html, body {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
-.card-icon { font-size: 24px; }
-.card-title { font-size: 14.5px; font-weight: 800; color: #fff; }
+.card-icon { font-size: 24px; line-height: 1; }
+.card-title { font-size: 15px; font-weight: 900; color: #ffffff; letter-spacing: -0.2px; }
 .card-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-bottom: 5px;
+  margin-left: auto;
 }
 .tag-pill {
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 800;
-  padding: 1.5px 6px;
+  padding: 1.5px 5.5px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -1097,15 +1117,39 @@ html, body {
   opacity: 0.45;
   cursor: not-allowed;
 }
-.card-desc { font-size: 11.5px; line-height: 1.44; color: #b7c6e0; }
+.card-desc {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.42;
+  color: #f1f5f9;
+}
+.card-desc .stat-num {
+  color: #67e8f9;
+  font-weight: 900;
+}
+.card-evolution .card-desc .stat-num,
+.card-maxbonus .card-desc .stat-num,
+.card-golden .card-desc .stat-num {
+  color: #fde047;
+}
+.card-curse .card-desc .stat-num {
+  color: #fda4af;
+}
 
 .card-hint {
   margin-top: 7px;
   padding-top: 6px;
-  border-top: 1px dashed rgba(255, 255, 255, 0.12);
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--gold);
+  border-top: 1px dashed rgba(255, 255, 255, 0.14);
+  font-size: 11px;
+  font-weight: 800;
+  color: #cbd5e1;
+}
+.card-hint.evo-ready {
+  color: #ffe58f;
+  background: rgba(255, 209, 102, 0.14);
+  border: 1px solid rgba(255, 209, 102, 0.5);
+  border-radius: 7px;
+  padding: 4px 8px;
 }
 
 .card-summon { border-color: rgba(168, 85, 247, 0.45); }
@@ -1193,8 +1237,8 @@ html, body {
 
 .pause-sound-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
   margin-bottom: 12px;
 }
 
