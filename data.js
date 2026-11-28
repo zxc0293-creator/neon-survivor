@@ -194,6 +194,60 @@ window.GAME_DATA = (() => {
   ];
 
   // =========================================================
+  // 1-2. 플레이어 외형 스킨 5종 (기본 메카 + 픽셀 스프라이트 4종 · 전원 즉시 선택 가능)
+  // =========================================================
+  const SKINS = [
+    {
+      id: 'default',
+      name: '기본 메카',
+      sub: '파일럿 고유 외형',
+      icon: '💠',
+      src: null,
+      accent: '#00f0ff'
+    },
+    {
+      id: 'musashi',
+      name: '무사시',
+      sub: '붉은 야수의 투지',
+      src: 'assets/skins/musashi.png',
+      cols: 4,
+      rows: 4,
+      drawSize: 36,
+      accent: '#ef4444'
+    },
+    {
+      id: 'nabi',
+      name: '나비',
+      sub: '오드아이 삼색냥',
+      src: 'assets/skins/nabi.png',
+      cols: 4,
+      rows: 4,
+      drawSize: 34,
+      accent: '#f59e0b'
+    },
+    {
+      id: 'jin',
+      name: '진',
+      sub: '시크한 고등어냥',
+      src: 'assets/skins/jin.png',
+      cols: 4,
+      rows: 4,
+      drawSize: 34,
+      accent: '#94a3b8'
+    },
+    {
+      id: 'tourguide',
+      name: '데스가이드',
+      sub: '마계 투어 가이드',
+      src: 'assets/skins/tourguide.png',
+      cols: 4,
+      rows: 4,
+      drawSize: 36,
+      accent: '#e11d48'
+    }
+  ];
+
+  // =========================================================
   // 2. 장착형 액티브 스킬 6종 (v6.5 전면 리워크 · 생존/극딜/보스 특화)
   // =========================================================
   const ACTIVE_SKILLS = [
@@ -874,6 +928,7 @@ window.GAME_DATA = (() => {
 
   // 빠른 조회 맵
   const CHAR_MAP = Object.fromEntries(CHARACTERS.map(c => [c.id, c]));
+  const SKIN_MAP = Object.fromEntries(SKINS.map(s => [s.id, s]));
   const SKILL_MAP = Object.fromEntries(ACTIVE_SKILLS.map(s => [s.id, s]));
   const UPGRADE_MAP = Object.fromEntries(UPGRADES.map(u => [u.id, u]));
   const EVO_MAP = Object.fromEntries(EVOLUTIONS.map(e => [e.id, e]));
@@ -885,6 +940,7 @@ window.GAME_DATA = (() => {
   // v6.5 네트워크 스냅샷 압축용 고정 인덱스 테이블
   const NET_TABLES = {
     chars: CHARACTERS.map(c => c.id),
+    skins: SKINS.map(s => s.id),
     enemies: [...Object.keys(ENEMIES), 'boss'],
     bulletKinds: [
       'pulse', 'minigun', 'homing', 'cluster', 'shrapnel', 'drone',
@@ -963,6 +1019,8 @@ window.GAME_DATA = (() => {
     getXpForNextLevel,
     CHARACTERS,
     CHAR_MAP,
+    SKINS,
+    SKIN_MAP,
     ACTIVE_SKILLS,
     SKILL_MAP,
     BIOMES,

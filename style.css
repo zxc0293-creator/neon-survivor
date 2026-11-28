@@ -869,6 +869,160 @@ html, body {
   cursor: pointer;
 }
 
+/* 스킨 선택 그리드 (기본 메카 + 픽셀 스프라이트 4종) */
+.skin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  margin-bottom: 13px;
+}
+
+.skin-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  padding: 9px 6px 8px;
+  border-radius: 12px;
+  background: rgba(15, 23, 48, 0.85);
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+
+.skin-card:active {
+  transform: scale(0.96);
+}
+
+.skin-card.selected {
+  background: linear-gradient(155deg, rgba(0, 240, 255, 0.18), rgba(15, 23, 48, 0.96));
+  border-color: var(--cyan);
+  box-shadow: 0 0 14px rgba(0, 240, 255, 0.28);
+}
+
+.skin-preview {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  background: radial-gradient(circle, rgba(0, 240, 255, 0.14), rgba(6, 12, 28, 0.85) 75%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.skin-card.selected .skin-preview {
+  border-color: rgba(0, 240, 255, 0.55);
+  background: radial-gradient(circle, rgba(0, 240, 255, 0.24), rgba(6, 12, 28, 0.88) 78%);
+}
+
+.skin-sprite-thumb {
+  display: inline-block;
+  width: 42px;
+  height: 42px;
+  background-size: 400% 400%;
+  background-position: 0% 0%;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.skin-card.selected .skin-sprite-thumb {
+  animation: skinPreviewWalk 0.65s steps(1) infinite;
+}
+
+@keyframes skinPreviewWalk {
+  0%   { background-position: 0% 0%; }
+  25%  { background-position: 33.3333% 0%; }
+  50%  { background-position: 66.6667% 0%; }
+  75%  { background-position: 100% 0%; }
+}
+
+.skin-icon-thumb {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.skin-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1.2;
+}
+
+.skin-sub {
+  font-size: 9.5px;
+  color: var(--muted);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.skin-check-badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  font-size: 9px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(0, 240, 255, 0.22);
+  border: 1px solid var(--cyan);
+  color: #e0f7ff;
+}
+
+.skin-mini-thumb {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+  background-size: 400% 400%;
+  background-position: 0% 0%;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  margin-right: 3px;
+}
+
+.selected-char-skin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(168, 85, 247, 0.22);
+  border: 1px solid rgba(192, 132, 252, 0.55);
+  color: #f3e8ff;
+  font-size: 10px;
+  font-weight: 800;
+  vertical-align: middle;
+}
+
+.coop-slot-skin {
+  font-size: 10.5px;
+  color: #e9d5ff;
+  font-weight: 700;
+  margin-bottom: 2px;
+  display: flex;
+  align-items: center;
+}
+
+.coop-pick-chip.skin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
 /* 로비 액티브 스킬 1슬롯 장착 그리드 */
 .skill-loadout-grid {
   display: grid;
@@ -1744,6 +1898,7 @@ html, body {
   .stats-grid { grid-template-columns: repeat(3, 1fr); }
   .shop-grid, .shop-tier-grid, .codex-grid { grid-template-columns: repeat(2, 1fr); }
   .skill-loadout-grid { grid-template-columns: repeat(3, 1fr); }
+  .skin-grid { grid-template-columns: repeat(5, 1fr); }
   .coop-slots-grid { grid-template-columns: repeat(3, 1fr); }
   .game-title { font-size: 34px; }
 }

@@ -7,9 +7,9 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>네온 코어 서바이버 v6.5</title>
+  <title>네온 코어 서바이버 v6.6</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=6.5" />
+  <link rel="stylesheet" href="style.css?v=6.6" />
 </head>
 <body>
   <!-- 메인 게임 캔버스 -->
@@ -155,6 +155,13 @@
         </div>
         <div id="charGrid" class="char-grid"></div>
 
+        <!-- 스킨 선택 (기본 메카 + 신규 픽셀 스킨 4종) -->
+        <div class="lobby-sec-head">
+          <span class="lobby-sec-title">스킨 선택</span>
+          <span id="selectedSkinPill" class="step-hint-pill">장착: 기본 메카</span>
+        </div>
+        <div id="skinGrid" class="skin-grid"></div>
+
         <!-- 최고 기록 -->
         <div id="bestRecordBox" class="best-record hidden">
           최고 기록: <strong id="bestStageText">STAGE 1</strong> · <strong id="bestTimeText">00:00</strong> · 처치 <strong id="bestKillText">0</strong>
@@ -214,6 +221,8 @@
         <div class="coop-loadout-box">
           <div class="coop-strip-label">내 파일럿 선택</div>
           <div id="coopCharStrip" class="coop-pick-strip"></div>
+          <div class="coop-strip-label">내 스킨 선택</div>
+          <div id="coopSkinStrip" class="coop-pick-strip"></div>
           <div class="coop-strip-label">내 액티브 스킬 선택 (1개)</div>
           <div id="coopSkillStrip" class="coop-pick-strip"></div>
         </div>
@@ -462,12 +471,12 @@
     </div>
   </div>
 
-  <!-- Supabase JS v2 CDN + 게임 스크립트 (v6.5 캐시 무효화 쿼리) -->
+  <!-- Supabase JS v2 CDN + 게임 스크립트 (v6.6 캐시 무효화 쿼리) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="data.js?v=6.5"></script>
-  <script src="audio.js?v=6.5"></script>
-  <script src="net.js?v=6.5"></script>
-  <script src="combat.js?v=6.5"></script>
-  <script src="engine.js?v=6.5"></script>
+  <script src="data.js?v=6.6"></script>
+  <script src="audio.js?v=6.6"></script>
+  <script src="net.js?v=6.6"></script>
+  <script src="combat.js?v=6.6"></script>
+  <script src="engine.js?v=6.6"></script>
 </body>
 </html>

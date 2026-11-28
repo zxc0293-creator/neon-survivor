@@ -7,7 +7,7 @@
 (() => {
   const {
     CONFIG, DIFFICULTIES, getTimeScaling, getXpForNextLevel,
-    CHARACTERS, CHAR_MAP, ACTIVE_SKILLS, SKILL_MAP,
+    CHARACTERS, CHAR_MAP, SKINS, SKIN_MAP, ACTIVE_SKILLS, SKILL_MAP,
     getBiomeForStage, CATEGORY_META, TAG_META,
     UPGRADES, UPGRADE_MAP, REACTIONS,
     EVOLUTIONS, EVO_MAP, CURSES, CURSE_MAP,
@@ -101,6 +101,8 @@
     btnDiffNormal: document.getElementById('btnDiffNormal'),
     btnDiffHard: document.getElementById('btnDiffHard'),
     charGrid: document.getElementById('charGrid'),
+    skinGrid: document.getElementById('skinGrid'),
+    selectedSkinPill: document.getElementById('selectedSkinPill'),
     skillLoadoutCount: document.getElementById('skillLoadoutCount'),
     skillLoadoutGrid: document.getElementById('skillLoadoutGrid'),
     bestRecordBox: document.getElementById('bestRecordBox'),
@@ -130,6 +132,7 @@
     coopDiffReadonly: document.getElementById('coopDiffReadonly'),
     coopSlotsGrid: document.getElementById('coopSlotsGrid'),
     coopCharStrip: document.getElementById('coopCharStrip'),
+    coopSkinStrip: document.getElementById('coopSkinStrip'),
     coopSkillStrip: document.getElementById('coopSkillStrip'),
     coopStatusNote: document.getElementById('coopStatusNote'),
     btnCoopReady: document.getElementById('btnCoopReady'),
@@ -242,6 +245,7 @@
       disabledUpgrades: {},
       bestRecord: null,
       selectedChar: 'runner',
+      selectedSkin: 'default',
       selectedDiff: 'normal',
       equippedSkills: ['sk_shockwave'],
       ambientEnabled: true
@@ -283,6 +287,7 @@
         discoveredEvos: parsed.discoveredEvos || {},
         unlockedUpgrades: mergedUnlocked,
         disabledUpgrades: cleanDisabled,
+        selectedSkin: (parsed.selectedSkin && SKIN_MAP && SKIN_MAP[parsed.selectedSkin]) ? parsed.selectedSkin : 'default',
         equippedSkills: eq.slice(0, CONFIG.ACTIVE_SKILL_SLOTS),
         ambientEnabled: parsed.ambientEnabled !== false
       };
@@ -300,6 +305,37 @@
   }
 
   let saveData = loadSave();
+
+  // =========================================================
+  // 플레이어 외형 스킨 프리로더 및 썸네일 헬퍼
+  // =========================================================
+  const skinImages = {};
+  function preloadSkins() {
+    if (!Array.isArray(SKINS)) return;
+    for (const s of SKINS) {
+      if (!s || !s.src) continue;
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = s.src;
+      skinImages[s.id] = img;
+    }
+  }
+  preloadSkins();
+
+  function getSelectedSkinId() {
+    return (saveData.selectedSkin && SKIN_MAP && SKIN_MAP[saveData.selectedSkin])
+      ? saveData.selectedSkin
+      : 'default';
+  }
+
+  function renderSkinThumbHtml(skinId, mini = false) {
+    const s = (SKIN_MAP && SKIN_MAP[skinId]) || (SKIN_MAP && SKIN_MAP.default);
+    if (!s || !s.src) {
+      return mini ? `<span>${(s && s.icon) || '💠'}</span>` : `<span class="skin-icon-thumb">${(s && s.icon) || '💠'}</span>`;
+    }
+    const cls = mini ? 'skin-mini-thumb' : 'skin-sprite-thumb';
+    return `<span class="${cls}" style="background-image:url('${s.src}')"></span>`;
+  }
 
   // =========================================================
   // 전역 런 상태 및 입력
@@ -409,12 +445,14 @@
     if (!ui.selectedCharBanner) return;
     const charId = saveData.unlockedChars[saveData.selectedChar] ? saveData.selectedChar : 'runner';
     const c = CHAR_MAP[charId] || CHAR_MAP.runner;
+    const skinId = getSelectedSkinId();
+    const skDef = (SKIN_MAP && SKIN_MAP[skinId]) || { id: 'default', name: '기본 메카', icon: '💠' };
     const isHard = saveData.hardUnlocked && saveData.selectedDiff === 'hard';
     ui.selectedCharBanner.innerHTML = `
       <div class="selected-char-main">
         <span class="selected-char-icon">${c.icon}</span>
         <div class="selected-char-meta">
-          <div class="selected-char-name">${c.name} · ${c.role}</div>
+          <div class="selected-char-name">${c.name} · ${c.role}<span class="selected-char-skin-pill">${renderSkinThumbHtml(skDef.id, true)}${skDef.name}</span></div>
           <div class="selected-char-sub">${c.startWeaponLabel}</div>
         </div>
       </div>
@@ -519,6 +557,31 @@
       `;
 
       ui.charGrid.appendChild(card);
+    }
+
+    // 스킨 선택 그리드 (기본 메카 + 픽셀 스킨 4종 · 무료 즉시 선택)
+    const curSkinId = getSelectedSkinId();
+    const curSkinDef = (SKIN_MAP && SKIN_MAP[curSkinId]) || { name: '기본 메카' };
+    if (ui.selectedSkinPill) {
+      ui.selectedSkinPill.textContent = `장착: ${curSkinDef.name}`;
+    }
+    if (ui.skinGrid && Array.isArray(SKINS)) {
+      ui.skinGrid.innerHTML = '';
+      for (const s of SKINS) {
+        const selected = s.id === curSkinId;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `skin-card ${selected ? 'selected' : ''}`;
+        card.dataset.skinId = s.id;
+        card.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        card.innerHTML = `
+          ${selected ? '<span class="skin-check-badge">✓</span>' : ''}
+          <div class="skin-preview">${renderSkinThumbHtml(s.id, false)}</div>
+          <div class="skin-name">${s.name}</div>
+          <div class="skin-sub">${s.sub || ''}</div>
+        `;
+        ui.skinGrid.appendChild(card);
+      }
     }
 
     if (ui.lobbyStepChar) ui.lobbyStepChar.classList.toggle('hidden', lobbyStep !== 'char');
@@ -815,6 +878,7 @@
     const half = CONFIG.WORLD_SIZE / 2;
     const charId = CHAR_MAP[loadout.charId] ? loadout.charId : 'runner';
     const charDef = CHAR_MAP[charId] || CHAR_MAP.runner;
+    const skinId = (SKIN_MAP && SKIN_MAP[loadout.skinId]) ? loadout.skinId : 'default';
     const meta = { ...(loadout.metaUpgrades || {}) };
     const rawSkill = Array.isArray(loadout.equippedSkills) ? loadout.equippedSkills[0] : loadout.skillId;
     const skillDef = SKILL_MAP[rawSkill] || ACTIVE_SKILLS[0];
@@ -830,6 +894,9 @@
       name: loadout.name || `P${slotId + 1}`,
       slotColor,
       charId,
+      skinId,
+      animTime: 0,
+      animDir: 0,
       metaUpgrades: meta,
       unlockedUpgrades: loadout.unlockedUpgrades ? { ...loadout.unlockedUpgrades } : { ...saveData.unlockedUpgrades },
       disabledUpgrades: loadout.disabledUpgrades ? { ...loadout.disabledUpgrades } : { ...saveData.disabledUpgrades },
@@ -924,6 +991,7 @@
     if (isCoop && Array.isArray(coopOpts.roster) && coopOpts.roster.length > 0) {
       players = coopOpts.roster.map((entry, idx) => createPlayer(entry.slot ?? idx, {
         charId: entry.charId,
+        skinId: entry.skinId || 'default',
         equippedSkills: [entry.skillId],
         metaUpgrades: entry.metaUpgrades || {},
         unlockedUpgrades: entry.unlockedUpgrades || createDefaultUnlockedUpgrades(),
@@ -935,6 +1003,7 @@
       const charId = saveData.unlockedChars[saveData.selectedChar] ? saveData.selectedChar : 'runner';
       players = [createPlayer(0, {
         charId,
+        skinId: getSelectedSkinId(),
         equippedSkills: saveData.equippedSkills,
         metaUpgrades: saveData.metaUpgrades || {},
         unlockedUpgrades: saveData.unlockedUpgrades,
@@ -3059,6 +3128,11 @@
         pl.x = clamp(pl.x + pl.vx * dt, pl.r + 8, CONFIG.WORLD_SIZE - pl.r - 8);
         pl.y = clamp(pl.y + pl.vy * dt, pl.r + 8, CONFIG.WORLD_SIZE - pl.r - 8);
         const movedDist = Math.hypot(pl.x - prevX, pl.y - prevY);
+        if (movedDist > 0.35) {
+          pl.animTime = (pl.animTime || 0) + dt * 8.5;
+        } else {
+          pl.animTime = 0;
+        }
         if ((pl.upgrades.coil || 0) > 0) {
           pl.kineticDist = (pl.kineticDist || 0) + movedDist;
         }
@@ -3671,20 +3745,27 @@
     const faceAngle = Math.atan2(p.facingY || 0, p.facingX || 1);
 
     // 1) 추진 잔상(네온 트레일)
+    const isCustomSkin = !!(p.skinId && p.skinId !== 'default' && SKIN_MAP && SKIN_MAP[p.skinId]);
     for (const tr of p.visualTrail) {
       const a = clamp(tr.life / tr.maxLife, 0, 1);
       ctx.save();
       ctx.translate(tr.x, tr.y);
-      ctx.rotate(tr.angle);
       ctx.globalAlpha = a * (tr.fever ? 0.42 : 0.26);
       ctx.fillStyle = tr.fever ? '#ffd166' : pCol;
-      ctx.beginPath();
-      ctx.moveTo(p.r * 0.9, 0);
-      ctx.lineTo(-p.r * 1.1, -p.r * 0.65);
-      ctx.lineTo(-p.r * 0.5, 0);
-      ctx.lineTo(-p.r * 1.1, p.r * 0.65);
-      ctx.closePath();
-      ctx.fill();
+      if (isCustomSkin) {
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r * 0.62 * a, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.rotate(tr.angle);
+        ctx.beginPath();
+        ctx.moveTo(p.r * 0.9, 0);
+        ctx.lineTo(-p.r * 1.1, -p.r * 0.65);
+        ctx.lineTo(-p.r * 0.5, 0);
+        ctx.lineTo(-p.r * 1.1, p.r * 0.65);
+        ctx.closePath();
+        ctx.fill();
+      }
       ctx.restore();
     }
 
@@ -3701,11 +3782,44 @@
     ctx.arc(p.x, p.y, p.r * (feverOn ? 3.5 : 2.7), 0, Math.PI * 2);
     ctx.fill();
 
-    // 3) 4인 캐릭터 전용 메카 실루엣
+    // 3) 4인 캐릭터 전용 메카 실루엣 또는 장착 스킨 픽셀 스프라이트
     ctx.save();
     ctx.translate(p.x, p.y);
 
-    if (pCharId === 'aegis') {
+    const skinDef = SKIN_MAP && SKIN_MAP[p.skinId];
+    const skinImg = skinDef && skinDef.src ? skinImages[skinDef.id] : null;
+    if (skinDef && skinImg && skinImg.complete && skinImg.naturalWidth > 0) {
+      // 탄막 회피용 중심 히트박스 가이드 링 (실제 피격 반지름 p.r = 10px)
+      ctx.strokeStyle = feverOn ? 'rgba(255, 209, 102, 0.75)' : 'rgba(0, 240, 255, 0.5)';
+      ctx.fillStyle = feverOn ? 'rgba(255, 209, 102, 0.14)' : 'rgba(0, 240, 255, 0.08)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 4방향 행 결정 (0=DOWN, 1=UP, 2=LEFT, 3=RIGHT)
+      const fx = p.facingX || 0;
+      const fy = p.facingY || 0;
+      let row = p.animDir || 0;
+      if (Math.abs(fx) > 0.01 || Math.abs(fy) > 0.01) {
+        row = Math.abs(fx) >= Math.abs(fy) ? (fx < 0 ? 2 : 3) : (fy < 0 ? 1 : 0);
+        p.animDir = row;
+      }
+      const cols = skinDef.cols || 4;
+      const rows = skinDef.rows || 4;
+      const col = (p.animTime || 0) > 0 ? (Math.floor(p.animTime) % cols) : 0;
+      const fw = skinImg.naturalWidth / cols;
+      const fh = skinImg.naturalHeight / rows;
+      const drawSize = skinDef.drawSize || 34;
+
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(
+        skinImg,
+        col * fw, row * fh, fw, fh,
+        -drawSize / 2, -drawSize / 2 - 2, drawSize, drawSize
+      );
+    } else if (pCharId === 'aegis') {
       // 이지스: 두꺼운 육각 장갑 + 주위 회전 아머 아크 3조각
       ctx.strokeStyle = pCol;
       ctx.lineWidth = 2.6;
@@ -5408,6 +5522,19 @@
     });
   }
 
+  if (ui.skinGrid) {
+    ui.skinGrid.addEventListener('click', (e) => {
+      const card = e.target.closest('.skin-card[data-skin-id]');
+      if (!card) return;
+      const sid = card.dataset.skinId;
+      if (!SKIN_MAP || !SKIN_MAP[sid]) return;
+      saveData.selectedSkin = sid;
+      persistSave();
+      renderLobby();
+      playUiSfx('pickup');
+    });
+  }
+
   if (ui.skillLoadoutGrid) {
     ui.skillLoadoutGrid.addEventListener('click', (e) => {
       const card = e.target.closest('.loadout-card[data-skill-id]');
@@ -5513,10 +5640,12 @@
 
   function buildLocalNetProfile() {
     const charId = saveData.unlockedChars[saveData.selectedChar] ? saveData.selectedChar : 'runner';
+    const skinId = getSelectedSkinId();
     const skillId = (saveData.equippedSkills && saveData.equippedSkills[0]) || ACTIVE_SKILLS[0].id;
     const diffId = saveData.hardUnlocked && saveData.selectedDiff === 'hard' ? 'hard' : 'normal';
     return {
       charId,
+      skinId,
       skillId,
       diffId,
       metaUpgrades: { ...(saveData.metaUpgrades || {}) },
@@ -5566,6 +5695,7 @@
           `;
         }
         const ch = CHAR_MAP[s.charId] || CHAR_MAP.runner;
+        const skSkin = (SKIN_MAP && SKIN_MAP[s.skinId]) || (SKIN_MAP && SKIN_MAP.default) || { id: 'default', name: '기본 메카', icon: '💠' };
         const sk = SKILL_MAP[s.skillId] || ACTIVE_SKILLS[0];
         const readyTag = s.isHost
           ? '<span class="coop-ready-pill host">👑 방장</span>'
@@ -5577,20 +5707,28 @@
               ${readyTag}
             </div>
             <div class="coop-slot-pilot">${ch.icon} <strong>${ch.name}</strong></div>
+            <div class="coop-slot-skin">${renderSkinThumbHtml(skSkin.id, true)}<span>${skSkin.name}</span></div>
             <div class="coop-slot-skill">${sk.icon} ${sk.shortName || sk.name}</div>
           </div>
         `;
       }).join('');
     }
 
-    // 내 파일럿 / 액티브 스킬 빠른 선택 스트립
+    // 내 파일럿 / 스킨 / 액티브 스킬 빠른 선택 스트립
     const curChar = saveData.unlockedChars[saveData.selectedChar] ? saveData.selectedChar : 'runner';
+    const curSkin = getSelectedSkinId();
     const curSkill = (saveData.equippedSkills && saveData.equippedSkills[0]) || ACTIVE_SKILLS[0].id;
     if (ui.coopCharStrip) {
       ui.coopCharStrip.innerHTML = CHARACTERS.map(c => {
         const unlocked = !!saveData.unlockedChars[c.id];
         const active = c.id === curChar;
         return `<button type="button" class="coop-pick-chip ${active ? 'active' : ''} ${unlocked ? '' : 'locked'}" data-coop-char="${c.id}" ${unlocked ? '' : 'disabled'}>${c.icon} ${c.name}</button>`;
+      }).join('');
+    }
+    if (ui.coopSkinStrip && Array.isArray(SKINS)) {
+      ui.coopSkinStrip.innerHTML = SKINS.map(s => {
+        const active = s.id === curSkin;
+        return `<button type="button" class="coop-pick-chip skin-chip ${active ? 'active' : ''}" data-coop-skin="${s.id}">${renderSkinThumbHtml(s.id, true)}<span>${s.name}</span></button>`;
       }).join('');
     }
     if (ui.coopSkillStrip) {
@@ -5895,7 +6033,17 @@
       if ((pl.sosPingTimer || 0) > 0) pl.sosPingTimer = Math.max(0, pl.sosPingTimer - dt);
       if ((pl.sosCd || 0) > 0) pl.sosCd = Math.max(0, pl.sosCd - dt);
       if (pl.disconnected || pl.eliminated || pl.downed) continue;
+      const stepDist = pl._prevAnimX !== undefined
+        ? Math.hypot(pl.x - pl._prevAnimX, pl.y - pl._prevAnimY)
+        : 0;
+      pl._prevAnimX = pl.x;
+      pl._prevAnimY = pl.y;
       const spd = Math.hypot(pl.vx, pl.vy);
+      if (spd > 15 || stepDist > 0.35) {
+        pl.animTime = (pl.animTime || 0) + dt * 8.5;
+      } else {
+        pl.animTime = 0;
+      }
       pl.trailTick = (pl.trailTick || 0) - dt;
       if (spd > 25 && pl.trailTick <= 0) {
         pl.trailTick = state.fever.active > 0 ? 0.025 : 0.04;
@@ -6122,6 +6270,19 @@
       saveData.selectedChar = cid;
       persistSave();
       if (Net) Net.updateLocalLobby({ charId: cid });
+      renderCoopRoom();
+      playUiSfx('pickup');
+    });
+  }
+  if (ui.coopSkinStrip) {
+    ui.coopSkinStrip.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-coop-skin]');
+      if (!btn) return;
+      const sid = btn.dataset.coopSkin;
+      if (!SKIN_MAP || !SKIN_MAP[sid]) return;
+      saveData.selectedSkin = sid;
+      persistSave();
+      if (Net) Net.updateLocalLobby({ skinId: sid });
       renderCoopRoom();
       playUiSfx('pickup');
     });

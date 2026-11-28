@@ -38,6 +38,7 @@ window.NetClient = (() => {
 
   // 빠른 역조회 인덱스 맵
   const CHAR_IDX = Object.fromEntries(NET_TABLES.chars.map((k, i) => [k, i]));
+  const SKIN_IDX = Object.fromEntries((NET_TABLES.skins || ['default']).map((k, i) => [k, i]));
   const ENEMY_IDX = Object.fromEntries(NET_TABLES.enemies.map((k, i) => [k, i]));
   const BULLET_IDX = Object.fromEntries(NET_TABLES.bulletKinds.map((k, i) => [k, i]));
   const EBCOL_IDX = Object.fromEntries(NET_TABLES.ebColors.map((k, i) => [k, i]));
@@ -208,6 +209,7 @@ window.NetClient = (() => {
         clientId: payload._from,
         name: `P${slot + 1}`,
         charId: payload.charId || 'runner',
+        skinId: payload.skinId || 'default',
         skillId: payload.skillId || 'sk_shockwave',
         ready: false,
         isHost: false,
@@ -239,6 +241,7 @@ window.NetClient = (() => {
       if (idx < 0) return;
       const cur = lobbySlots[idx];
       if (payload.charId !== undefined) cur.charId = payload.charId;
+      if (payload.skinId !== undefined) cur.skinId = payload.skinId;
       if (payload.skillId !== undefined) cur.skillId = payload.skillId;
       if (payload.ready !== undefined) cur.ready = !!payload.ready;
       if (payload.metaUpgrades) cur.metaUpgrades = payload.metaUpgrades;
@@ -292,6 +295,7 @@ window.NetClient = (() => {
       clientId: s.clientId,
       name: s.name,
       charId: s.charId,
+      skinId: s.skinId || 'default',
       skillId: s.skillId,
       ready: !!s.ready,
       isHost: !!s.isHost
@@ -386,6 +390,7 @@ window.NetClient = (() => {
         clientId,
         name: 'P1',
         charId: profile.charId || 'runner',
+        skinId: profile.skinId || 'default',
         skillId: profile.skillId || 'sk_shockwave',
         ready: true,
         isHost: true,
@@ -445,6 +450,7 @@ window.NetClient = (() => {
       pendingJoinResolver = resolve;
       rawSend('lobby_join_req', {
         charId: profile.charId || 'runner',
+        skinId: profile.skinId || 'default',
         skillId: profile.skillId || 'sk_shockwave',
         metaUpgrades: profile.metaUpgrades || {},
         unlockedUpgrades: profile.unlockedUpgrades || null,
@@ -455,6 +461,7 @@ window.NetClient = (() => {
         if (pendingJoinResolver === resolve) {
           rawSend('lobby_join_req', {
             charId: profile.charId || 'runner',
+            skinId: profile.skinId || 'default',
             skillId: profile.skillId || 'sk_shockwave',
             metaUpgrades: profile.metaUpgrades || {},
             unlockedUpgrades: profile.unlockedUpgrades || null,
@@ -614,6 +621,7 @@ window.NetClient = (() => {
       const me = lobbySlots[0];
       if (!me) return;
       if (patch.charId !== undefined) me.charId = patch.charId;
+      if (patch.skinId !== undefined) me.skinId = patch.skinId;
       if (patch.skillId !== undefined) me.skillId = patch.skillId;
       if (patch.diffId !== undefined) lobbyDiff = patch.diffId;
       if (patch.metaUpgrades) me.metaUpgrades = patch.metaUpgrades;
@@ -635,6 +643,7 @@ window.NetClient = (() => {
         clientId: s.clientId,
         name: s.name,
         charId: s.charId,
+        skinId: s.skinId || 'default',
         skillId: s.skillId,
         metaUpgrades: s.metaUpgrades || {},
         unlockedUpgrades: s.unlockedUpgrades || null,
@@ -650,6 +659,7 @@ window.NetClient = (() => {
         slot: r.slot,
         name: r.name,
         charId: r.charId,
+        skinId: r.skinId || 'default',
         skillId: r.skillId
       }))
     };
@@ -817,7 +827,8 @@ window.NetClient = (() => {
         sk ? Math.round((sk.cd || 0) * 10) : 0,
         sk ? Math.round((sk.maxCd || 8) * 10) : 80,
         Math.round((p.stats && p.stats.moveSpeed) || CONFIG.PLAYER_BASE_SPEED),
-        ackTime
+        ackTime,
+        SKIN_IDX[p.skinId] ?? 0
       ];
     });
 
@@ -1061,6 +1072,9 @@ window.NetClient = (() => {
       }
       p.invuln = row[10] / 10;
       p.charId = NET_TABLES.chars[row[11]] || p.charId;
+      if (row[17] !== undefined && NET_TABLES.skins) {
+        p.skinId = NET_TABLES.skins[row[17]] || p.skinId || 'default';
+      }
       p.revivingCount = row[12] || 0;
       if (p.activeSkills && p.activeSkills[0]) {
         p.activeSkills[0].cd = (row[13] || 0) / 10;

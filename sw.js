@@ -2,17 +2,21 @@
    NEON CORE SURVIVOR v6.5 - Service Worker (sw.js)
    네트워크 우선(최신 업데이트 즉시 반영) + 오프라인 캐시 폴백
    ========================================================= */
-const CACHE_NAME = 'neon-survivor-v6.5';
+const CACHE_NAME = 'neon-survivor-v6.6';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './style.css?v=6.5',
-  './data.js?v=6.5',
-  './audio.js?v=6.5',
-  './net.js?v=6.5',
-  './combat.js?v=6.5',
-  './engine.js?v=6.5',
-  './manifest.json'
+  './style.css?v=6.6',
+  './data.js?v=6.6',
+  './audio.js?v=6.6',
+  './net.js?v=6.6',
+  './combat.js?v=6.6',
+  './engine.js?v=6.6',
+  './manifest.json',
+  './assets/skins/musashi.png',
+  './assets/skins/nabi.png',
+  './assets/skins/jin.png',
+  './assets/skins/tourguide.png'
 ];
 
 self.addEventListener('install', (event) => {
