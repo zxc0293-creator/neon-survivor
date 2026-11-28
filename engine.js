@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v5.3 - Visual Polish Engine (engine.js)
+   NEON CORE SURVIVOR v5.3.5 - Visual Polish Engine (engine.js)
    4인 전용 실루엣·잔상 / 다층 적·보스 디자인 / 처치 데칼·파편 /
-   바이옴별 시차 입자 / 탄환 속도선 / 모바일 최적화 HUD & PWA
+   무기 26종·올 진화 26종 전용 연출 / 모바일 최적화 HUD & PWA
    ========================================================= */
 
 (() => {
@@ -575,10 +575,12 @@
       kills: 0,
 
       rerolls: CONFIG.BASE_REROLLS + (meta.meta_reroll || 0),
-      banishes: CONFIG.BASE_BANISHES,
+      banishes: CONFIG.BASE_BANISHES + (meta.meta_banish || 0),
       banishedIds: {},
       banishMode: false,
       kineticDist: 0,
+      trailDist: 0,
+      phoenixHealBudget: 8,
       combo: { count: 0, timer: 0 },
       fever: { gauge: 0, active: 0 },
       timeStopTimer: 0,
@@ -650,6 +652,8 @@
       spiders: [],
       pylons: [],
       pendingSlams: [],
+      pendingNovas: [],
+      pendingFrosts: [],
       turrets: [],
       clones: [],
       orbitals: [],
@@ -1958,8 +1962,12 @@
     const prevY = p.y;
     p.x = clamp(p.x + p.vx * dt, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
     p.y = clamp(p.y + p.vy * dt, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
+    const movedDist = Math.hypot(p.x - prevX, p.y - prevY);
     if ((state.upgrades.coil || 0) > 0) {
-      state.kineticDist = (state.kineticDist || 0) + Math.hypot(p.x - prevX, p.y - prevY);
+      state.kineticDist = (state.kineticDist || 0) + movedDist;
+    }
+    if ((state.upgrades.trail || 0) > 0) {
+      state.trailDist = (state.trailDist || 0) + movedDist;
     }
 
     // 플레이어 시각 추진 잔상 업데이트
@@ -2046,7 +2054,11 @@
         const stunned = e.status && e.status.stun > 0;
         if (!stunned) {
           let spdMult = 1.0;
-          if (e.status && e.status.slow > 0) spdMult *= 0.45;
+          if (e.status && e.status.slow > 0) {
+            const baseSlowMult = e.status.slowMult || 0.45;
+            const coreSlowMult = 0.45 - (state.upgrades.st_slow || 0) * 0.035;
+            spdMult *= Math.max(0.25, Math.min(baseSlowMult, coreSlowMult));
+          }
           if (gravLv > 0 && distSq(p.x, p.y, e.x, e.y) <= gravR * gravR) {
             spdMult *= e.isBoss ? (0.7 + gravSlowFactor * 0.3) : gravSlowFactor;
           }
@@ -2859,17 +2871,44 @@
       ctx.fillText(isAltar ? '🔴' : '📡', fo.x, fo.y + 1);
     }
 
-    // 4) 바닥 장판
+    // 4) 바닥 장판 (화염/독/네이팜/네온 트레일/피닉스 웨이크)
     for (const z of state.zones) {
-      const alpha = Math.min(1, z.life / 0.8) * 0.28;
-      const isFire = z.type === 'hellfire' || z.type === 'napalm';
-      ctx.fillStyle = isFire ? `rgba(255, 87, 34, ${alpha})` : `rgba(132, 204, 22, ${alpha})`;
-      ctx.beginPath();
-      ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = isFire ? 'rgba(255, 160, 60, 0.55)' : 'rgba(163, 230, 53, 0.5)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      const fade = Math.min(1, z.life / 0.8);
+      if (z.type === 'phoenix_wake') {
+        const grad = ctx.createRadialGradient(z.x, z.y, 2, z.x, z.y, z.r);
+        grad.addColorStop(0, `rgba(224, 242, 254, ${fade * 0.55})`);
+        grad.addColorStop(0.55, `rgba(56, 189, 248, ${fade * 0.34})`);
+        grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(186, 230, 253, ${fade * 0.72})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else if (z.type === 'fire_trail') {
+        const grad = ctx.createRadialGradient(z.x, z.y, 2, z.x, z.y, z.r);
+        grad.addColorStop(0, `rgba(254, 215, 170, ${fade * 0.48})`);
+        grad.addColorStop(0.55, `rgba(249, 115, 22, ${fade * 0.34})`);
+        grad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(251, 146, 60, ${fade * 0.62})`;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      } else {
+        const alpha = fade * 0.28;
+        const isFire = z.type === 'hellfire' || z.type === 'napalm';
+        ctx.fillStyle = isFire ? `rgba(255, 87, 34, ${alpha})` : `rgba(132, 204, 22, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = isFire ? 'rgba(255, 160, 60, 0.55)' : 'rgba(163, 230, 53, 0.5)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
     }
 
     // 5) 보스 특수 위험 지대
@@ -3047,20 +3086,35 @@
       ctx.fillText('👑', ch.x, ch.y + yOff + 1);
     }
 
-    // 8) 지뢰, 터렛, 테슬라 파일런, 레이저 빔
+    // 8) 지뢰/헌터 마인, 터렛, 테슬라 파일런/요새, 레이저 빔
     for (const m of state.mines) {
       const pulse = 0.6 + 0.4 * Math.sin(state.elapsed * 10);
-      ctx.fillStyle = m.armedTimer > 0 ? '#64748b' : `rgba(251, 146, 60, ${pulse})`;
-      ctx.beginPath();
-      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ffedd5';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
+      if (m.isEvo) {
+        ctx.strokeStyle = `rgba(244, 114, 182, ${pulse * 0.7})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.r + 5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = m.armedTimer > 0 ? '#64748b' : `rgba(244, 114, 182, ${pulse})`;
+        drawPolygon(m.x, m.y, m.r, 4, state.elapsed * 4);
+        ctx.fill();
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = m.armedTimer > 0 ? '#64748b' : `rgba(251, 146, 60, ${pulse})`;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffedd5';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
     }
 
-    // 테슬라 파일런 & 전격 연결선
+    // 테슬라 파일런 / 테슬라 요새 & 전격 연결선
     if (state.pylons && state.pylons.length > 0) {
+      const isFortress = !!state.evolutions.evo_fortress;
       for (let i = 0; i < state.pylons.length; i++) {
         for (let j = i + 1; j < state.pylons.length; j++) {
           const a = state.pylons[i];
@@ -3068,37 +3122,47 @@
           const maxR = Math.max(a.linkR, b.linkR);
           if (distSq(a.x, a.y, b.x, b.y) <= maxR * maxR) {
             ctx.save();
-            ctx.strokeStyle = 'rgba(250, 204, 21, 0.78)';
-            ctx.lineWidth = 3.2;
+            ctx.strokeStyle = isFortress ? 'rgba(56, 189, 248, 0.85)' : 'rgba(250, 204, 21, 0.78)';
+            ctx.lineWidth = isFortress ? 7.0 : 3.2;
             ctx.beginPath();
             ctx.moveTo(a.x, a.y);
             const segs = 5;
             for (let s = 1; s < segs; s++) {
               const frac = s / segs;
               ctx.lineTo(
-                a.x + (b.x - a.x) * frac + (Math.random() - 0.5) * 10,
-                a.y + (b.y - a.y) * frac + (Math.random() - 0.5) * 10
+                a.x + (b.x - a.x) * frac + (Math.random() - 0.5) * (isFortress ? 14 : 10),
+                a.y + (b.y - a.y) * frac + (Math.random() - 0.5) * (isFortress ? 14 : 10)
               );
             }
             ctx.lineTo(b.x, b.y);
             ctx.stroke();
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 1.2;
+            ctx.strokeStyle = isFortress ? '#fef08a' : '#ffffff';
+            ctx.lineWidth = isFortress ? 2.4 : 1.2;
             ctx.stroke();
             ctx.restore();
           }
         }
       }
       for (const py of state.pylons) {
-        ctx.fillStyle = '#1b1605';
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 2.2;
-        drawPolygon(py.x, py.y, py.r, 4, Math.PI / 4);
+        if (isFortress) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.14)';
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([6, 6]);
+          ctx.beginPath();
+          ctx.arc(py.x, py.y, 180, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillStyle = isFortress ? '#1e1b4b' : '#1b1605';
+        ctx.strokeStyle = isFortress ? '#fde047' : '#facc15';
+        ctx.lineWidth = isFortress ? 2.8 : 2.2;
+        drawPolygon(py.x, py.y, py.r, isFortress ? 6 : 4, Math.PI / 4);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#fef08a';
+        ctx.fillStyle = isFortress ? '#67e8f9' : '#fef08a';
         ctx.beginPath();
-        ctx.arc(py.x, py.y, 4.2, 0, Math.PI * 2);
+        ctx.arc(py.x, py.y, isFortress ? 5.2 : 4.2, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -3141,11 +3205,18 @@
       drawEnemyEntity(e, p);
     }
 
-    // 10) 분신, 드론, 오비탈(궤도 링 포함), 플레이어 코어
+    // 10) 분신/스킬 미러, 드론, 오비탈(궤도 링 포함), 플레이어 코어
+    const isMirrorEvo = !!state.evolutions.evo_mirror;
     for (const cl of state.clones) {
-      ctx.fillStyle = 'rgba(168, 85, 247, 0.45)';
-      ctx.strokeStyle = '#d8b4fe';
-      ctx.lineWidth = 1.6;
+      if (isMirrorEvo) {
+        ctx.strokeStyle = 'rgba(103, 232, 249, 0.75)';
+        ctx.lineWidth = 1.8;
+        drawPolygon(cl.x, cl.y, p.r * 1.25, 4, -state.elapsed * 2.5);
+        ctx.stroke();
+      }
+      ctx.fillStyle = isMirrorEvo ? 'rgba(240, 171, 252, 0.52)' : 'rgba(168, 85, 247, 0.45)';
+      ctx.strokeStyle = isMirrorEvo ? '#67e8f9' : '#d8b4fe';
+      ctx.lineWidth = isMirrorEvo ? 2.1 : 1.6;
       drawPolygon(cl.x, cl.y, p.r * 0.9, 4, state.elapsed * 2);
       ctx.fill();
       ctx.stroke();
@@ -3228,12 +3299,13 @@
 
     drawPlayerCore(p);
 
-    // 11) 탄환 (속도선 꼬리 + 혈창 / 미니건 + 발광 코어)
+    // 11) 탄환 (속도선 꼬리 + 혈창 / 빙창 / 프리즘 / 미니건 + 발광 코어)
     for (const b of state.bullets) {
       const col = b.color || '#00f0ff';
-      if (b.kind === 'lance') {
+      if (b.kind === 'lance' || b.kind === 'icicle') {
         const ang = Math.atan2(b.vy, b.vx);
-        const len = b.isEvo ? 36 : 26;
+        const isIcicle = b.kind === 'icicle';
+        const len = isIcicle ? (b.isGlacierShard ? 14 : (b.isEvo ? 32 : 24)) : (b.isEvo ? 36 : 26);
         ctx.save();
         ctx.translate(b.x, b.y);
         ctx.rotate(ang);
@@ -3245,9 +3317,26 @@
         ctx.lineTo(-len * 0.55, b.r * 0.72);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = '#ffe4e6';
+        ctx.fillStyle = isIcicle ? '#ffffff' : '#ffe4e6';
         ctx.fillRect(-len * 0.25, -1.6, len * 0.7, 3.2);
         ctx.restore();
+      } else if (b.kind === 'prism') {
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.6;
+        ctx.lineWidth = Math.max(2.2, b.r * 1.1);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x - b.vx * 0.035, b.y - b.vy * 0.035);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+
+        ctx.fillStyle = col;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        drawPolygon(b.x, b.y, b.r * 1.25, 4, state.elapsed * 6);
+        ctx.fill();
+        ctx.stroke();
       } else {
         // 속도선 트레일
         const tailScale = b.kind === 'homing' || b.kind === 'cluster' ? 0.042 : (b.kind === 'minigun' ? 0.036 : 0.026);

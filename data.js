@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v5.3 - Master Data Table (data.js)
+   NEON CORE SURVIVOR v5.3.5 - Master Data Table (data.js)
    모바일 최적화 / 장착 스킬 6종 / 원소 연쇄 반응 8종 /
-   5개 바이옴 / 필드 포드·제단 / 그레이즈·피버 / 60스테이지 6보스
+   무기 26종 · 패시브 28종 · 올 진화 26종 / 5개 바이옴 / 60스테이지 6보스
    ========================================================= */
 
 window.GAME_DATA = (() => {
@@ -324,7 +324,7 @@ window.GAME_DATA = (() => {
   };
 
   // =========================================================
-  // 4. 업그레이드 49종 (무기 24종: 4대 역할 태그 / 패시브 25종)
+  // 4. 업그레이드 54종 (무기 26종: 4대 역할 태그 / 패시브 28종)
   // =========================================================
   const UPGRADES = [
     // --- ⚔️ 근접 무기 (5종) ---
@@ -364,7 +364,7 @@ window.GAME_DATA = (() => {
       tags: ['summon', 'aoe', 'volt'],
       desc: '바닥에 전격 탑을 설치해 파일런끼리 전격선을 연결, 지나는 적을 ⚡ 감전시킵니다.' },
 
-    // --- 🎯 투사체 무기 (5종) ---
+    // --- 🎯 투사체 무기 (6종) ---
     { id: 'pulse', name: '펄스 캐논', icon: '🔫', category: 'attack', slotType: 'weapon', maxLv: 5,
       tags: ['projectile'],
       desc: '가까운 적에게 고속 에너지 탄환 사격 (레벨당 공격력 +22%, 연사 +12%)' },
@@ -380,8 +380,11 @@ window.GAME_DATA = (() => {
     { id: 'lance', name: '크림슨 랜스', icon: '🩸', category: 'attack', slotType: 'weapon', maxLv: 5,
       tags: ['projectile', 'poison'],
       desc: '발사 시 현재 체력 2.5% 소모(사망 안 함), 초고화력 관통 혈창 (☠️ 맹독 + 처치 시 회복)' },
+    { id: 'icicle', name: '아이시클 랜스', icon: '❄️', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['projectile', 'ice'],
+      desc: '고속 관통 빙창을 발사해 ❄️ 냉기를 확정 부여, 이미 냉기 상태인 적에게 추가 피해 +35%' },
 
-    // --- 💥 범위 무기 (8종) ---
+    // --- 💥 범위 무기 (9종) ---
     { id: 'chain', name: '체인 라이트닝', icon: '⚡', category: 'attack', slotType: 'weapon', maxLv: 5,
       tags: ['aoe', 'volt'],
       desc: '가까운 적에게 연쇄 전격 발사 (레벨당 연쇄 수·피해 증가, 확률 감전)' },
@@ -406,8 +409,11 @@ window.GAME_DATA = (() => {
     { id: 'hazard', name: '화염/독 장판', icon: '☣️', category: 'attack', slotType: 'weapon', maxLv: 5,
       tags: ['aoe', 'fire', 'poison'],
       desc: '적 밀집 지역 바닥에 독성 장판을 깔아 지속 피해 + 중독 부여' },
+    { id: 'trail', name: '네온 트레일', icon: '🔥', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['aoe', 'fire'],
+      desc: '이동 경로 바닥에 화염 잔상을 남겨 🔥 확정 화상 부여 (이동 속도가 빠를수록 피해 최대 +25%)' },
 
-    // --- 패시브 슬롯 (25종: 유틸 13 + 방어 6 + 원소 코어 6) ---
+    // --- 패시브 슬롯 (28종: 유틸 14 + 방어 6 + 원소 코어 8) ---
     { id: 'multishot', name: '멀티 샷', icon: '🔱', category: 'utility', slotType: 'passive', maxLv: 5,
       tags: ['projectile'],
       desc: '펄스 캐논·반사탄·크림슨 랜스·드론 등 모든 투사체 무기 발사 수 증가' },
@@ -426,6 +432,8 @@ window.GAME_DATA = (() => {
       desc: '회복 키트·자석 드롭률 증가, 치명타 확률 +5% 추가' },
     { id: 'sk_haste', name: '스킬 증폭기', icon: '⚡', category: 'utility', slotType: 'passive', maxLv: 5,
       desc: '장착한 액티브 스킬 쿨타임 -10%, 위력 +20%, 원소 폭주 충전량 +18%' },
+    { id: 'cd_accel', name: '쿨타임 가속기', icon: '⏱️', category: 'utility', slotType: 'passive', maxLv: 5,
+      desc: '모든 무기 쿨타임 -7% (최대 -35%), 액티브 스킬 쿨타임 -4% 감소' },
 
     // --- 신규 태그 특화 패시브 (6종) ---
     { id: 'tag_ballistics', name: '탄도 가속기', icon: '🎯', category: 'utility', slotType: 'passive', maxLv: 5,
@@ -472,7 +480,13 @@ window.GAME_DATA = (() => {
     { id: 'st_mark', name: '표식 코어', icon: '🎯', category: 'status', slotType: 'passive', maxLv: 5,
       desc: '약점 표식 각인(받는 피해 +30~50%) — 감전(고압연쇄) · 중독(신경붕괴)!' },
     { id: 'st_stun', name: '기절 코어', icon: '💫', category: 'status', slotType: 'passive', maxLv: 5,
-      desc: '적에게 짧은 기절 부여 — 프로스트 냉기와 겹치면 [빙결 파쇄] 발동!' }
+      desc: '적에게 짧은 기절 부여 — 프로스트 냉기와 겹치면 [빙결 파쇄] 발동!' },
+    { id: 'st_slow', name: '냉기 코어', icon: '❄️', category: 'status', slotType: 'passive', maxLv: 5,
+      tags: ['ice'],
+      desc: '모든 직접 타격 시 확률로 ❄️ 냉기(감속) 부여 및 냉기 감속률 추가 강화!' },
+    { id: 'chain_reactor', name: '연쇄 반응기', icon: '⚗️', category: 'status', slotType: 'passive', maxLv: 5,
+      tags: ['fire', 'volt', 'ice', 'poison'],
+      desc: '원소 반응 피해 +10%, 반응 발동 시 주변 적에게 반응 피해 45% 연쇄 충격파 전파!' }
   ];
 
   // =========================================================
@@ -563,7 +577,7 @@ window.GAME_DATA = (() => {
   ];
 
   // =========================================================
-  // 6. 무기 진화 16종 · 저주 5종 · 보스 유물 8종 · 영구 상점 7종
+  // 6. 무기 진화 26종(올 진화) · 저주 5종 · 보스 유물 8종 · 영구 상점 8종
   // =========================================================
   const EVOLUTIONS = [
     // --- 기존 유지 (7종) ---
@@ -600,7 +614,29 @@ window.GAME_DATA = (() => {
     { id: 'evo_blizzard', name: '블리자드 코어', icon: '💎', weapon: 'wisp', weaponReq: 5, passive: 'magnet', passiveReq: 3,
       desc: '프로스트 위습이 3기 편대로 증강되며 광선에 닿은 적에게 연쇄 빙결 파쇄를 일으킵니다.' },
     { id: 'evo_blood_reaper', name: '블러드 리퍼', icon: '🦇', weapon: 'lance', weaponReq: 5, passive: 'vamp', passiveReq: 3,
-      desc: '체력 소모가 삭제되고, 적의 체력을 흡수하는 거대 혈창 5연발을 쏟아붓습니다.' }
+      desc: '체력 소모가 삭제되고, 적의 체력을 흡수하는 거대 혈창 5연발을 쏟아붓습니다.' },
+
+    // --- v5.3.5 신규 진화 (10종 — 26/26 올 진화 완성) ---
+    { id: 'evo_prism', name: '프리즘 캐스케이드', icon: '💎', weapon: 'ricochet', weaponReq: 5, passive: 'pierce', passiveReq: 3,
+      desc: '반사탄이 적을 관통하는 3발 프리즘 탄으로 진화! 벽에 튕길 때마다 2갈래 소형 프리즘 탄으로 증식합니다.' },
+    { id: 'evo_nova_frag', name: '연쇄 파편', icon: '💥', weapon: 'shrapnel', weaponReq: 5, passive: 'tag_ballistics', passiveReq: 3,
+      desc: '적 처치 시 대형 관통 파편 8발 방출! 파편으로 적을 처치하면 2차 소형 파편 4발로 추가 분열합니다.' },
+    { id: 'evo_supernova', name: '슈퍼노바 임펄스', icon: '🌟', weapon: 'nova', weaponReq: 5, passive: 'tag_aoe', passiveReq: 3,
+      desc: '0.28초 간격의 초대형 2연속 파동을 방출하고, 외곽 파동으로 적 탄환을 소거하며 강하게 밀쳐냅니다.' },
+    { id: 'evo_mirror', name: '스킬 미러', icon: '🪞', weapon: 'clone', weaponReq: 5, passive: 'sk_haste', passiveReq: 3,
+      desc: '고속 연사 분신 3기 고정! 액티브 스킬 발동 시 분신 3기 위치에서도 45% 위력·반경의 미니 스킬을 동시 시전합니다.' },
+    { id: 'evo_fortress', name: '테슬라 요새', icon: '🏰', weapon: 'pylon', weaponReq: 5, passive: 'thorns', passiveReq: 3,
+      desc: '최대 4기 파일런의 전격선 폭·피해 2.2배! 파일런 180px 내 피격 시 모든 파일런에서 반사 전격 충격파를 즉시 방출합니다.' },
+    { id: 'evo_hunter_mine', name: '헌터 마인', icon: '🎯', weapon: 'mine', weaponReq: 5, passive: 'st_mark', passiveReq: 3,
+      desc: '설치된 지뢰가 260px 내 적(표식 보유 적 최우선)을 자가 추적해 폭발하며, 표식 대상에게 +50% 추가 피해를 줍니다.' },
+    { id: 'evo_absolute_zero', name: '절대영도', icon: '🧊', weapon: 'frost', weaponReq: 5, passive: 'st_slow', passiveReq: 3,
+      desc: '초대형 2중 냉기 파동으로 70% 감속과 45% 확률 0.9초 기절을 동시 부여해 [빙결 파쇄] 연쇄를 유도합니다.' },
+    { id: 'evo_storm_judgment', name: '폭풍 심판', icon: '🌩️', weapon: 'thunder', weaponReq: 5, passive: 'chain_reactor', passiveReq: 3,
+      desc: '5발 동시 낙뢰 강타 + 확정 감전! 다른 원소 상태이상을 가진 적 타격 시 주변 3기에게 고압 전격 방전을 추가합니다.' },
+    { id: 'evo_glacier_lance', name: '글레이셔 배라지', icon: '🔱', weapon: 'icicle', weaponReq: 5, passive: 'cd_accel', passiveReq: 3,
+      desc: '초고속 3연발 부채꼴 관통 빙창! 냉기·기절 상태 적 명중 시 1.8배 피해와 함께 빙결 파편 3갈래가 비산합니다.' },
+    { id: 'evo_phoenix_wake', name: '피닉스 웨이크', icon: '🐦🔥', weapon: 'trail', weaponReq: 5, passive: 'regen', passiveReq: 3,
+      desc: '청백색 불꽃 장판(최대 20개·화상 2배)! 장판 위 적 처치 또는 화상 틱 시 확률적으로 HP +2 회복(초당 최대 +8).' }
   ];
 
   const CURSES = [
@@ -649,7 +685,9 @@ window.GAME_DATA = (() => {
     { id: 'meta_core', name: '코어 채굴기', icon: '💠', maxLv: 4,
       costs: [60, 120, 200, 310], desc: '런 종료 시 네온 코어 획득량 +15% / 레벨' },
     { id: 'meta_revive', name: '예비 부활 코어', icon: '💖', maxLv: 1,
-      costs: [380], desc: '매 판 시작 시 자동 부활 1회 기본 보유' }
+      costs: [380], desc: '매 판 시작 시 자동 부활 1회 기본 보유' },
+    { id: 'meta_banish', name: '전술 차단', icon: '🚫', maxLv: 3,
+      costs: [120, 260, 480], desc: '시작 제외(Banish) 횟수 +1 / 레벨 (최대 6회)' }
   ];
 
   // =========================================================
