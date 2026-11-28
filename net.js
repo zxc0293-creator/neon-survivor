@@ -23,9 +23,10 @@ window.NetClient = (() => {
   const DEFAULT_SUPABASE_ANON_KEY = '';
   const CFG_STORAGE_KEY = 'neon_core_supabase_cfg_v6';
 
-  const INPUT_INTERVAL_MS = 65;     // ~15Hz 참가자 -> 방장 입력 송신 (양자화 중복 차단)
+  const INPUT_INTERVAL_MS = 65;     // 일정 방향 유지 시 ~15Hz 입력 송신
+  const INPUT_URGENT_MS = 18;       // 정지·출발·급선회 시 즉시 송신 최소 간격
   const INPUT_KEEPALIVE_MS = 600;   // 입력 미변경 시 하트비트 (메시지 절감)
-  const SNAP_INTERVAL_MS = 75;      // ~13.3Hz (66~80ms) 방장 -> 참가자 통합 스냅샷
+  const SNAP_INTERVAL_MS = 55;      // ~18Hz 방장 -> 참가자 통합 스냅샷 (반응속도 단축)
   const HOST_TIMEOUT_MS = 8500;     // 방장 무응답 이탈 감지(8.5초 · 모바일 기지국 전환 여유 확보)
   const EMPTY_STATUS = Object.freeze({});
   const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -117,13 +118,17 @@ window.NetClient = (() => {
   let lobbySlots = [null, null, null];
   let lobbyDiff = 'normal';
 
-  // 송신 주기 제어 & 스냅샷 합승 큐 (v6.1 Broadcast 폭주 방지)
+  // 송신 주기 제어 & 스냅샷 합승 큐 (v6.3 입력 리플레이 보정 포함)
   let lastInputSentAt = 0;
   let lastInputKey = '';
+  let lastIx = 0;
+  let lastIy = 0;
+  let inputSeq = 0;
   let lastSnapSentAt = 0;
   let snapSeq = 0;
   const pendingFxQueue = [];
   const pendingReactQueue = [];
+  const pendingInputs = []; // 클라이언트 미확인 로컬 이동 히스토리 (최대 40프레임)
 
   // 클라이언트 Zero-GC 보간 버퍼 & 객체 풀
   let currSnap = null;
@@ -249,13 +254,17 @@ window.NetClient = (() => {
       currSnap = null;
       snapDirty = false;
       enemyRenderMap.clear();
+      pendingInputs.length = 0;
+      inputSeq = 0;
+      lastIx = 0;
+      lastIy = 0;
       lastHostPacketAt = performance.now();
       startHostWatchdog();
       if (handlers.onGameStart) handlers.onGameStart(payload);
     } else if (event === 'input') {
       if (!isHost) return;
       if (handlers.onClientInput) {
-        handlers.onClientInput(payload.s, (payload.dx || 0) / 100, (payload.dy || 0) / 100, payload.sk ?? null);
+        handlers.onClientInput(payload.s, (payload.dx || 0) / 100, (payload.dy || 0) / 100, payload.sk ?? null, payload.q || 0, payload.ct || 0);
       }
     } else if (event === 'snap') {
       if (isHost) return;
@@ -567,6 +576,10 @@ window.NetClient = (() => {
     enemyRenderMap.clear();
     pendingFxQueue.length = 0;
     pendingReactQueue.length = 0;
+    pendingInputs.length = 0;
+    inputSeq = 0;
+    lastIx = 0;
+    lastIy = 0;
     pendingJoinResolver = null;
     pendingPingResolver = null;
 
@@ -645,25 +658,36 @@ window.NetClient = (() => {
   }
 
   // =========================================================
-  // 6. 인게임 프로토콜: ~15Hz 양자화 입력 / ~13.3Hz 합승 스냅샷 / 중요 단발 이벤트
+  // 6. 인게임 프로토콜: 엣지 우선 입력(18ms/65ms) / ~18Hz 합승 스냅샷 / 중요 단발 이벤트
   // =========================================================
   function sendInput(dx, dy, skillSlot = null) {
-    if (!connected || isHost || !inMatch) return;
+    if (!connected || isHost || !inMatch) return false;
     const now = performance.now();
-    // 0.05 단위 양자화로 모바일 터치 미세 떨림에 의한 중복 패킷 50%+ 차단
+    // 0.05 단위 양자화로 모바일 터치 미세 떨림에 의한 중복 패킷 차단
     const ix = Math.round(clamp(dx, -1, 1) * 20) * 5;
     const iy = Math.round(clamp(dy, -1, 1) * 20) * 5;
     const key = `${ix},${iy}`;
     const hasSkill = skillSlot !== null && skillSlot !== undefined;
 
     if (!hasSkill) {
-      if (now - lastInputSentAt < INPUT_INTERVAL_MS) return;
-      if (key === lastInputKey && now - lastInputSentAt < INPUT_KEEPALIVE_MS) return;
+      const elapsed = now - lastInputSentAt;
+      const isStop = ix === 0 && iy === 0 && (lastIx !== 0 || lastIy !== 0);
+      const isStart = (lastIx === 0 && lastIy === 0) && (ix !== 0 || iy !== 0);
+      const isSharpTurn = Math.abs(ix - lastIx) >= 35 || Math.abs(iy - lastIy) >= 35;
+      const isUrgent = isStop || isStart || isSharpTurn;
+      const minGap = isUrgent ? INPUT_URGENT_MS : INPUT_INTERVAL_MS;
+
+      if (elapsed < minGap) return false;
+      if (key === lastInputKey && elapsed < INPUT_KEEPALIVE_MS) return false;
     }
 
     lastInputSentAt = now;
     lastInputKey = key;
-    rawSend('input', { s: localSlot, dx: ix, dy: iy, sk: hasSkill ? skillSlot : null });
+    lastIx = ix;
+    lastIy = iy;
+    const q = ++inputSeq;
+    rawSend('input', { s: localSlot, dx: ix, dy: iy, sk: hasSkill ? skillSlot : null, q, ct: Math.round(now) });
+    return true;
   }
 
   function sendEvent(evt) {
@@ -764,6 +788,7 @@ window.NetClient = (() => {
 
   function packSnapshot(state) {
     const biomeIdx = window.GAME_DATA.getBiomeIndexForStage(state.stage);
+    const packNow = performance.now();
     const pl = state.players.map(p => {
       let flags = 0;
       if (p.shieldReady) flags |= 1;
@@ -771,6 +796,10 @@ window.NetClient = (() => {
       if (p.eliminated) flags |= 4;
       if (p.disconnected) flags |= 8;
       const sk = p.activeSkills && p.activeSkills[0];
+      // 클라이언트 시계 기준 ackTime = 마지막 입력 클라이언트 타임스탬프 + 방장이 이미 시뮬레이션한 경과 ms
+      const ackTime = p.lastInputCt
+        ? p.lastInputCt + Math.min(450, Math.max(0, Math.round(packNow - (p.lastInputRecvAt || packNow))))
+        : 0;
       return [
         p.id,
         Math.round(p.x),
@@ -787,7 +816,8 @@ window.NetClient = (() => {
         p.revivingCount || 0,
         sk ? Math.round((sk.cd || 0) * 10) : 0,
         sk ? Math.round((sk.maxCd || 8) * 10) : 80,
-        Math.round((p.stats && p.stats.moveSpeed) || CONFIG.PLAYER_BASE_SPEED)
+        Math.round((p.stats && p.stats.moveSpeed) || CONFIG.PLAYER_BASE_SPEED),
+        ackTime
       ];
     });
 
@@ -1035,6 +1065,30 @@ window.NetClient = (() => {
         p.activeSkills[0].maxCd = Math.max(1, (row[14] || 80) / 10);
       }
       p._moveSpd = row[15] || CONFIG.PLAYER_BASE_SPEED;
+      // v6.3: 로컬 플레이어 미확인 입력 리플레이 보정 (과거 좌표 역견인 브레이크 제거)
+      if (id === state.localPlayerId) {
+        const ackTime = row[16] || 0;
+        let rx = row[1];
+        let ry = row[2];
+        if (pendingInputs.length > 0) {
+          if (ackTime > 0) {
+            let keepIdx = 0;
+            while (keepIdx < pendingInputs.length && pendingInputs[keepIdx].t <= ackTime) {
+              keepIdx++;
+            }
+            if (keepIdx > 0) pendingInputs.splice(0, keepIdx);
+          }
+          const fSpd = state.fever && state.fever.active > 0 ? 1.18 : 1.0;
+          const spd = p._moveSpd * fSpd;
+          for (let k = 0; k < pendingInputs.length; k++) {
+            const inp = pendingInputs[k];
+            rx = clamp(rx + inp.dx * spd * inp.dt, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
+            ry = clamp(ry + inp.dy * spd * inp.dt, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
+          }
+        }
+        p._predX = rx;
+        p._predY = ry;
+      }
       p.drones.length = 0;
       p.wisps.length = 0;
       p.clones.length = 0;
@@ -1218,11 +1272,12 @@ window.NetClient = (() => {
       ingestSnapshot(state, currSnap);
     }
 
-    const kOther = 1 - Math.exp(-15 * dt);
-    const kReconcile = 1 - Math.exp(-9 * dt);
+    const kOther = 1 - Math.exp(-18 * dt);
+    const kReconcile = 1 - Math.exp(-7 * dt);
     const feverSpd = state.fever && state.fever.active > 0 ? 1.18 : 1.0;
+    const nowMs = performance.now();
 
-    // 1) 플레이어 60fps 부드러운 지수 보간 + 로컬 본인 즉각 예측 이동
+    // 1) 플레이어 60fps 부드러운 지수 보간 + 로컬 본인 무지연 예측/리플레이 보정
     for (let i = 0; i < state.players.length; i++) {
       const p = state.players[i];
       if (!p || p.disconnected || p.eliminated || p._tx === undefined) continue;
@@ -1236,16 +1291,30 @@ window.NetClient = (() => {
           p.facingY = localMove.dy / len;
         }
         const spd = (p._moveSpd || CONFIG.PLAYER_BASE_SPEED) * feverSpd;
-        p.x = clamp(p.x + localMove.dx * spd * dt, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
-        p.y = clamp(p.y + localMove.dy * spd * dt, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
+        const stepX = localMove.dx * spd * dt;
+        const stepY = localMove.dy * spd * dt;
+        p.x = clamp(p.x + stepX, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
+        p.y = clamp(p.y + stepY, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
 
-        const dxErr = p._tx - p.x;
-        const dyErr = p._ty - p.y;
+        // 미확인 입력 히스토리 기록 + 리플레이 예측 기준점(_predX, _predY) 동시 전진
+        if (pendingInputs.length >= 42) pendingInputs.shift();
+        pendingInputs.push({ t: nowMs, dx: localMove.dx, dy: localMove.dy, dt });
+        if (p._predX === undefined) { p._predX = p._tx; p._predY = p._ty; }
+        p._predX = clamp(p._predX + stepX, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
+        p._predY = clamp(p._predY + stepY, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
+
+        const dxErr = p._predX - p.x;
+        const dyErr = p._predY - p.y;
         const err2 = dxErr * dxErr + dyErr * dyErr;
-        if (err2 > 140 * 140) {
+        if (err2 > 150 * 150) {
+          // 60스테이지 결계 소환 등 강제 텔레포트 시 즉시 동기화
           p.x = p._tx;
           p.y = p._ty;
-        } else {
+          p._predX = p._tx;
+          p._predY = p._ty;
+          pendingInputs.length = 0;
+        } else if (err2 > 10 * 10) {
+          // 10px 데드존 밖의 실제 드리프트만 부드럽게 보정 (평소 조작 브레이크 0%)
           p.x += dxErr * kReconcile;
           p.y += dyErr * kReconcile;
         }

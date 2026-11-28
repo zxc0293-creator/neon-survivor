@@ -857,6 +857,9 @@
       eliminated: false,
       disconnected: false,
       input: { dx: 0, dy: 0, pendingSkill: null },
+      lastInputSeq: 0,
+      lastInputCt: 0,
+      lastInputRecvAt: 0,
 
       // 플레이어별 독립 빌드 & 소환수
       activeSkills,
@@ -4941,10 +4944,23 @@
   function triggerLocalSkill(slotIndex = 0) {
     if (!state || state.mode !== 'playing') return;
     if (state.isCoop && !state.isHost) {
+      const localP = getLocalPlayer(state);
+      if (!localP || localP.downed || localP.eliminated) return;
+      const sk = localP.activeSkills && localP.activeSkills[slotIndex];
+      if (sk && sk.cd > 0) return;
       if (Net) {
         const mv = getMoveInput();
         Net.sendInput(mv.dx, mv.dy, slotIndex);
       }
+      // v6.3: 참가자 스킬 버튼 즉시 로컬 반응 피드백 (실제 데미지·쿨다운은 방장 확정)
+      const def = sk && SKILL_MAP[sk.id];
+      Sound.play(sk && sk.id === 'sk_cryostop' ? 'timestop' : 'shockwave');
+      Combat.addEffect(state, {
+        type: 'ring', x: localP.x, y: localP.y, r: 14, maxR: 130,
+        color: (def && def.color) || '#00f0ff', life: 0.24, maxLife: 0.24,
+        ownerId: localP.id, _localOnly: true
+      });
+      if (sk) sk.cd = Math.max(sk.cd, 0.25);
       return;
     }
     Combat.triggerActiveSkill(state, slotIndex, getLocalPlayer(state));
@@ -5502,8 +5518,8 @@
     }
     const cam = state.camera;
     if (camTarget) {
-      cam.x += (camTarget.x - cam.x) * Math.min(1, rawDt * 12);
-      cam.y += (camTarget.y - cam.y) * Math.min(1, rawDt * 12);
+      cam.x += (camTarget.x - cam.x) * Math.min(1, rawDt * 16);
+      cam.y += (camTarget.y - cam.y) * Math.min(1, rawDt * 16);
     }
     if (cam.shake > 0) cam.shake = Math.max(0, cam.shake - rawDt * 28);
 
@@ -5579,12 +5595,17 @@
           roster: payload.roster || []
         });
       },
-      onClientInput: (slotId, dx, dy, skillSlot) => {
+      onClientInput: (slotId, dx, dy, skillSlot, seq, clientTs) => {
         if (!state || !state.isHost) return;
         const pl = Combat.getPlayerById(state, slotId);
         if (!pl || pl.disconnected) return;
         pl.input.dx = dx;
         pl.input.dy = dy;
+        if (seq) pl.lastInputSeq = seq;
+        if (clientTs) {
+          pl.lastInputCt = clientTs;
+          pl.lastInputRecvAt = performance.now();
+        }
         if (skillSlot !== null && skillSlot !== undefined) {
           pl.input.pendingSkill = skillSlot;
         }
