@@ -46,6 +46,7 @@
 
   const ui = {
     feverFrame: document.getElementById('feverFrame'),
+    lowHpFrame: document.getElementById('lowHpFrame'),
     evoCutin: document.getElementById('evoCutin'),
     evoCutinIcon: document.getElementById('evoCutinIcon'),
     evoCutinName: document.getElementById('evoCutinName'),
@@ -57,6 +58,7 @@
     timerText: document.getElementById('timerText'),
     biomePill: document.getElementById('biomePill'),
     modeBadge: document.getElementById('modeBadge'),
+    hpWrap: document.getElementById('hpWrap'),
     hpFill: document.getElementById('hpFill'),
     hpText: document.getElementById('hpText'),
     shieldIndicator: document.getElementById('shieldIndicator'),
@@ -87,6 +89,7 @@
       {
         btn: document.getElementById('skillBtn0'),
         cd: document.getElementById('cdSkill0'),
+        cdText: document.getElementById('cdTextSkill0'),
         icon: document.getElementById('iconSkill0'),
         name: document.getElementById('nameSkill0')
       }
@@ -94,6 +97,7 @@
 
     startOverlay: document.getElementById('startOverlay'),
     lobbyCoreText: document.getElementById('lobbyCoreText'),
+    lobbyStepper: document.getElementById('lobbyStepper'),
     lobbyStepChar: document.getElementById('lobbyStepChar'),
     lobbyStepSkill: document.getElementById('lobbyStepSkill'),
     lobbyStepCoop: document.getElementById('lobbyStepCoop'),
@@ -215,12 +219,19 @@
     shopGrid: document.getElementById('shopGrid'),
     btnShopReset: document.getElementById('btnShopReset'),
     btnShopClose: document.getElementById('btnShopClose'),
+    btnShopCloseTop: document.getElementById('btnShopCloseTop'),
 
     codexOverlay: document.getElementById('codexOverlay'),
     codexProgress: document.getElementById('codexProgress'),
+    codexProgressFill: document.getElementById('codexProgressFill'),
+    codexTabs: document.getElementById('codexTabs'),
+    codexFilterBar: document.getElementById('codexFilterBar'),
+    codexEvoSection: document.getElementById('codexEvoSection'),
+    codexReactionSection: document.getElementById('codexReactionSection'),
     codexEvoGrid: document.getElementById('codexEvoGrid'),
     codexReactionGrid: document.getElementById('codexReactionGrid'),
-    btnCodexClose: document.getElementById('btnCodexClose')
+    btnCodexClose: document.getElementById('btnCodexClose'),
+    btnCodexCloseTop: document.getElementById('btnCodexCloseTop')
   };
 
   // =========================================================
@@ -345,8 +356,11 @@
   // 전역 런 상태 및 입력
   // =========================================================
   let state = null;
-  let lobbyStep = 'char'; // 'char' | 'skill'
+  let lobbyStep = 'char'; // 'char' | 'skill' | 'coop'
   let shopTab = 'stats';  // 'stats' | 'weapons' | 'passives'
+  let shopFilter = 'all'; // 'all' | 'unlocked' | 'locked' | 'disabled'
+  let codexTab = 'evo';   // 'evo' | 'reaction'
+  let codexFilter = 'all'; // 'all' | 'known' | 'unknown'
   let shopWarnTimer = null;
   let currentCards = [];
   let currentRelics = [];
@@ -430,11 +444,20 @@
     }
   }
 
+  function syncLobbyStepper() {
+    if (!ui.lobbyStepper) return;
+    ui.lobbyStepper.classList.toggle('hidden', lobbyStep === 'coop');
+    ui.lobbyStepper.querySelectorAll('.stepper-item').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.step === lobbyStep);
+    });
+  }
+
   function setLobbyStep(step) {
     lobbyStep = step === 'skill' ? 'skill' : (step === 'coop' ? 'coop' : 'char');
     if (ui.lobbyStepChar) ui.lobbyStepChar.classList.toggle('hidden', lobbyStep !== 'char');
     if (ui.lobbyStepSkill) ui.lobbyStepSkill.classList.toggle('hidden', lobbyStep !== 'skill');
     if (ui.lobbyStepCoop) ui.lobbyStepCoop.classList.toggle('hidden', lobbyStep !== 'coop');
+    syncLobbyStepper();
     if (lobbyStep === 'skill') {
       renderSelectedCharBanner();
       renderSkillLoadout();
@@ -442,7 +465,10 @@
       renderCoopRoom();
     }
     const startModal = ui.startOverlay && ui.startOverlay.querySelector('.start-modal');
-    if (startModal) startModal.scrollTop = 0;
+    if (startModal) {
+      startModal.scrollTop = 0;
+      startModal.querySelectorAll('.modal-scroll-body').forEach(el => { el.scrollTop = 0; });
+    }
   }
 
   function renderSelectedCharBanner() {
@@ -591,6 +617,7 @@
     if (ui.lobbyStepChar) ui.lobbyStepChar.classList.toggle('hidden', lobbyStep !== 'char');
     if (ui.lobbyStepSkill) ui.lobbyStepSkill.classList.toggle('hidden', lobbyStep !== 'skill');
     if (ui.lobbyStepCoop) ui.lobbyStepCoop.classList.toggle('hidden', lobbyStep !== 'coop');
+    syncLobbyStepper();
     renderSelectedCharBanner();
     renderSkillLoadout();
 
@@ -637,7 +664,10 @@
 
   function setShopTab(tab) {
     shopTab = tab === 'weapons' || tab === 'passives' ? tab : 'stats';
+    shopFilter = 'all';
     if (ui.shopWarnBanner) ui.shopWarnBanner.classList.add('hidden');
+    const body = ui.shopOverlay && ui.shopOverlay.querySelector('.modal-scroll-body');
+    if (body) body.scrollTop = 0;
     renderShop();
   }
 
@@ -661,6 +691,12 @@
         const isMax = lv >= m.maxLv;
         const cost = isMax ? 0 : m.costs[lv];
         const canBuy = !isMax && saveData.cores >= cost;
+        let segHtml = '<div class="shop-lv-pips">';
+        for (let i = 0; i < m.maxLv; i++) {
+          const cls = i < lv ? (isMax ? 'maxed' : 'filled') : '';
+          segHtml += `<span class="shop-lv-seg ${cls}"></span>`;
+        }
+        segHtml += '</div>';
 
         const el = document.createElement('div');
         el.className = 'shop-item';
@@ -670,6 +706,7 @@
               <span class="shop-item-name">${m.icon} ${m.name}</span>
               <span class="shop-item-lv">Lv.${lv} / ${m.maxLv}</span>
             </div>
+            ${segHtml}
             <div class="shop-item-desc">${m.desc}</div>
           </div>
           <button class="shop-buy-btn ${isMax ? 'maxed' : ''}" ${isMax || !canBuy ? 'disabled' : ''}>
@@ -699,6 +736,8 @@
     const items = UPGRADES.filter(u => u.slotType === slotType);
     const activeCount = countActiveBySlot(slotType);
     const unlockedCount = items.filter(u => saveData.unlockedUpgrades[u.id]).length;
+    const lockedCount = items.length - unlockedCount;
+    const disabledCount = items.filter(u => saveData.unlockedUpgrades[u.id] && saveData.disabledUpgrades[u.id]).length;
     const shopUnlockedTotal = countShopUnlockedUpgrades();
     const tier4Open = isTier4Unlocked();
 
@@ -709,20 +748,42 @@
     if (ui.shopSubBar) {
       ui.shopSubBar.classList.remove('hidden');
       ui.shopSubBar.innerHTML = `
-        <span>활성 ${slotLabel}: <strong>${activeCount} / ${unlockedCount}</strong> (총 ${items.length}종 · 최소 ${minActive}종 유지)</span>
-        <span class="shop-t4-pill ${tier4Open ? '' : 'locked'}">
-          ${tier4Open
-            ? '👑 Tier 4 개방됨'
-            : `🔒 Tier 4: 상점 ${shopUnlockedTotal}/${CONFIG.TIER4_SHOP_UNLOCK_REQ}종 해금 또는 30ST 보스 격파`}
-        </span>
+        <div class="shop-subbar-top">
+          <span>활성 ${slotLabel}: <strong>${activeCount} / ${unlockedCount}</strong> (총 ${items.length}종 · 최소 ${minActive}종 유지)</span>
+          <span class="shop-t4-pill ${tier4Open ? '' : 'locked'}">
+            ${tier4Open
+              ? '👑 Tier 4 개방됨'
+              : `🔒 Tier 4: 상점 ${shopUnlockedTotal}/${CONFIG.TIER4_SHOP_UNLOCK_REQ}종 해금 또는 30ST 보스 격파`}
+          </span>
+        </div>
+        <div class="shop-filter-bar">
+          <button type="button" class="filter-chip ${shopFilter === 'all' ? 'active' : ''}" data-shop-filter="all">전체 (${items.length})</button>
+          <button type="button" class="filter-chip ${shopFilter === 'unlocked' ? 'active' : ''}" data-shop-filter="unlocked">해금됨 (${unlockedCount})</button>
+          <button type="button" class="filter-chip ${shopFilter === 'locked' ? 'active' : ''}" data-shop-filter="locked">미해금 (${lockedCount})</button>
+          <button type="button" class="filter-chip ${shopFilter === 'disabled' ? 'active' : ''}" data-shop-filter="disabled">봉인 (${disabledCount})</button>
+        </div>
       `;
     }
+
+    const filteredItems = items.filter(u => {
+      const unlocked = !!saveData.unlockedUpgrades[u.id];
+      const disabled = unlocked && !!saveData.disabledUpgrades[u.id];
+      if (shopFilter === 'unlocked') return unlocked;
+      if (shopFilter === 'locked') return !unlocked;
+      if (shopFilter === 'disabled') return disabled;
+      return true;
+    });
 
     ui.shopGrid.className = 'shop-grid shop-tier-container';
     ui.shopGrid.innerHTML = '';
 
+    if (!filteredItems.length) {
+      ui.shopGrid.innerHTML = '<div class="shop-empty-note">해당 조건에 맞는 항목이 없습니다.</div>';
+      return;
+    }
+
     for (const tierMeta of SHOP_TIERS) {
-      const tierItems = items.filter(u => (u.tier || 0) === tierMeta.tier);
+      const tierItems = filteredItems.filter(u => (u.tier || 0) === tierMeta.tier);
       if (!tierItems.length) continue;
 
       const tierLocked = tierMeta.isTier4 && !tier4Open;
@@ -831,21 +892,48 @@
 
   function renderCodex() {
     const discCount = EVOLUTIONS.filter(e => saveData.discoveredEvos[e.id]).length;
+    const pct = EVOLUTIONS.length > 0 ? Math.round((discCount / EVOLUTIONS.length) * 100) : 0;
     ui.codexProgress.textContent = `진화 ${discCount} / ${EVOLUTIONS.length}`;
+    if (ui.codexProgressFill) ui.codexProgressFill.style.width = `${pct}%`;
+
+    if (ui.codexTabs) {
+      ui.codexTabs.querySelectorAll('.codex-tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.codexTab === codexTab);
+      });
+    }
+    if (ui.codexFilterBar) {
+      ui.codexFilterBar.classList.toggle('hidden', codexTab !== 'evo');
+      ui.codexFilterBar.querySelectorAll('.filter-chip').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.codexFilter === codexFilter);
+      });
+    }
+    if (ui.codexEvoSection) ui.codexEvoSection.classList.toggle('hidden', codexTab !== 'evo');
+    if (ui.codexReactionSection) ui.codexReactionSection.classList.toggle('hidden', codexTab !== 'reaction');
 
     ui.codexEvoGrid.innerHTML = '';
-    for (const e of EVOLUTIONS) {
+    const filteredEvos = EVOLUTIONS.filter(e => {
       const known = !!saveData.discoveredEvos[e.id];
-      const w = UPGRADE_MAP[e.weapon];
-      const p = UPGRADE_MAP[e.passive];
-      const card = document.createElement('div');
-      card.className = `codex-card ${known ? '' : 'unknown'}`;
-      card.innerHTML = `
-        <div class="codex-head">${known ? `${e.icon} ${e.name}` : '❓ ???'}</div>
-        <div class="codex-formula">${w.icon} ${w.name} Lv.5 + ${p.icon} ${p.name} Lv.3</div>
-        <div class="codex-desc">${known ? e.desc : '해당 조합을 게임 내에서 완성하면 도감에 해금됩니다.'}</div>
-      `;
-      ui.codexEvoGrid.appendChild(card);
+      if (codexFilter === 'known') return known;
+      if (codexFilter === 'unknown') return !known;
+      return true;
+    });
+
+    if (!filteredEvos.length) {
+      ui.codexEvoGrid.innerHTML = '<div class="codex-empty-note">해당 조건에 맞는 진화 항목이 없습니다.</div>';
+    } else {
+      for (const e of filteredEvos) {
+        const known = !!saveData.discoveredEvos[e.id];
+        const w = UPGRADE_MAP[e.weapon];
+        const p = UPGRADE_MAP[e.passive];
+        const card = document.createElement('div');
+        card.className = `codex-card ${known ? '' : 'unknown'}`;
+        card.innerHTML = `
+          <div class="codex-head">${known ? `${e.icon} ${e.name}` : '❓ ???'}</div>
+          <div class="codex-formula">${w.icon} ${w.name} Lv.5 + ${p.icon} ${p.name} Lv.3</div>
+          <div class="codex-desc">${known ? e.desc : '해당 조합을 게임 내에서 완성하면 도감에 해금됩니다.'}</div>
+        `;
+        ui.codexEvoGrid.appendChild(card);
+      }
     }
 
     ui.codexReactionGrid.innerHTML = '';
@@ -1218,8 +1306,11 @@
 
     state = createInitialState(coopOpts);
     hideAllGameModals();
-    ui.hud.classList.remove('hidden');
+    ui.hud.classList.remove('hidden', 'has-boss');
     ui.feverFrame.classList.add('hidden');
+    if (ui.lowHpFrame) ui.lowHpFrame.classList.add('hidden');
+    if (ui.hpWrap) ui.hpWrap.classList.remove('low');
+    if (ui.skillBtns[0] && ui.skillBtns[0].cdText) ui.skillBtns[0].cdText.classList.add('hidden');
     if (ui.coopTeamHud) ui.coopTeamHud.classList.toggle('hidden', !state.isCoop);
     if (ui.coopLevelupStatus) ui.coopLevelupStatus.classList.add('hidden');
     if (ui.coopRelicStatus) ui.coopRelicStatus.classList.add('hidden');
@@ -1245,7 +1336,10 @@
     Sound.stopBgm();
     hideAllGameModals();
     ui.hud.classList.add('hidden');
+    ui.hud.classList.remove('has-boss');
     ui.feverFrame.classList.add('hidden');
+    if (ui.lowHpFrame) ui.lowHpFrame.classList.add('hidden');
+    if (ui.hpWrap) ui.hpWrap.classList.remove('low');
     if (ui.coopTeamHud) ui.coopTeamHud.classList.add('hidden');
     ui.startOverlay.classList.remove('hidden');
     lobbyStep = 'char';
@@ -1779,17 +1873,23 @@
     const total = entries.reduce((acc, [, v]) => acc + v, 0);
     const maxVal = entries[0][1];
 
-    container.innerHTML = entries.slice(0, 10).map(([srcId, val]) => {
+    container.innerHTML = entries.slice(0, 10).map(([srcId, val], idx) => {
       const pct = ((val / total) * 100).toFixed(1);
       const barW = Math.max(4, Math.round((val / maxVal) * 100));
+      const rankCls = idx < 3 ? `rank-${idx + 1}` : '';
+      const barCls = EVO_MAP[srcId]
+        ? 'dmg-evo'
+        : (srcId.startsWith('react_') || (window.GAME_DATA.REACTION_MAP && window.GAME_DATA.REACTION_MAP[srcId])
+          ? 'dmg-react'
+          : (srcId.startsWith('status_') || srcId === 'burn' || srcId === 'poison' || srcId === 'shock' ? 'dmg-status' : ''));
       return `
         <div class="dmg-row">
           <div class="dmg-row-head">
-            <span>${getDamageSourceLabel(srcId)}</span>
+            <span class="dmg-row-label"><span class="dmg-rank ${rankCls}">#${idx + 1}</span><span>${getDamageSourceLabel(srcId)}</span></span>
             <span class="dmg-row-val">${val.toLocaleString()} (${pct}%)</span>
           </div>
           <div class="dmg-bar-bg">
-            <div class="dmg-bar-fill" style="width:${barW}%"></div>
+            <div class="dmg-bar-fill ${barCls}" style="width:${barW}%"></div>
           </div>
         </div>
       `;
@@ -1993,9 +2093,20 @@
     return String(text).replace(/([+-]\d+(?:\.\d+)?%?(?:초|발|기|개)?|\d+(?:\.\d+)?배|\d+→\d+)/g, '<span class="stat-num">$1</span>');
   }
 
+  function renderLevelPipsHtml(curLv, maxLv) {
+    if (!maxLv || maxLv <= 1) return '';
+    let html = '<span class="lvl-pips" aria-hidden="true">';
+    for (let i = 1; i <= maxLv; i++) {
+      const cls = i <= curLv ? 'filled' : (i === curLv + 1 ? 'next' : '');
+      html += `<span class="lvl-pip ${cls}"></span>`;
+    }
+    html += '</span>';
+    return html;
+  }
+
   function renderLevelUpCards() {
     const { weapons, passives } = getSlotCounts();
-    ui.levelupSlotInfo.textContent = `무기 ${weapons}/${state.stats.weaponSlots}  ·  패시브 ${passives}/${state.stats.passiveSlots}`;
+    ui.levelupSlotInfo.innerHTML = `<span class="slot-weapon">⚔️ 무기 ${weapons}/${state.stats.weaponSlots}</span><span class="slot-sep">·</span><span class="slot-passive">🧩 패시브 ${passives}/${state.stats.passiveSlots}</span>`;
     ui.rerollCountText.textContent = state.rerolls;
     ui.btnReroll.disabled = state.rerolls <= 0;
 
@@ -2009,6 +2120,8 @@
       ui.btnBanish.classList.toggle('active', !!state.banishMode);
     }
     ui.cardContainer.classList.toggle('banish-mode', !!state.banishMode);
+    const levelupModal = ui.levelupOverlay && ui.levelupOverlay.querySelector('.levelup-modal');
+    if (levelupModal) levelupModal.classList.toggle('is-banish', !!state.banishMode);
 
     if (state.banishMode) {
       ui.levelupSub.textContent = '🚫 제외할 카드를 탭하세요! (이번 런에서 다시 등장하지 않습니다)';
@@ -2023,7 +2136,7 @@
     ui.cardContainer.innerHTML = '';
     currentCards.forEach((item, idx) => {
       const btn = document.createElement('button');
-      let meta, lvlText, hintText = '', evoPartnerTag = false, tagsHtml = '';
+      let meta, lvlText, pipsHtml = '', hintText = '', evoPartnerTag = false, tagsHtml = '';
       const isBanishable = item.kind === 'upgrade' || item.kind === 'curse';
 
       if (item.kind === 'evolution') {
@@ -2064,6 +2177,7 @@
         meta = CATEGORY_META[item.data.category] || CATEGORY_META.attack;
         const cur = state.upgrades[item.data.id] || 0;
         lvlText = cur === 0 ? 'NEW' : `Lv.${cur} → ${cur + 1}`;
+        pipsHtml = renderLevelPipsHtml(cur, item.data.maxLv);
         evoPartnerTag = isEvolutionPartnerForOwned(item.data.id, state.upgrades, state.evolutions);
         const rawHint = getEvolutionHint(item.data.id, saveData.discoveredEvos, state.upgrades, (state.stats && state.stats.evoPassiveDiscount) || 0);
         hintText = evoPartnerTag && rawHint ? `★ 진화 재료 · ${rawHint.replace(/^★\s*진화:\s*/, '')}` : rawHint;
@@ -2076,7 +2190,11 @@
       btn.innerHTML = `
         <div class="card-top">
           <span class="card-type">${meta.label}</span>
-          <span class="card-lvl">${state.banishMode && isBanishable ? '🚫 클릭 시 제외' : lvlText}</span>
+          <span class="card-top-right">
+            <span class="card-lvl">${state.banishMode && isBanishable ? '🚫 클릭 시 제외' : lvlText}</span>
+            ${state.banishMode && isBanishable ? '' : pipsHtml}
+            <span class="kbd-hint card-kbd">${idx + 1}</span>
+          </span>
         </div>
         <div class="card-head-inline">
           <span class="card-icon">${item.data.icon}</span>
@@ -2591,7 +2709,10 @@
       btn.innerHTML = `
         <div class="card-top">
           <span class="card-type">${isFallback ? '👑 상한 대체 보상' : '👑 특수 유물'}</span>
-          <span class="card-lvl">${isFallback ? 'MAX FALLBACK' : (owned > 0 ? `보유 ${owned}/${maxS}` : `최대 ${maxS}중첩`)}</span>
+          <span class="card-top-right">
+            <span class="card-lvl">${isFallback ? 'MAX FALLBACK' : (owned > 0 ? `보유 ${owned}/${maxS}` : `최대 ${maxS}중첩`)}</span>
+            <span class="kbd-hint card-kbd">${idx + 1}</span>
+          </span>
         </div>
         <div class="card-head-inline">
           <span class="card-icon">${r.icon}</span>
@@ -3660,6 +3781,12 @@
     const hpPct = clamp((p.hp / p.maxHp) * 100, 0, 100);
     setW('hpW', ui.hpFill, hpPct);
     setTxt('hpT', ui.hpText, `${Math.ceil(p.hp)} / ${p.maxHp}`);
+    const isLowHp = hpPct <= 28 && p.hp > 0 && !p.downed && !p.eliminated;
+    if (hc.lowHp !== isLowHp) {
+      hc.lowHp = isLowHp;
+      if (ui.lowHpFrame) ui.lowHpFrame.classList.toggle('hidden', !isLowHp);
+      if (ui.hpWrap) ui.hpWrap.classList.toggle('low', isLowHp);
+    }
     setHidden('shH', ui.shieldIndicator, !p.shieldReady);
     setHidden('rvH', ui.reviveIndicator, (p.revives || 0) <= 0);
     if ((p.revives || 0) > 0) setTxt('rvT', ui.reviveIndicator, `💖${p.revives}`);
@@ -3689,6 +3816,11 @@
     setTxt('cuT', ui.curseCount, String(curseNum));
 
     const activeBoss = state.enemies.find(e => e.isBoss && !e.dead);
+    const hasBoss = !!activeBoss;
+    if (hc.hasBoss !== hasBoss) {
+      hc.hasBoss = hasBoss;
+      ui.hud.classList.toggle('has-boss', hasBoss);
+    }
     if (activeBoss) {
       setHidden('bsH', ui.bossHud, false);
       if (hc.bsP2 !== !!activeBoss.phase2) {
@@ -3716,6 +3848,7 @@
         setCls(`skC${idx}`, slotUi.btn, sosCd > 0 ? 'skill-btn sos-mode cooldown' : 'skill-btn sos-mode ready');
         const sosH = `${Math.round(Math.min(100, (sosCd / 2.5) * 100))}%`;
         if (hc[`skH${idx}`] !== sosH) { hc[`skH${idx}`] = sosH; slotUi.cd.style.height = sosH; }
+        if (slotUi.cdText) setHidden(`skCTH${idx}`, slotUi.cdText, true);
         if (slotUi.icon.textContent !== '🆘') slotUi.icon.textContent = '🆘';
         const rem = Math.ceil(p.downTimer || 0);
         setTxt(`skN${idx}`, slotUi.name, sosCd > 0 ? `신호 전송 (${rem}s)` : `구조 요청 (${rem}s)`);
@@ -3728,12 +3861,26 @@
         setupSkillBarLabels();
       }
       if (sk.cd > 0) {
+        hc[`skWasCd${idx}`] = true;
         setCls(`skC${idx}`, slotUi.btn, 'skill-btn cooldown');
         const cdH = `${Math.round(Math.min(100, (sk.cd / Math.max(0.1, sk.maxCd)) * 100))}%`;
         if (hc[`skH${idx}`] !== cdH) { hc[`skH${idx}`] = cdH; slotUi.cd.style.height = cdH; }
+        if (slotUi.cdText) {
+          setHidden(`skCTH${idx}`, slotUi.cdText, false);
+          const cdLabel = sk.cd >= 10 ? `${Math.ceil(sk.cd)}s` : `${sk.cd.toFixed(1)}s`;
+          setTxt(`skCT${idx}`, slotUi.cdText, cdLabel);
+        }
       } else {
+        const justReady = !!hc[`skWasCd${idx}`];
+        hc[`skWasCd${idx}`] = false;
         setCls(`skC${idx}`, slotUi.btn, 'skill-btn ready');
         if (hc[`skH${idx}`] !== '0%') { hc[`skH${idx}`] = '0%'; slotUi.cd.style.height = '0%'; }
+        if (slotUi.cdText) setHidden(`skCTH${idx}`, slotUi.cdText, true);
+        if (justReady) {
+          slotUi.btn.classList.remove('just-ready');
+          void slotUi.btn.offsetWidth;
+          slotUi.btn.classList.add('just-ready');
+        }
       }
     });
 
@@ -5791,6 +5938,18 @@
     });
   }
 
+  if (ui.lobbyStepper) {
+    ui.lobbyStepper.addEventListener('click', (e) => {
+      const btn = e.target.closest('.stepper-item[data-step]');
+      if (!btn || lobbyStep === 'coop') return;
+      const target = btn.dataset.step === 'skill' ? 'skill' : 'char';
+      if (target !== lobbyStep) {
+        setLobbyStep(target);
+        playUiSfx('pickup');
+      }
+    });
+  }
+
   if (ui.btnNextToSkill) {
     ui.btnNextToSkill.addEventListener('click', () => {
       setLobbyStep('skill');
@@ -5812,18 +5971,50 @@
       setShopTab(btn.dataset.shopTab);
     });
   }
+  if (ui.shopSubBar) {
+    ui.shopSubBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('.filter-chip[data-shop-filter]');
+      if (!btn) return;
+      shopFilter = btn.dataset.shopFilter || 'all';
+      playUiSfx('pickup');
+      renderShop();
+    });
+  }
   ui.btnOpenShop.addEventListener('click', () => {
     shopTab = 'stats';
+    shopFilter = 'all';
     if (ui.shopWarnBanner) ui.shopWarnBanner.classList.add('hidden');
     renderShop();
     ui.shopOverlay.classList.remove('hidden');
   });
   ui.btnShopClose.addEventListener('click', () => ui.shopOverlay.classList.add('hidden'));
+  if (ui.btnShopCloseTop) ui.btnShopCloseTop.addEventListener('click', () => ui.shopOverlay.classList.add('hidden'));
   ui.btnShopReset.addEventListener('click', resetShopUpgrades);
 
-  ui.btnOpenCodex.addEventListener('click', () => { renderCodex(); ui.codexOverlay.classList.remove('hidden'); });
-  ui.btnPauseCodex.addEventListener('click', () => { renderCodex(); ui.codexOverlay.classList.remove('hidden'); });
+  if (ui.codexTabs) {
+    ui.codexTabs.addEventListener('click', (e) => {
+      const btn = e.target.closest('.codex-tab-btn[data-codex-tab]');
+      if (!btn) return;
+      codexTab = btn.dataset.codexTab === 'reaction' ? 'reaction' : 'evo';
+      const body = ui.codexOverlay && ui.codexOverlay.querySelector('.modal-scroll-body');
+      if (body) body.scrollTop = 0;
+      playUiSfx('pickup');
+      renderCodex();
+    });
+  }
+  if (ui.codexFilterBar) {
+    ui.codexFilterBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('.filter-chip[data-codex-filter]');
+      if (!btn) return;
+      codexFilter = btn.dataset.codexFilter || 'all';
+      playUiSfx('pickup');
+      renderCodex();
+    });
+  }
+  ui.btnOpenCodex.addEventListener('click', () => { codexTab = 'evo'; codexFilter = 'all'; renderCodex(); ui.codexOverlay.classList.remove('hidden'); });
+  ui.btnPauseCodex.addEventListener('click', () => { codexTab = 'evo'; codexFilter = 'all'; renderCodex(); ui.codexOverlay.classList.remove('hidden'); });
   ui.btnCodexClose.addEventListener('click', () => ui.codexOverlay.classList.add('hidden'));
+  if (ui.btnCodexCloseTop) ui.btnCodexCloseTop.addEventListener('click', () => ui.codexOverlay.classList.add('hidden'));
 
   ui.btnReroll.addEventListener('click', rerollCards);
   if (ui.btnBanish) ui.btnBanish.addEventListener('click', toggleBanishMode);
@@ -6249,7 +6440,10 @@
     Sound.stopBgm();
     hideAllGameModals();
     ui.hud.classList.add('hidden');
+    ui.hud.classList.remove('has-boss');
     ui.feverFrame.classList.add('hidden');
+    if (ui.lowHpFrame) ui.lowHpFrame.classList.add('hidden');
+    if (ui.hpWrap) ui.hpWrap.classList.remove('low');
     if (ui.coopTeamHud) ui.coopTeamHud.classList.add('hidden');
 
     if (ui.hostDisconnectOverlay) {
