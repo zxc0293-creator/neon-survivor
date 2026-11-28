@@ -1,5 +1,5 @@
 /* =========================================================
-   NEON CORE SURVIVOR v5.2 - Master Data Table (data.js)
+   NEON CORE SURVIVOR v5.2.6 - Master Data Table (data.js)
    모바일 최적화 / 장착 스킬 6종 / 원소 연쇄 반응 8종 /
    5개 바이옴 / 필드 포드·제단 / 그레이즈·피버 / 60스테이지 6보스
    ========================================================= */
@@ -11,9 +11,16 @@ window.GAME_DATA = (() => {
     BOSS_INTERVAL: 10,          // 10스테이지마다 보스 출현
     FINAL_STAGE: 60,            // 60스테이지 최종 보스 격파 시 엔딩
     BIOME_STAGES: 12,           // 12스테이지마다 바이옴 전환 (총 5개)
+    BIOME_HP_STEP_MULT: 1.45,   // 새 바이옴 진입 시 잡몹 체력 +45% 계단식 점프
     WAVE_EVENT_INTERVAL: 45,    // 45초마다 웨이브 이벤트
     FIELD_OBJECT_INTERVAL: 52,  // 52초마다 보급 포드 / 붉은 제단 출현
     BOSS_TARGET_FIGHT_SEC: 24,  // 평균 DPS 연동 보스 체력 기준(초)
+    BOSS_DPS_WEIGHT: 0.55,      // 광역 평균 DPS -> 1:1 보스 환산 감쇠 계수
+    BOSS_HP_CAP_MULT: 2.4,      // 보스 최대 체력 상한 배수 (baseHp 기준)
+    BOSS_SHIELD_REGEN_RATIO: 0.20, // 보스 실드 재생 회복 비율 (20%)
+    BOSS_SHIELD_REGEN_MAX: 2,      // 보스 실드 재생 전투당 최대 발동 횟수
+    AUTO_OVERCHARGE_DMG: 0.04,  // 만렙 자동 오버차지 공격력 +4%
+    AUTO_OVERCHARGE_HP: 0.15,   // 만렙 자동 오버차지 최대 체력 +15%
     DPS_WINDOW_SEC: 12,
 
     WEAPON_SLOTS_BASE: 6,
@@ -30,8 +37,8 @@ window.GAME_DATA = (() => {
     // 원소 폭주 (피버) & 그레이즈
     FEVER_MAX: 100,
     FEVER_DURATION: 5.5,
-    FEVER_REACTION_GAIN: 7,
-    FEVER_GRAZE_GAIN: 5,
+    FEVER_REACTION_GAIN: 3.5,
+    FEVER_GRAZE_GAIN: 4,
     GRAZE_RADIUS: 42,
     GRAZE_CD_REDUCE: 1.0,
 
@@ -71,14 +78,28 @@ window.GAME_DATA = (() => {
     }
   };
 
-  function getTimeScaling(elapsedSec, diffId = 'normal') {
+  function getBiomeIndexForStage(stage) {
+    return Math.min(BIOMES.length - 1, Math.floor((Math.max(1, stage) - 1) / CONFIG.BIOME_STAGES));
+  }
+
+  function getTimeScaling(elapsedSec, diffId = 'normal', stage = 1) {
     const diff = DIFFICULTIES[diffId] || DIFFICULTIES.normal;
     const min = Math.max(0, elapsedSec / 60);
+    const biomeIdx = getBiomeIndexForStage(stage);
+    const biomeHpMult = Math.pow(CONFIG.BIOME_HP_STEP_MULT, biomeIdx);
     return {
-      hpMult:  Math.pow(1 + min * 0.45, 1.55) * diff.enemyHpMult,
-      dmgMult: Math.pow(1 + min * 0.22, 1.30) * diff.enemyDmgMult,
-      spdMult: Math.min(diffId === 'hard' ? 2.15 : 1.95, Math.pow(1 + min * 0.075, 1.20) * diff.enemySpdMult)
+      hpMult:     Math.pow(1 + min * 0.36, 1.45) * biomeHpMult * diff.enemyHpMult,
+      bossHpMult: Math.pow(1 + min * 0.42, 1.50) * diff.enemyHpMult,
+      biomeHpMult,
+      dmgMult:    Math.pow(1 + min * 0.22, 1.30) * diff.enemyDmgMult,
+      spdMult:    Math.min(diffId === 'hard' ? 2.15 : 1.95, Math.pow(1 + min * 0.075, 1.20) * diff.enemySpdMult)
     };
+  }
+
+  function getXpForNextLevel(level) {
+    const lv = Math.max(1, level);
+    if (lv <= 1) return 30;
+    return Math.round(30 + lv * 24 + Math.pow(lv, 1.72) * 5.8);
   }
 
   // =========================================================
@@ -276,8 +297,7 @@ window.GAME_DATA = (() => {
   ];
 
   function getBiomeForStage(stage) {
-    const idx = Math.min(BIOMES.length - 1, Math.floor((Math.max(1, stage) - 1) / CONFIG.BIOME_STAGES));
-    return BIOMES[idx];
+    return BIOMES[getBiomeIndexForStage(stage)];
   }
 
   const CATEGORY_META = {
@@ -564,7 +584,7 @@ window.GAME_DATA = (() => {
     { stage: 20, id: 'overlord', name: 'CRIMSON OVERLORD', r: 34, baseHp: 2800, spd: 82, dmg: 28, color: '#f97316',
       patterns: ['spiral', 'summon', 'ring'] },
     { stage: 30, id: 'fortress', name: 'AEGIS FORTRESS', r: 36, baseHp: 4200, spd: 70, dmg: 30, color: '#38bdf8',
-      shieldRatio: 0.45, hasSatellites: true, patterns: ['shield_regen', 'ring', 'aimed'] },
+      shieldRatio: 0.45, shieldRegenRatio: 0.20, maxShieldRegens: 2, hasSatellites: true, patterns: ['shield_regen', 'ring', 'aimed'] },
     { stage: 40, id: 'stalker', name: 'PHANTOM STALKER', r: 28, baseHp: 5600, spd: 108, dmg: 32, color: '#a855f7',
       patterns: ['blink', 'decoy', 'sniper_beam'] },
     { stage: 50, id: 'architect', name: 'VOID ARCHITECT', r: 34, baseHp: 7400, spd: 88, dmg: 35, color: '#e879f9',
@@ -623,7 +643,9 @@ window.GAME_DATA = (() => {
   return {
     CONFIG,
     DIFFICULTIES,
+    getBiomeIndexForStage,
     getTimeScaling,
+    getXpForNextLevel,
     CHARACTERS,
     CHAR_MAP,
     ACTIVE_SKILLS,

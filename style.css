@@ -1153,6 +1153,23 @@ html, body {
   font-weight: 700;
 }
 
+.pause-slot-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 11px;
+  margin-bottom: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #cbd5e1;
+}
+.pause-slot-info .slot-weapon { color: #fdba74; }
+.pause-slot-info .slot-passive { color: #86efac; }
+.pause-slot-info .slot-sep { color: var(--muted); }
+
 .build-list {
   display: flex;
   flex-wrap: wrap;
@@ -1180,16 +1197,26 @@ html, body {
 
 .build-chip:active { transform: scale(0.95); }
 
-.build-chip.selected {
-  border-color: #ffffff;
-  box-shadow: 0 0 12px rgba(0, 240, 255, 0.65);
-  background: rgba(0, 240, 255, 0.26);
+.build-chip.weapon {
+  background: rgba(251, 146, 60, 0.18);
+  border-color: rgba(251, 146, 60, 0.72);
+  color: #ffedd5;
 }
-
+.build-chip.passive {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.68);
+  color: #dcfce7;
+}
 .build-chip.evo { background: rgba(255, 209, 102, 0.18); border-color: var(--gold); color: #ffe58f; }
 .build-chip.relic { background: rgba(168, 85, 247, 0.2); border-color: var(--purple); color: #e9d5ff; }
 .build-chip.curse { background: rgba(255, 59, 92, 0.18); border-color: var(--red); color: #ff9eb0; }
 .build-chip.skill { background: rgba(56, 189, 248, 0.18); border-color: #38bdf8; color: #bae6fd; }
+
+.build-chip.selected {
+  border-color: #ffffff;
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.45);
+  filter: brightness(1.18);
+}
 
 /* 모듈 탭 상세 설명 카드 */
 .module-detail-box {

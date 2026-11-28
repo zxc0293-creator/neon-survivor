@@ -1,12 +1,12 @@
 /* =========================================================
-   NEON CORE SURVIVOR v5.2.5 - Visual Polish Engine (engine.js)
+   NEON CORE SURVIVOR v5.2.6 - Visual Polish Engine (engine.js)
    4인 전용 실루엣·잔상 / 다층 적·보스 디자인 / 처치 데칼·파편 /
    바이옴별 시차 입자 / 탄환 속도선 / 모바일 최적화 HUD & PWA
    ========================================================= */
 
 (() => {
   const {
-    CONFIG, DIFFICULTIES, getTimeScaling,
+    CONFIG, DIFFICULTIES, getTimeScaling, getXpForNextLevel,
     CHARACTERS, CHAR_MAP, ACTIVE_SKILLS, SKILL_MAP,
     getBiomeForStage, CATEGORY_META,
     UPGRADES, UPGRADE_MAP, REACTIONS,
@@ -121,6 +121,7 @@
     btnBgm: document.getElementById('btnBgm'),
     btnSfx: document.getElementById('btnSfx'),
     pauseStats: document.getElementById('pauseStats'),
+    pauseSlotInfo: document.getElementById('pauseSlotInfo'),
     pauseBuild: document.getElementById('pauseBuild'),
     pauseDetailBox: document.getElementById('pauseDetailBox'),
     btnResume: document.getElementById('btnResume'),
@@ -552,7 +553,7 @@
       bossesDefeated: 0,
       level: 1,
       xp: 0,
-      xpNext: 28,
+      xpNext: getXpForNextLevel(1),
       pendingLevelUps: 0,
       kills: 0,
 
@@ -573,6 +574,8 @@
       biomeGimmickTimer: 4.0,
       orbitalAngle: 0,
       overchargeBonus: 0,
+      overchargeHpBonus: 0,
+      overchargeCount: 0,
 
       damageLog: {},
       dpsEvents: [],
@@ -732,7 +735,7 @@
     if (!state) return;
     if (state.mode === 'playing') {
       state.mode = 'paused';
-      renderBuildSummary(ui.pauseStats, ui.pauseBuild, ui.pauseDetailBox);
+      renderBuildSummary(ui.pauseStats, ui.pauseBuild, ui.pauseDetailBox, ui.pauseSlotInfo);
       ui.pauseOverlay.classList.remove('hidden');
     } else if (state.mode === 'paused') {
       ui.codexOverlay.classList.add('hidden');
@@ -769,7 +772,10 @@
     state.player.hp = Math.min(state.player.maxHp, state.player.hp + healAmt);
 
     const otherBoss = state.enemies.some(e => e.isBoss && !e.dead && e !== boss);
-    if (!otherBoss) Sound.setBgmMode('normal');
+    if (!otherBoss) {
+      Sound.setBgmMode('normal');
+      state.spawnTimer = Math.max(state.spawnTimer, 1.2);
+    }
 
     const bStage = boss.bossStage || state.stage;
     if (bStage >= 10) tryUnlockCharacter('aegis', '10스테이지 보스');
@@ -863,7 +869,7 @@
     `;
   }
 
-  function renderBuildSummary(statsEl, buildEl, detailEl) {
+  function renderBuildSummary(statsEl, buildEl, detailEl, slotInfoEl = null) {
     const st = state;
     const s = st.stats;
     const avgDps = Math.round(Combat.getAverageDps(st));
@@ -875,6 +881,11 @@
       <div class="stat-box"><div class="stat-label">평균 DPS</div><div class="stat-value">${avgDps.toLocaleString()}</div></div>
       <div class="stat-box"><div class="stat-label">공격력 / 치명타</div><div class="stat-value">${Math.round(s.dmgMult * 100)}% / ${Math.round(s.critChance * 100)}%</div></div>
     `;
+
+    if (slotInfoEl) {
+      const { weapons, passives } = getSlotCounts();
+      slotInfoEl.innerHTML = `<span class="slot-weapon">⚔️ 무기 ${weapons}/${s.weaponSlots}</span><span class="slot-sep">·</span><span class="slot-passive">🧩 패시브 ${passives}/${s.passiveSlots}</span>`;
+    }
 
     const items = [];
 
@@ -923,13 +934,16 @@
       });
     }
 
-    for (const [uid, lv] of Object.entries(st.upgrades)) {
-      const u = UPGRADE_MAP[uid];
-      if (!u || lv <= 0) continue;
+    const ownedUpgrades = Object.entries(st.upgrades)
+      .map(([uid, lv]) => ({ u: UPGRADE_MAP[uid], lv }))
+      .filter(({ u, lv }) => u && lv > 0)
+      .sort((a, b) => (a.u.slotType === 'weapon' ? 0 : 1) - (b.u.slotType === 'weapon' ? 0 : 1));
+
+    for (const { u, lv } of ownedUpgrades) {
       const cat = CATEGORY_META[u.category];
       items.push({
         key: `upg_${u.id}`,
-        css: '',
+        css: u.slotType === 'weapon' ? 'weapon' : 'passive',
         label: `${u.icon} ${u.name} Lv.${lv}`,
         icon: u.icon,
         title: `${u.name} (Lv.${lv}/${u.maxLv})`,
@@ -1038,6 +1052,53 @@
     );
   }
 
+  function isFullBuildMaxed() {
+    const { weapons, passives } = getSlotCounts();
+    if (weapons < state.stats.weaponSlots || passives < state.stats.passiveSlots) return false;
+    if (getAvailableEvolutions().length > 0) return false;
+    for (const [id, lv] of Object.entries(state.upgrades)) {
+      if (lv <= 0) continue;
+      const u = UPGRADE_MAP[id];
+      if (u && lv < u.maxLv) return false;
+    }
+    return true;
+  }
+
+  function applyAutoOvercharge() {
+    state.overchargeCount = (state.overchargeCount || 0) + 1;
+    state.overchargeBonus += CONFIG.AUTO_OVERCHARGE_DMG;
+    state.overchargeHpBonus = (state.overchargeHpBonus || 0) + CONFIG.AUTO_OVERCHARGE_HP;
+    Combat.recomputeStats(state);
+    Sound.play('pickup');
+    Combat.addEffect(state, {
+      type: 'shockwave',
+      x: state.player.x, y: state.player.y,
+      r: 14, maxR: 130,
+      color: '#ffd166', life: 0.34, maxLife: 0.34
+    });
+    Combat.addFloatText(
+      state,
+      state.player.x,
+      state.player.y - 26,
+      `⚡ OVERCHARGE x${state.overchargeCount} (ATK +4% · HP +15%)`,
+      '#ffd166',
+      14,
+      true
+    );
+  }
+
+  function processPendingLevelUps() {
+    while (state.pendingLevelUps > 0 && isFullBuildMaxed()) {
+      state.pendingLevelUps--;
+      applyAutoOvercharge();
+    }
+    if (state.pendingLevelUps > 0) {
+      openLevelUpModal();
+    } else {
+      state.mode = 'playing';
+    }
+  }
+
   function buildCardChoices() {
     const choices = [];
     const { weapons, passives } = getSlotCounts();
@@ -1087,7 +1148,7 @@
           id: 'overcharge',
           name: '코어 오버차지',
           icon: '⚡',
-          desc: '체력 35% 즉시 회복 + 모든 무기 공격력 영구 +10% 증가'
+          desc: '모든 무기 공격력 영구 +4% · 최대 체력 영구 +15% 증가'
         }
       });
     }
@@ -1184,7 +1245,7 @@
 
     ui.levelupOverlay.classList.add('hidden');
     currentCards = [];
-    if (state.pendingLevelUps > 0) openLevelUpModal();
+    if (state.pendingLevelUps > 0) processPendingLevelUps();
     else state.mode = 'playing';
     updateHud();
   }
@@ -1207,9 +1268,7 @@
       Sound.play('curse');
       showBanner(`☠ 저주 체결: ${item.data.name}`, 'boss');
     } else if (item.kind === 'overcharge') {
-      state.overchargeBonus += 0.10;
-      state.player.hp = Math.min(state.player.maxHp, state.player.hp + Math.round(state.player.maxHp * 0.35));
-      Sound.play('pickup');
+      applyAutoOvercharge();
     } else {
       const id = item.data.id;
       state.upgrades[id] = (state.upgrades[id] || 0) + 1;
@@ -1223,7 +1282,7 @@
     ui.levelupOverlay.classList.add('hidden');
     currentCards = [];
 
-    if (state.pendingLevelUps > 0) openLevelUpModal();
+    if (state.pendingLevelUps > 0) processPendingLevelUps();
     else state.mode = 'playing';
     updateHud();
   }
@@ -1281,7 +1340,7 @@
     ui.relicOverlay.classList.add('hidden');
     currentRelics = [];
 
-    if (state.pendingLevelUps > 0) openLevelUpModal();
+    if (state.pendingLevelUps > 0) processPendingLevelUps();
     else state.mode = 'playing';
     updateHud();
   }
@@ -1303,7 +1362,7 @@
     if (state.enemies.length >= CONFIG.MAX_ENEMIES) return null;
     const def = ENEMIES[typeKey] || ENEMIES.basic;
     const pos = forcePos || pickSpawnPos();
-    const scale = getTimeScaling(state.elapsed, state.diffId);
+    const scale = getTimeScaling(state.elapsed, state.diffId, state.stage);
 
     const hp = Math.round(def.hp * scale.hpMult * state.stats.enemyHpMult);
     const shield = def.shieldRatio ? Math.round(hp * def.shieldRatio) : 0;
@@ -1401,7 +1460,11 @@
             p.hp = Math.min(p.maxHp, p.hp + heal);
             for (const g of state.gems) g.magnetized = true;
             state.level++;
-            state.pendingLevelUps++;
+            if (isFullBuildMaxed()) {
+              applyAutoOvercharge();
+            } else {
+              state.pendingLevelUps++;
+            }
             Sound.play('evolution');
             Combat.addEffect(state, { type: 'shockwave', x: fo.x, y: fo.y, r: 16, maxR: 180, color: '#00f0ff', life: 0.4, maxLife: 0.4 });
             showBanner('📡 보급 포드 해킹 완료! 체력 회복 + 전체 자석 + 무료 강화!', 'evo');
@@ -1574,7 +1637,14 @@
     }
   }
 
+  function hasActiveBoss() {
+    return state.enemies.some(e => e.isBoss && !e.dead);
+  }
+
   function spawnWave(dt) {
+    // 보스전 1:1 집중 모드: 보스 생존 중 일반 잡몹·엘리트·웨이브·신규 필드 오브젝트 리스폰 정지
+    if (hasActiveBoss()) return;
+
     state.spawnTimer -= dt;
     if (state.spawnTimer <= 0) {
       const baseInterval = Math.max(0.20, 0.90 - state.stage * 0.025);
@@ -1623,13 +1693,14 @@
     const tierSuffix = loopTier > 1 ? ` Mk.${loopTier}` : '';
     const pos = pickSpawnPos(400, 500);
 
-    const scale = getTimeScaling(state.elapsed, state.diffId);
-    const baseHp = Math.round(def.baseHp * Math.pow(1.42, loopTier - 1) * (0.75 + scale.hpMult * 0.45) * state.stats.enemyHpMult);
+    const scale = getTimeScaling(state.elapsed, state.diffId, state.stage);
+    const baseHp = Math.round(def.baseHp * Math.pow(1.42, loopTier - 1) * (0.75 + scale.bossHpMult * 0.45) * state.stats.enemyHpMult);
 
     const avgDps = Combat.getAverageDps(state);
     const dpsTargetSec = def.isFinal ? CONFIG.BOSS_TARGET_FIGHT_SEC * 1.45 : CONFIG.BOSS_TARGET_FIGHT_SEC;
-    const dpsHp = Math.round(avgDps * dpsTargetSec * (state.diffId === 'hard' ? 1.25 : 1.0));
-    const finalHp = Math.max(baseHp, dpsHp);
+    const dpsHp = Math.round(avgDps * CONFIG.BOSS_DPS_WEIGHT * dpsTargetSec * (state.diffId === 'hard' ? 1.25 : 1.0));
+    const maxHpCap = Math.round(baseHp * CONFIG.BOSS_HP_CAP_MULT);
+    const finalHp = clamp(Math.max(baseHp, dpsHp), baseHp, maxHpCap);
     const shield = def.shieldRatio ? Math.round(finalHp * def.shieldRatio) : 0;
 
     const boss = {
@@ -1640,6 +1711,9 @@
       name: `${def.name}${tierSuffix}`,
       x: pos.x, y: pos.y, r: def.r,
       hp: finalHp, maxHp: finalHp, shield, maxShield: shield,
+      shieldRegenCount: 0,
+      shieldRegenRatio: def.shieldRegenRatio ?? CONFIG.BOSS_SHIELD_REGEN_RATIO,
+      maxShieldRegens: def.maxShieldRegens ?? CONFIG.BOSS_SHIELD_REGEN_MAX,
       spd: def.spd * Math.min(1.5, scale.spdMult) * state.stats.enemySpdMult,
       dmg: Math.round(def.dmg * (0.75 + scale.dmgMult * 0.35) * state.stats.enemyDmgMult),
       xp: 240 + idx * 110,
@@ -1964,8 +2038,12 @@
         while (state.xp >= state.xpNext) {
           state.xp -= state.xpNext;
           state.level++;
-          state.xpNext = Math.round(28 + state.level * 16 + Math.pow(state.level, 1.38) * 3.8);
-          state.pendingLevelUps++;
+          state.xpNext = getXpForNextLevel(state.level);
+          if (isFullBuildMaxed()) {
+            applyAutoOvercharge();
+          } else {
+            state.pendingLevelUps++;
+          }
         }
       }
     }
@@ -2020,7 +2098,7 @@
     }
 
     if (state.pendingLevelUps > 0 && state.mode === 'playing' && !state.victoryPendingTimer) {
-      openLevelUpModal();
+      processPendingLevelUps();
     }
 
     updateHud();

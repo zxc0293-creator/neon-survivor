@@ -1,5 +1,5 @@
 /* =========================================================
-   NEON CORE SURVIVOR v5.2 - Combat & Reaction Engine (combat.js)
+   NEON CORE SURVIVOR v5.2.6 - Combat & Reaction Engine (combat.js)
    원소 연쇄 반응 8종 / 장착형 액티브 스킬 6종 / 원소 폭주(피버) /
    그레이즈 보너스 / 무기 17종 & 진화 8종 / 특수 적 4종 / 6보스 AI
    ========================================================= */
@@ -203,7 +203,7 @@ window.CombatSystem = (() => {
     let enemySpdMult = 1.0;
     let enemyDmgMult = 1.0;
     let spawnMult = diff.spawnMult;
-    let maxHpMult = 1.0;
+    let maxHpMult = 1.0 + (state.overchargeHpBonus || 0);
 
     // 보스/제단 유물 효과
     if (rlv('relic_reroll') > 0) luck += rlv('relic_reroll') * 0.15;
@@ -719,7 +719,7 @@ window.CombatSystem = (() => {
     if (def && def.splits > 0) {
       const childKey = def.splitType || 'mini';
       const childDef = ENEMIES[childKey] || ENEMIES.mini;
-      const scale = window.GAME_DATA.getTimeScaling(state.elapsed, state.diffId);
+      const scale = window.GAME_DATA.getTimeScaling(state.elapsed, state.diffId, state.stage);
       for (let i = 0; i < def.splits; i++) {
         if (state.enemies.length >= CONFIG.MAX_ENEMIES + 10) break;
         const ang = (Math.PI * 2 * i) / def.splits + Math.random() * 0.5;
@@ -2100,8 +2100,13 @@ window.CombatSystem = (() => {
     boss.patternCd = (boss.patternCd || 2.0) - dt;
     if (boss.patternCd > 0) return false;
 
-    const pattern = boss.patterns[boss.patternIdx % boss.patterns.length];
+    let pattern = boss.patterns[boss.patternIdx % boss.patterns.length];
     boss.patternIdx = (boss.patternIdx || 0) + 1;
+    const maxShieldRegens = boss.maxShieldRegens ?? CONFIG.BOSS_SHIELD_REGEN_MAX;
+    if (pattern === 'shield_regen' && ((boss.shieldRegenCount || 0) >= maxShieldRegens || (boss.shield || 0) >= (boss.maxShield || 0))) {
+      pattern = boss.patterns[boss.patternIdx % boss.patterns.length];
+      boss.patternIdx++;
+    }
     boss.patternCd = boss.phase2 ? 2.05 : Math.max(1.85, 2.9 - state.stage * 0.014);
     const bDmg = boss.dmg * 0.82;
 
@@ -2143,14 +2148,14 @@ window.CombatSystem = (() => {
       boss.chargeAngle = Math.atan2(p.y - boss.y, p.x - boss.x);
     } else if (pattern === 'summon') {
       const types = ['runner', 'runner', 'runner', 'splitter'];
-      const scale = window.GAME_DATA.getTimeScaling(state.elapsed, state.diffId);
+      const scale = window.GAME_DATA.getTimeScaling(state.elapsed, state.diffId, state.stage);
       types.forEach((tk, idx) => {
         if (state.enemies.length >= CONFIG.MAX_ENEMIES) return;
         const def = ENEMIES[tk];
         const a = (Math.PI * 2 * idx) / types.length;
         const hp = Math.round(def.hp * scale.hpMult * state.stats.enemyHpMult);
         state.enemies.push({
-          type: tk,
+          type: tk, isBossMinion: true,
           x: clamp(boss.x + Math.cos(a) * 58, 24, CONFIG.WORLD_SIZE - 24),
           y: clamp(boss.y + Math.sin(a) * 58, 24, CONFIG.WORLD_SIZE - 24),
           r: def.r, hp, maxHp: hp, shield: 0, maxShield: 0,
@@ -2161,10 +2166,12 @@ window.CombatSystem = (() => {
         });
       });
     } else if (pattern === 'shield_regen') {
-      const restore = Math.round((boss.maxShield || boss.maxHp * 0.35) * 0.55);
+      const ratio = boss.shieldRegenRatio ?? CONFIG.BOSS_SHIELD_REGEN_RATIO;
+      const restore = Math.round((boss.maxShield || boss.maxHp * 0.35) * ratio);
       boss.shield = Math.min(boss.maxShield || restore, (boss.shield || 0) + restore);
+      boss.shieldRegenCount = (boss.shieldRegenCount || 0) + 1;
       addEffect(state, { type: 'ring', x: boss.x, y: boss.y, r: boss.r, maxR: boss.r + 95, color: '#38bdf8', life: 0.4, maxLife: 0.4 });
-      addFloatText(state, boss.x, boss.y - boss.r - 12, 'SHIELD REGEN!', '#7dd3fc', 14, true);
+      addFloatText(state, boss.x, boss.y - boss.r - 12, `SHIELD REGEN (${boss.shieldRegenCount}/${maxShieldRegens})`, '#7dd3fc', 14, true);
       window.SoundEngine.play('shield');
     } else if (pattern === 'blink') {
       spawnParticles(state, boss.x, boss.y, boss.color, 14, 180);
