@@ -8,12 +8,12 @@
   const {
     CONFIG, DIFFICULTIES, getTimeScaling, getXpForNextLevel,
     CHARACTERS, CHAR_MAP, ACTIVE_SKILLS, SKILL_MAP,
-    getBiomeForStage, CATEGORY_META,
+    getBiomeForStage, CATEGORY_META, TAG_META,
     UPGRADES, UPGRADE_MAP, REACTIONS,
     EVOLUTIONS, EVO_MAP, CURSES, CURSE_MAP,
     RELICS, RELIC_MAP, META_UPGRADES,
     ENEMIES, WAVE_EVENTS, BOSSES,
-    getDamageSourceLabel, getEvolutionHint, isEvolutionPartnerForOwned
+    getSourceTags, getDamageSourceLabel, getEvolutionHint, isEvolutionPartnerForOwned
   } = window.GAME_DATA;
 
   const Sound = window.SoundEngine;
@@ -112,6 +112,8 @@
     cardContainer: document.getElementById('cardContainer'),
     btnReroll: document.getElementById('btnReroll'),
     rerollCountText: document.getElementById('rerollCountText'),
+    btnBanish: document.getElementById('btnBanish'),
+    banishCountText: document.getElementById('banishCountText'),
     btnPass: document.getElementById('btnPass'),
 
     relicOverlay: document.getElementById('relicOverlay'),
@@ -558,6 +560,10 @@
       kills: 0,
 
       rerolls: CONFIG.BASE_REROLLS + (meta.meta_reroll || 0),
+      banishes: CONFIG.BASE_BANISHES,
+      banishedIds: {},
+      banishMode: false,
+      kineticDist: 0,
       combo: { count: 0, timer: 0 },
       fever: { gauge: 0, active: 0 },
       timeStopTimer: 0,
@@ -625,6 +631,10 @@
       bossHazards: [],
       bossArena: null,
       drones: [],
+      wisps: [],
+      spiders: [],
+      pylons: [],
+      pendingSlams: [],
       turrets: [],
       clones: [],
       orbitals: [],
@@ -1053,15 +1063,22 @@
   }
 
   function isFullBuildMaxed() {
-    const { weapons, passives } = getSlotCounts();
-    if (weapons < state.stats.weaponSlots || passives < state.stats.passiveSlots) return false;
     if (getAvailableEvolutions().length > 0) return false;
-    for (const [id, lv] of Object.entries(state.upgrades)) {
-      if (lv <= 0) continue;
-      const u = UPGRADE_MAP[id];
-      if (u && lv < u.maxLv) return false;
-    }
-    return true;
+    const { weapons, passives } = getSlotCounts();
+    const wFull = weapons >= state.stats.weaponSlots;
+    const pFull = passives >= state.stats.passiveSlots;
+    const banished = state.banishedIds || {};
+    const hasUpgradeable = UPGRADES.some(u => {
+      if (banished[u.id]) return false;
+      const curLv = state.upgrades[u.id] || 0;
+      if (curLv >= u.maxLv) return false;
+      if (curLv === 0) {
+        if (u.slotType === 'weapon' && wFull) return false;
+        if (u.slotType === 'passive' && pFull) return false;
+      }
+      return true;
+    });
+    return !hasUpgradeable;
   }
 
   function applyAutoOvercharge() {
@@ -1111,7 +1128,9 @@
       choices.push({ kind: 'evolution', data: e });
     }
 
+    const banished = state.banishedIds || {};
     const pool = UPGRADES.filter(u => {
+      if (banished[u.id]) return false;
       const curLv = state.upgrades[u.id] || 0;
       if (curLv >= u.maxLv) return false;
       if (curLv === 0) {
@@ -1153,7 +1172,7 @@
       });
     }
 
-    const availCurses = CURSES.filter(c => !state.curses[c.id]);
+    const availCurses = CURSES.filter(c => !state.curses[c.id] && !banished[c.id]);
     if (state.level >= 2 && availCurses.length > 0 && Math.random() < CONFIG.CURSE_APPEAR_CHANCE) {
       const pick = availCurses[Math.floor(Math.random() * availCurses.length)];
       choices.push({ kind: 'curse', data: pick });
@@ -1162,20 +1181,44 @@
     return choices;
   }
 
+  function renderTagPillsHtml(tags) {
+    if (!tags || !tags.length) return '';
+    return `<div class="card-tags">${tags.map(t => {
+      const tm = TAG_META[t];
+      return tm ? `<span class="tag-pill ${tm.css}">${tm.label}</span>` : '';
+    }).join('')}</div>`;
+  }
+
   function renderLevelUpCards() {
     const { weapons, passives } = getSlotCounts();
     ui.levelupSlotInfo.textContent = `무기 ${weapons}/${state.stats.weaponSlots}  ·  패시브 ${passives}/${state.stats.passiveSlots}`;
     ui.rerollCountText.textContent = state.rerolls;
     ui.btnReroll.disabled = state.rerolls <= 0;
 
-    ui.levelupSub.textContent = currentCards.some(c => c.kind === 'evolution')
-      ? '★ 무기 진화 조건 달성! 황금 카드를 선택하세요!'
-      : '장착할 모듈을 탭하세요';
+    const hasBanishable = currentCards.some(c => c.kind === 'upgrade' || c.kind === 'curse');
+    if (state.banishMode && (state.banishes <= 0 || !hasBanishable)) {
+      state.banishMode = false;
+    }
+    if (ui.banishCountText) ui.banishCountText.textContent = state.banishes;
+    if (ui.btnBanish) {
+      ui.btnBanish.disabled = state.banishes <= 0 || !hasBanishable;
+      ui.btnBanish.classList.toggle('active', !!state.banishMode);
+    }
+    ui.cardContainer.classList.toggle('banish-mode', !!state.banishMode);
+
+    if (state.banishMode) {
+      ui.levelupSub.textContent = '🚫 제외할 카드를 탭하세요! (이번 런에서 다시 등장하지 않습니다)';
+    } else if (currentCards.some(c => c.kind === 'evolution')) {
+      ui.levelupSub.textContent = '★ 무기 진화 조건 달성! 황금 카드를 선택하세요!';
+    } else {
+      ui.levelupSub.textContent = '장착할 모듈을 탭하세요';
+    }
 
     ui.cardContainer.innerHTML = '';
     currentCards.forEach((item, idx) => {
       const btn = document.createElement('button');
-      let meta, lvlText, hintText = '', evoPartnerTag = false;
+      let meta, lvlText, hintText = '', evoPartnerTag = false, tagsHtml = '';
+      const isBanishable = item.kind === 'upgrade' || item.kind === 'curse';
 
       if (item.kind === 'evolution') {
         meta = CATEGORY_META.evolution;
@@ -1183,6 +1226,7 @@
         const w = UPGRADE_MAP[item.data.weapon];
         const p = UPGRADE_MAP[item.data.passive];
         hintText = `조합 완료: ${w.name} + ${p.name}`;
+        tagsHtml = renderTagPillsHtml(getSourceTags(item.data.id));
       } else if (item.kind === 'curse') {
         meta = CATEGORY_META.curse;
         lvlText = '슬롯 무제한';
@@ -1196,29 +1240,32 @@
         lvlText = cur === 0 ? 'NEW' : `Lv.${cur} → Lv.${cur + 1}`;
         hintText = getEvolutionHint(item.data.id, saveData.discoveredEvos);
         evoPartnerTag = isEvolutionPartnerForOwned(item.data.id, state.upgrades, state.evolutions);
+        tagsHtml = renderTagPillsHtml(item.data.tags);
       }
 
-      btn.className = `upgrade-card ${meta.css}`;
+      btn.className = `upgrade-card ${meta.css}${isBanishable ? ' banishable' : ''}`;
       btn.innerHTML = `
         <div class="card-top">
           <span class="card-type">${meta.label}</span>
-          <span class="card-lvl">${lvlText}</span>
+          <span class="card-lvl">${state.banishMode && isBanishable ? '🚫 클릭 시 제외' : lvlText}</span>
         </div>
         ${evoPartnerTag ? '<div class="card-evo-tag">★ 진화 재료!</div>' : ''}
         <div class="card-head-inline">
           <span class="card-icon">${item.data.icon}</span>
           <span class="card-title">${item.data.name}</span>
         </div>
+        ${tagsHtml}
         <div class="card-desc">${item.data.desc}</div>
         ${hintText ? `<div class="card-hint">${hintText}</div>` : ''}
       `;
-      btn.addEventListener('click', () => selectCard(idx));
+      btn.addEventListener('click', () => (state.banishMode ? banishCard(idx) : selectCard(idx)));
       ui.cardContainer.appendChild(btn);
     });
   }
 
   function openLevelUpModal() {
     state.mode = 'levelup';
+    state.banishMode = false;
     state.pendingLevelUps = Math.max(0, state.pendingLevelUps - 1);
     currentCards = buildCardChoices();
 
@@ -1231,7 +1278,40 @@
   function rerollCards() {
     if (!state || state.mode !== 'levelup' || state.rerolls <= 0) return;
     state.rerolls--;
+    state.banishMode = false;
     Sound.play('shoot');
+    currentCards = buildCardChoices();
+    renderLevelUpCards();
+  }
+
+  function toggleBanishMode() {
+    if (!state || state.mode !== 'levelup') return;
+    if (!state.banishMode && state.banishes <= 0) return;
+    state.banishMode = !state.banishMode;
+    Sound.play('pickup');
+    renderLevelUpCards();
+  }
+
+  function banishCard(index) {
+    if (!state || state.mode !== 'levelup' || !state.banishMode || state.banishes <= 0) return;
+    const item = currentCards[index];
+    if (!item || (item.kind !== 'upgrade' && item.kind !== 'curse')) return;
+
+    state.banishedIds[item.data.id] = true;
+    state.banishes--;
+    state.banishMode = false;
+    Sound.play('curse');
+    showBanner(`🚫 제외됨: ${item.data.icon} ${item.data.name} (이번 런 미등장)`, '');
+
+    if (isFullBuildMaxed()) {
+      ui.levelupOverlay.classList.add('hidden');
+      currentCards = [];
+      applyAutoOvercharge();
+      processPendingLevelUps();
+      updateHud();
+      return;
+    }
+
     currentCards = buildCardChoices();
     renderLevelUpCards();
   }
@@ -1858,8 +1938,13 @@
       p.vy = targetVy;
     }
 
+    const prevX = p.x;
+    const prevY = p.y;
     p.x = clamp(p.x + p.vx * dt, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
     p.y = clamp(p.y + p.vy * dt, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
+    if ((state.upgrades.coil || 0) > 0) {
+      state.kineticDist = (state.kineticDist || 0) + Math.hypot(p.x - prevX, p.y - prevY);
+    }
 
     // 플레이어 시각 추진 잔상 업데이트
     const speedMag = Math.hypot(p.vx, p.vy);
@@ -2946,7 +3031,7 @@
       ctx.fillText('👑', ch.x, ch.y + yOff + 1);
     }
 
-    // 8) 지뢰, 터렛, 레이저 빔
+    // 8) 지뢰, 터렛, 테슬라 파일런, 레이저 빔
     for (const m of state.mines) {
       const pulse = 0.6 + 0.4 * Math.sin(state.elapsed * 10);
       ctx.fillStyle = m.armedTimer > 0 ? '#64748b' : `rgba(251, 146, 60, ${pulse})`;
@@ -2958,16 +3043,60 @@
       ctx.stroke();
     }
 
+    // 테슬라 파일런 & 전격 연결선
+    if (state.pylons && state.pylons.length > 0) {
+      for (let i = 0; i < state.pylons.length; i++) {
+        for (let j = i + 1; j < state.pylons.length; j++) {
+          const a = state.pylons[i];
+          const b = state.pylons[j];
+          const maxR = Math.max(a.linkR, b.linkR);
+          if (distSq(a.x, a.y, b.x, b.y) <= maxR * maxR) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(250, 204, 21, 0.78)';
+            ctx.lineWidth = 3.2;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            const segs = 5;
+            for (let s = 1; s < segs; s++) {
+              const frac = s / segs;
+              ctx.lineTo(
+                a.x + (b.x - a.x) * frac + (Math.random() - 0.5) * 10,
+                a.y + (b.y - a.y) * frac + (Math.random() - 0.5) * 10
+              );
+            }
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+      for (const py of state.pylons) {
+        ctx.fillStyle = '#1b1605';
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.2;
+        drawPolygon(py.x, py.y, py.r, 4, Math.PI / 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(py.x, py.y, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     for (const tr of state.turrets) {
-      ctx.fillStyle = '#10224f';
-      ctx.strokeStyle = '#60a5fa';
-      ctx.lineWidth = 2;
-      drawPolygon(tr.x, tr.y, 11, 6, 0);
+      ctx.fillStyle = tr.isEvo ? '#2b1904' : '#10224f';
+      ctx.strokeStyle = tr.isEvo ? '#ffd166' : '#60a5fa';
+      ctx.lineWidth = tr.isEvo ? 2.6 : 2;
+      drawPolygon(tr.x, tr.y, tr.isEvo ? 13 : 11, 6, 0);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#93c5fd';
+      ctx.fillStyle = tr.isEvo ? '#fde047' : '#93c5fd';
       ctx.beginPath();
-      ctx.arc(tr.x, tr.y, 3.8, 0, Math.PI * 2);
+      ctx.arc(tr.x, tr.y, tr.isEvo ? 4.8 : 3.8, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -3020,11 +3149,44 @@
       ctx.fill();
     }
 
+    // 프로스트 위습 / 블리자드 코어
+    if (state.wisps && state.wisps.length > 0) {
+      const isBliz = !!state.evolutions.evo_blizzard;
+      for (const w of state.wisps) {
+        ctx.fillStyle = isBliz ? 'rgba(165, 243, 252, 0.30)' : 'rgba(103, 232, 249, 0.22)';
+        ctx.strokeStyle = isBliz ? '#ffffff' : '#67e8f9';
+        ctx.lineWidth = 2;
+        drawPolygon(w.x, w.y, isBliz ? 9.5 : 7, 6, state.elapsed * 3.2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(w.x, w.y, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 스파이더 봇 / 베놈 스웜
+    if (state.spiders && state.spiders.length > 0) {
+      for (const sp of state.spiders) {
+        ctx.fillStyle = sp.isEvo ? '#1a2e05' : '#052e16';
+        ctx.strokeStyle = sp.isEvo ? '#a3e635' : '#4ade80';
+        ctx.lineWidth = sp.isEvo ? 2.4 : 1.8;
+        drawPolygon(sp.x, sp.y, sp.r, 6, state.elapsed * 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = sp.isEvo ? '#fde047' : '#86efac';
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.r * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     // 오비탈 회전 궤도 희미한 링
     if (state.orbitals.length > 0) {
       const orbLv = state.upgrades.orbital || 0;
       const isEvo = !!state.evolutions.evo_sawstorm;
-      const dist1 = (64 + orbLv * 4) * state.stats.areaMult;
+      const dist1 = (64 + orbLv * 4) * state.stats.areaMult * (state.stats.meleeAreaMult || 1);
       ctx.save();
       ctx.strokeStyle = isEvo ? 'rgba(255, 209, 102, 0.16)' : 'rgba(0, 240, 255, 0.14)';
       ctx.lineWidth = 1.5;
@@ -3033,7 +3195,7 @@
       ctx.stroke();
       if (isEvo) {
         ctx.beginPath();
-        ctx.arc(p.x, p.y, 102 * state.stats.areaMult, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, 102 * state.stats.areaMult * (state.stats.meleeAreaMult || 1), 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.restore();
@@ -3050,27 +3212,29 @@
 
     drawPlayerCore(p);
 
-    // 11) 탄환 (속도선 꼬리 + 발광 코어)
+    // 11) 탄환 (속도선 꼬리 + 혈창 / 미니건 + 발광 코어)
     for (const b of state.bullets) {
       const col = b.color || '#00f0ff';
-      if (b.kind === 'boomerang') {
+      if (b.kind === 'lance') {
+        const ang = Math.atan2(b.vy, b.vx);
+        const len = b.isEvo ? 36 : 26;
         ctx.save();
         ctx.translate(b.x, b.y);
-        ctx.rotate(b.spin);
-        ctx.strokeStyle = col;
-        ctx.lineWidth = b.isEvo ? 3.8 : 3.0;
+        ctx.rotate(ang);
+        ctx.fillStyle = col;
         ctx.beginPath();
-        ctx.arc(0, 0, b.r, 0.2, Math.PI * 1.4);
-        ctx.stroke();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(0, 0, b.r * 0.72, 0.3, Math.PI * 1.2);
-        ctx.stroke();
+        ctx.moveTo(len * 0.65, 0);
+        ctx.lineTo(-len * 0.55, -b.r * 0.72);
+        ctx.lineTo(-len * 0.35, 0);
+        ctx.lineTo(-len * 0.55, b.r * 0.72);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffe4e6';
+        ctx.fillRect(-len * 0.25, -1.6, len * 0.7, 3.2);
         ctx.restore();
       } else {
         // 속도선 트레일
-        const tailScale = b.kind === 'homing' || b.kind === 'cluster' ? 0.042 : 0.026;
+        const tailScale = b.kind === 'homing' || b.kind === 'cluster' ? 0.042 : (b.kind === 'minigun' ? 0.036 : 0.026);
         ctx.strokeStyle = col;
         ctx.globalAlpha = 0.55;
         ctx.lineWidth = Math.max(2, b.r * 1.3);
@@ -3149,16 +3313,57 @@
         ctx.arc(ef.x, ef.y, ef.r, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+      } else if (ef.type === 'slash') {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = ef.color || '#00f0ff';
+        ctx.lineWidth = ef.isEvo ? 11 : 8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, ef.r * (0.82 + progress * 0.22), ef.angle - ef.arc, ef.angle + ef.arc);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = ef.isEvo ? 4 : 2.5;
+        ctx.stroke();
+        ctx.restore();
+      } else if (ef.type === 'flame_cone') {
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.42;
+        ctx.fillStyle = ef.color || '#fb923c';
+        ctx.beginPath();
+        ctx.moveTo(ef.x, ef.y);
+        ctx.arc(ef.x, ef.y, ef.r, ef.angle - ef.arc, ef.angle + ef.arc);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = alpha * 0.72;
+        ctx.strokeStyle = ef.isEvo ? '#bae6fd' : '#fde047';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      } else if (ef.type === 'frost_beam') {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = ef.color || '#67e8f9';
+        ctx.lineWidth = ef.isEvo ? 7 : 4.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(ef.x1, ef.y1);
+        ctx.lineTo(ef.x2, ef.y2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = ef.isEvo ? 2.4 : 1.5;
+        ctx.stroke();
+        ctx.restore();
       } else {
         const curR = ef.r + (ef.maxR - ef.r) * progress;
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.strokeStyle = ef.color || '#00f0ff';
-        ctx.lineWidth = ef.type === 'shockwave' ? 5 : 3;
+        ctx.lineWidth = (ef.type === 'shockwave' || ef.type === 'slam') ? 5.5 : 3;
         ctx.beginPath();
         ctx.arc(ef.x, ef.y, curR, 0, Math.PI * 2);
         ctx.stroke();
-        if (ef.type === 'explosion' || ef.type === 'frost') {
+        if (ef.type === 'explosion' || ef.type === 'frost' || ef.type === 'slam') {
           ctx.fillStyle = ef.color;
           ctx.globalAlpha = alpha * 0.22;
           ctx.fill();
@@ -3299,11 +3504,12 @@
     if (!state) return;
 
     if (state.mode === 'levelup') {
-      if (e.code === 'Digit1') selectCard(0);
-      else if (e.code === 'Digit2') selectCard(1);
-      else if (e.code === 'Digit3') selectCard(2);
-      else if (e.code === 'Digit4') selectCard(3);
+      if (e.code === 'Digit1') (state.banishMode ? banishCard(0) : selectCard(0));
+      else if (e.code === 'Digit2') (state.banishMode ? banishCard(1) : selectCard(1));
+      else if (e.code === 'Digit3') (state.banishMode ? banishCard(2) : selectCard(2));
+      else if (e.code === 'Digit4') (state.banishMode ? banishCard(3) : selectCard(3));
       else if (e.code === 'KeyR') rerollCards();
+      else if (e.code === 'KeyB') toggleBanishMode();
       return;
     }
     if (state.mode === 'relic') {
@@ -3390,6 +3596,7 @@
   ui.btnCodexClose.addEventListener('click', () => ui.codexOverlay.classList.add('hidden'));
 
   ui.btnReroll.addEventListener('click', rerollCards);
+  if (ui.btnBanish) ui.btnBanish.addEventListener('click', toggleBanishMode);
   ui.btnPass.addEventListener('click', passLevelUp);
 
   ui.btnResume.addEventListener('click', togglePause);

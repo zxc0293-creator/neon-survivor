@@ -388,6 +388,8 @@ window.SoundEngine = (() => {
     shoot: 45,
     hit: 38,
     crit: 55,
+    shatter: 55,
+    graze: 45,
     kill: 45,
     xp: 35,
     explosion: 65,

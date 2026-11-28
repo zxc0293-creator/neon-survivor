@@ -27,6 +27,7 @@ window.GAME_DATA = (() => {
     PASSIVE_SLOTS_BASE: 6,
     ACTIVE_SKILL_SLOTS: 2,
     BASE_REROLLS: 3,
+    BASE_BANISHES: 3,
 
     // 킬 콤보
     COMBO_MAX: 50,
@@ -311,50 +312,107 @@ window.GAME_DATA = (() => {
     relic:     { label: '👑 특수 유물', css: 'card-relic' }
   };
 
+  const TAG_META = {
+    melee:      { label: '⚔️ 근접', css: 'tag-melee' },
+    summon:     { label: '🤖 소환', css: 'tag-summon' },
+    projectile: { label: '🎯 투사체', css: 'tag-projectile' },
+    aoe:        { label: '💥 범위', css: 'tag-aoe' },
+    fire:       { label: '🔥 화염', css: 'tag-fire' },
+    volt:       { label: '⚡ 전격', css: 'tag-volt' },
+    ice:        { label: '❄️ 냉기', css: 'tag-ice' },
+    poison:     { label: '☠️ 독', css: 'tag-poison' }
+  };
+
   // =========================================================
-  // 4. 업그레이드 36종 (무기 17종 / 패시브 19종 — 대시 제거, 스킬 증폭기 추가)
+  // 4. 업그레이드 49종 (무기 24종: 4대 역할 태그 / 패시브 25종)
   // =========================================================
   const UPGRADES = [
-    // --- 무기 슬롯 (17종: 공격 14 + 소환 3) ---
-    { id: 'pulse', name: '펄스 캐논', icon: '🔫', category: 'attack', slotType: 'weapon', maxLv: 5,
-      desc: '가까운 적에게 고속 에너지 탄환 사격 (레벨당 공격력 +22%, 연사 +12%)' },
+    // --- ⚔️ 근접 무기 (5종) ---
     { id: 'orbital', name: '오비탈 블레이드', icon: '🪐', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['melee'],
       desc: '플레이어 주위를 고속 회전하며 적을 베는 칼날 소환 (레벨당 개수·피해 증가)' },
-    { id: 'chain', name: '체인 라이트닝', icon: '⚡', category: 'attack', slotType: 'weapon', maxLv: 5,
-      desc: '가까운 적에게 연쇄 전격 발사 (레벨당 연쇄 수·피해 증가, 낮은 확률 감전)' },
-    { id: 'homing', name: '호밍 미사일', icon: '🚀', category: 'attack', slotType: 'weapon', maxLv: 5,
-      desc: '적을 자동 추적해 광역 폭발하는 유도 미사일 발사' },
-    { id: 'nova', name: '노바 펄스 링', icon: '💥', category: 'attack', slotType: 'weapon', maxLv: 5,
-      desc: '주기적으로 사방에 에너지 파동을 방출해 적을 밀쳐내고 피해' },
-    { id: 'frost', name: '프로스트 웨이브', icon: '❄️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      desc: '주변 적에게 냉기(감속)와 피해 부여 — 기절·감전·화상과 원소 반응!' },
-    { id: 'boomerang', name: '부메랑', icon: '🪃', category: 'attack', slotType: 'weapon', maxLv: 5,
-      desc: '적을 관통해 날아갔다가 되돌아오며 두 번 타격하는 에너지 부메랑' },
-    { id: 'laser', name: '레이저 빔', icon: '🔦', category: 'attack', slotType: 'weapon', maxLv: 5,
-      desc: '가장 가까운 적 방향으로 일정 시간 유지되는 고출력 직선 광선 발사' },
-    { id: 'mine', name: '지뢰 / 트랩', icon: '💣', category: 'attack', slotType: 'weapon', maxLv: 5,
-      desc: '이동 경로에 플라즈마 지뢰를 매설해 적이 밟으면 광역 폭발' },
-    { id: 'shrapnel', name: '분열탄', icon: '🎇', category: 'attack', slotType: 'weapon', maxLv: 5,
-      desc: '적이 처치될 때 사방으로 관통 파편 탄환이 튀어 연쇄 피해' },
-    { id: 'ricochet', name: '반사탄', icon: '🎱', category: 'attack', slotType: 'weapon', maxLv: 5,
-      desc: '화면 경계와 적 사이를 튕기며 연쇄 타격하는 고탄성 에너지구 발사' },
-    { id: 'thunder', name: '낙뢰', icon: '🌩️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      desc: '시야 내 무작위 적 머리 위에 강력한 벼락을 내려 광역 피해 + 감전' },
-    { id: 'blackhole', name: '블랙홀', icon: '🌀', category: 'attack', slotType: 'weapon', maxLv: 5,
-      desc: '주변 적들을 한 점으로 끌어모은 뒤 강력한 중력 폭발 발생' },
-    { id: 'hazard', name: '화염/독 장판', icon: '☣️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      desc: '적 밀집 지역 바닥에 독성 장판을 깔아 지속 피해 + 중독 부여' },
+    { id: 'katana', name: '네온 카타나', icon: '⚔️', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['melee'],
+      desc: '이동 방향 앞쪽 넓은 부채꼴을 고속으로 베어내고 🎯 표식을 부여합니다.' },
+    { id: 'hammer', name: '썬더 해머', icon: '🔨', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['melee', 'aoe', 'volt'],
+      desc: '주변을 강하게 내려찍어 충격파를 일으키고 💫 기절과 ⚡ 감전을 부여합니다.' },
+    { id: 'flamer', name: '플라즈마 화염방사기', icon: '🔥', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['melee', 'aoe', 'fire'],
+      desc: '가장 가까운 적 방향으로 근거리 플라즈마 화염을 지속 분사해 🔥 확정 화상을 겁니다.' },
+    { id: 'coil', name: '키네틱 코일', icon: '⚡', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['melee', 'aoe', 'volt'],
+      desc: '움직인 거리만큼 전하를 충전한 뒤 사방에 고압 전격 링을 방출해 ⚡ 확정 감전을 겁니다.' },
+
+    // --- 🤖 소환 무기 (6종) ---
     { id: 'drone', name: '보조 드론', icon: '🤖', category: 'summon', slotType: 'weapon', maxLv: 5,
+      tags: ['summon'],
       desc: '플레이어를 따라다니며 주변 적을 자동 사격하는 전투 드론 배치' },
     { id: 'turret', name: '터렛 설치', icon: '🗼', category: 'summon', slotType: 'weapon', maxLv: 5,
+      tags: ['summon'],
       desc: '주기적으로 현재 위치에 고속 연사 고정 포대 설치' },
     { id: 'clone', name: '홀로 분신', icon: '👥', category: 'summon', slotType: 'weapon', maxLv: 5,
+      tags: ['summon'],
       desc: '플레이어 뒤를 따르며 플라즈마 탄환을 함께 사격하는 잔상 분신 생성' },
+    { id: 'spider', name: '스파이더 봇', icon: '🕷️', category: 'summon', slotType: 'weapon', maxLv: 5,
+      tags: ['summon', 'aoe', 'poison'],
+      desc: '적을 향해 달려들어 자폭하는 미니 거미 드론을 소환해 ☠️ 맹독을 확산합니다.' },
+    { id: 'wisp', name: '프로스트 위습', icon: '❄️', category: 'summon', slotType: 'weapon', maxLv: 5,
+      tags: ['summon', 'ice'],
+      desc: '주변을 자유롭게 날아다니며 적에게 ❄️ 냉기 광선을 쏘는 정령을 소환합니다.' },
+    { id: 'pylon', name: '테슬라 파일런', icon: '⚡', category: 'summon', slotType: 'weapon', maxLv: 5,
+      tags: ['summon', 'aoe', 'volt'],
+      desc: '바닥에 전격 탑을 설치해 파일런끼리 전격선을 연결, 지나는 적을 ⚡ 감전시킵니다.' },
 
-    // --- 패시브 슬롯 (19종: 유틸 8 + 방어 6 + 원소 코어 5) ---
+    // --- 🎯 투사체 무기 (5종) ---
+    { id: 'pulse', name: '펄스 캐논', icon: '🔫', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['projectile'],
+      desc: '가까운 적에게 고속 에너지 탄환 사격 (레벨당 공격력 +22%, 연사 +12%)' },
+    { id: 'homing', name: '호밍 미사일', icon: '🚀', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['projectile', 'aoe'],
+      desc: '적을 자동 추적해 광역 폭발하는 유도 미사일 발사' },
+    { id: 'shrapnel', name: '분열탄', icon: '🎇', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['projectile'],
+      desc: '적이 처치될 때 사방으로 관통 파편 탄환이 튀어 연쇄 피해' },
+    { id: 'ricochet', name: '반사탄', icon: '🎱', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['projectile'],
+      desc: '화면 경계와 적 사이를 튕기며 연쇄 타격하는 고탄성 에너지구 발사' },
+    { id: 'lance', name: '크림슨 랜스', icon: '🩸', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['projectile', 'poison'],
+      desc: '발사 시 현재 체력 2.5% 소모(사망 안 함), 초고화력 관통 혈창 (☠️ 맹독 + 처치 시 회복)' },
+
+    // --- 💥 범위 무기 (8종) ---
+    { id: 'chain', name: '체인 라이트닝', icon: '⚡', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['aoe', 'volt'],
+      desc: '가까운 적에게 연쇄 전격 발사 (레벨당 연쇄 수·피해 증가, 확률 감전)' },
+    { id: 'nova', name: '노바 펄스 링', icon: '💥', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['aoe'],
+      desc: '주기적으로 사방에 에너지 파동을 방출해 적을 밀쳐내고 피해' },
+    { id: 'frost', name: '프로스트 웨이브', icon: '❄️', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['aoe', 'ice'],
+      desc: '주변 적에게 냉기(감속)와 피해 부여 — 기절·감전·화상과 원소 반응!' },
+    { id: 'laser', name: '레이저 빔', icon: '🔦', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['aoe'],
+      desc: '가장 가까운 적 방향으로 일정 시간 유지되는 고출력 직선 광선 발사' },
+    { id: 'mine', name: '지뢰 / 트랩', icon: '💣', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['aoe'],
+      desc: '이동 경로에 플라즈마 지뢰를 매설해 적이 밟으면 광역 폭발' },
+    { id: 'thunder', name: '낙뢰', icon: '🌩️', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['aoe', 'volt'],
+      desc: '시야 내 무작위 적 머리 위에 강력한 벼락을 내려 광역 피해 + 감전' },
+    { id: 'blackhole', name: '블랙홀', icon: '🌀', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['aoe'],
+      desc: '주변 적들을 한 점으로 끌어모은 뒤 강력한 중력 폭발 발생' },
+    { id: 'hazard', name: '화염/독 장판', icon: '☣️', category: 'attack', slotType: 'weapon', maxLv: 5,
+      tags: ['aoe', 'fire', 'poison'],
+      desc: '적 밀집 지역 바닥에 독성 장판을 깔아 지속 피해 + 중독 부여' },
+
+    // --- 패시브 슬롯 (25종: 유틸 13 + 방어 6 + 원소 코어 6) ---
     { id: 'multishot', name: '멀티 샷', icon: '🔱', category: 'utility', slotType: 'passive', maxLv: 5,
-      desc: '펄스 캐논·반사탄·부메랑·드론 등 모든 투사체 무기 발사 수 증가' },
+      tags: ['projectile'],
+      desc: '펄스 캐논·반사탄·크림슨 랜스·드론 등 모든 투사체 무기 발사 수 증가' },
     { id: 'pierce', name: '관통 탄환', icon: '🏹', category: 'utility', slotType: 'passive', maxLv: 5,
+      tags: ['projectile'],
       desc: '모든 투사체 관통 횟수 +1, 투사체 속도 +10% 증가' },
     { id: 'crit', name: '치명타 모듈', icon: '🎯', category: 'utility', slotType: 'passive', maxLv: 5,
       desc: '치명타 확률 +7%, 치명타 피해 배율 +20%' },
@@ -368,6 +426,26 @@ window.GAME_DATA = (() => {
       desc: '회복 키트·자석 드롭률 증가, 치명타 확률 +5% 추가' },
     { id: 'sk_haste', name: '스킬 증폭기', icon: '⚡', category: 'utility', slotType: 'passive', maxLv: 5,
       desc: '장착한 액티브 스킬 쿨타임 -10%, 위력 +20%, 원소 폭주 충전량 +18%' },
+
+    // --- 신규 태그 특화 패시브 (6종) ---
+    { id: 'tag_ballistics', name: '탄도 가속기', icon: '🎯', category: 'utility', slotType: 'passive', maxLv: 5,
+      tags: ['projectile'],
+      desc: '투사체 무기 공격력 +15%, 투사체 크기·속도 +10%' },
+    { id: 'tag_melee', name: '근접 오버드라이브', icon: '⚔️', category: 'utility', slotType: 'passive', maxLv: 5,
+      tags: ['melee'],
+      desc: '근접 무기 공격력 +18%, 범위 +14%, 넉백 강화' },
+    { id: 'tag_aoe', name: '광역 공명기', icon: '💥', category: 'utility', slotType: 'passive', maxLv: 5,
+      tags: ['aoe'],
+      desc: '범위 무기 크기 +14%, 피해 +12%' },
+    { id: 'tag_summon_cmd', name: '군체 지휘관', icon: '🤖', category: 'utility', slotType: 'passive', maxLv: 5,
+      tags: ['summon'],
+      desc: '소환 무기 공격력 +20%, 연사·소환 속도 +12%' },
+    { id: 'tag_summon_over', name: '소환 과부하 코어', icon: '🔋', category: 'utility', slotType: 'passive', maxLv: 5,
+      tags: ['summon'],
+      desc: '소환 최대 개체수·지속시간(+18%) 증가 + 소환수 치명타 확률 +6%' },
+    { id: 'tag_elemental', name: '원소 촉매', icon: '⚗️', category: 'status', slotType: 'passive', maxLv: 5,
+      tags: ['fire', 'volt', 'ice', 'poison'],
+      desc: '🔥⚡❄️☠️ 원소 무기 피해 +14%, 원소 연쇄 반응 피해 +18%' },
 
     { id: 'armor', name: '나노 장갑', icon: '🛡️', category: 'defense', slotType: 'passive', maxLv: 5,
       desc: '최대 체력 +25, 받는 피해량 8% 감소 (획득 시 체력 일부 회복)' },
@@ -383,10 +461,13 @@ window.GAME_DATA = (() => {
       desc: '플레이어 주변에 중력 오라를 전개해 범위 내 적 이동 속도 대폭 감소' },
 
     { id: 'st_burn', name: '화상 코어', icon: '🔥', category: 'status', slotType: 'passive', maxLv: 5,
+      tags: ['fire'],
       desc: '공격에 화상 부여 — 감전(과부하) · 중독(맹독연소) · 냉기(융해) 연쇄!' },
     { id: 'st_shock', name: '감전 코어', icon: '⚡', category: 'status', slotType: 'passive', maxLv: 5,
+      tags: ['volt'],
       desc: '공격에 감전 부여 — 화상(과부하) · 냉기(초전도) · 표식(고압) · 중독(부식)!' },
     { id: 'st_poison', name: '중독 코어', icon: '☠️', category: 'status', slotType: 'passive', maxLv: 5,
+      tags: ['poison'],
       desc: '공격에 최대 5중첩 맹독 — 화상(연소) · 표식(신경붕괴) · 감전(부식방전)!' },
     { id: 'st_mark', name: '표식 코어', icon: '🎯', category: 'status', slotType: 'passive', maxLv: 5,
       desc: '약점 표식 각인(받는 피해 +30~50%) — 감전(고압연쇄) · 중독(신경붕괴)!' },
@@ -482,9 +563,10 @@ window.GAME_DATA = (() => {
   ];
 
   // =========================================================
-  // 6. 무기 진화 8종 · 저주 5종 · 보스 유물 8종 · 영구 상점 7종
+  // 6. 무기 진화 16종 · 저주 5종 · 보스 유물 8종 · 영구 상점 7종
   // =========================================================
   const EVOLUTIONS = [
+    // --- 기존 유지 (7종) ---
     { id: 'evo_cluster', name: '클러스터 미사일', icon: '☄️', weapon: 'homing', weaponReq: 5, passive: 'booster', passiveReq: 3,
       desc: '호밍 미사일이 거대 탄두로 진화! 명중 시 5발의 자탄으로 분열해 초토화합니다.' },
     { id: 'evo_sawstorm', name: '플라즈마 톱날 폭풍', icon: '⚙️', weapon: 'orbital', weaponReq: 5, passive: 'armor', passiveReq: 3,
@@ -493,14 +575,32 @@ window.GAME_DATA = (() => {
       desc: '체인 라이트닝이 전장을 휩쓰는 번개 폭풍으로 진화! 10연쇄 + 확정 감전을 일으킵니다.' },
     { id: 'evo_hyperbeam', name: '오메가 하이퍼빔', icon: '🌈', weapon: 'laser', weaponReq: 5, passive: 'crit', passiveReq: 3,
       desc: '레이저 빔이 화면을 가로지르는 초극태 3갈래 하이퍼빔으로 진화해 치명타를 퍼붓습니다.' },
-    { id: 'evo_chakram', name: '인피니티 차크람', icon: '💠', weapon: 'boomerang', weaponReq: 5, passive: 'magnet', passiveReq: 3,
-      desc: '부메랑이 고속 회전하는 대형 차크람 4개로 진화해 사방의 적을 갈아버립니다.' },
     { id: 'evo_singularity', name: '초거대 특이점', icon: '🕳️', weapon: 'blackhole', weaponReq: 5, passive: 'gravity', passiveReq: 3,
       desc: '블랙홀의 흡인 범위와 지속 시간이 대폭 늘어나고, 종료 시 초대형 초신성 폭발을 일으킵니다.' },
     { id: 'evo_swarm', name: '팬텀 드론 편대', icon: '🛸', weapon: 'drone', weaponReq: 5, passive: 'luck', passiveReq: 3,
       desc: '보조 드론이 정예 5기 편대로 증강되어 고속 플라즈마 연사 및 유도탄을 지원합니다.' },
     { id: 'evo_hellfire', name: '지옥불 역병지대', icon: '🌋', weapon: 'hazard', weaponReq: 5, passive: 'st_burn', passiveReq: 3,
-      desc: '화염/독 장판이 초대형 용암 역병지대로 진화해 화상과 중독을 동시에 폭격합니다.' }
+      desc: '화염/독 장판이 초대형 용암 역병지대로 진화해 화상과 중독을 동시에 폭격합니다.' },
+
+    // --- 신규 진화 (9종) ---
+    { id: 'evo_minigun', name: '오메가 미니건', icon: '⚡', weapon: 'pulse', weaponReq: 5, passive: 'multishot', passiveReq: 3,
+      desc: '펄스 캐논이 초고속 연사 미니건으로 진화! 관통 레이저 탄환 5줄기를 집중 포화합니다.' },
+    { id: 'evo_railgun_turret', name: '오토 레일포대', icon: '🏰', weapon: 'turret', weaponReq: 5, passive: 'tag_summon_cmd', passiveReq: 3,
+      desc: '터렛이 레이저와 유도탄을 동시 사격하는 중화기 포대(최대 4기)로 진화합니다.' },
+    { id: 'evo_moonblade', name: '월광 진공참', icon: '🌙', weapon: 'katana', weaponReq: 5, passive: 'tag_melee', passiveReq: 3,
+      desc: '네온 카타나가 360도 전방위 검기 난무로 진화! 확정 표식과 함께 적 탄환까지 베어냅니다.' },
+    { id: 'evo_mjolnir', name: '묠니르 스매시', icon: '⚡', weapon: 'hammer', weaponReq: 5, passive: 'st_stun', passiveReq: 3,
+      desc: '썬더 해머가 3연속 초대형 지진 충격파와 동시 낙뢰 강타로 진화합니다.' },
+    { id: 'evo_inferno', name: '인페르노 브레스', icon: '🐉', weapon: 'flamer', weaponReq: 5, passive: 'tag_elemental', passiveReq: 3,
+      desc: '화염방사기가 앞뒤 양방향 푸른 초고온 플라즈마 방사로 진화하며 화상 피해가 2배가 됩니다.' },
+    { id: 'evo_voltrunner', name: '볼트 러너', icon: '🌩️', weapon: 'coil', weaponReq: 5, passive: 'shield', passiveReq: 3,
+      desc: '이동 중 상시 전격 오라를 전개하고, 충전 완료 시 화면 전체에 연쇄 낙뢰를 방출합니다.' },
+    { id: 'evo_venom_swarm', name: '베놈 스웜', icon: '🦂', weapon: 'spider', weaponReq: 5, passive: 'tag_summon_over', passiveReq: 3,
+      desc: '거대 여왕 거미 3기가 출격하며, 자폭 지점에 지속 맹독 장판을 생성합니다.' },
+    { id: 'evo_blizzard', name: '블리자드 코어', icon: '💎', weapon: 'wisp', weaponReq: 5, passive: 'magnet', passiveReq: 3,
+      desc: '프로스트 위습이 3기 편대로 증강되며 광선에 닿은 적에게 연쇄 빙결 파쇄를 일으킵니다.' },
+    { id: 'evo_blood_reaper', name: '블러드 리퍼', icon: '🦇', weapon: 'lance', weaponReq: 5, passive: 'vamp', passiveReq: 3,
+      desc: '체력 소모가 삭제되고, 적의 체력을 흡수하는 거대 혈창 5연발을 쏟아붓습니다.' }
   ];
 
   const CURSES = [
@@ -605,6 +705,17 @@ window.GAME_DATA = (() => {
   const META_MAP = Object.fromEntries(META_UPGRADES.map(m => [m.id, m]));
   const REACTION_MAP = Object.fromEntries(REACTIONS.map(r => [r.id, r]));
 
+  function getSourceTags(srcId) {
+    if (!srcId) return [];
+    const upg = UPGRADE_MAP[srcId];
+    if (upg && upg.tags) return upg.tags;
+    const evo = EVO_MAP[srcId];
+    if (evo && UPGRADE_MAP[evo.weapon] && UPGRADE_MAP[evo.weapon].tags) {
+      return UPGRADE_MAP[evo.weapon].tags;
+    }
+    return [];
+  }
+
   function getDamageSourceLabel(srcId) {
     if (EVO_MAP[srcId]) return `★ ${EVO_MAP[srcId].icon} ${EVO_MAP[srcId].name}`;
     if (UPGRADE_MAP[srcId]) return `${UPGRADE_MAP[srcId].icon} ${UPGRADE_MAP[srcId].name}`;
@@ -653,6 +764,7 @@ window.GAME_DATA = (() => {
     BIOMES,
     getBiomeForStage,
     CATEGORY_META,
+    TAG_META,
     UPGRADES,
     UPGRADE_MAP,
     STATUS_META,
@@ -669,6 +781,7 @@ window.GAME_DATA = (() => {
     ENEMIES,
     WAVE_EVENTS,
     BOSSES,
+    getSourceTags,
     getDamageSourceLabel,
     getEvolutionHint,
     isEvolutionPartnerForOwned
