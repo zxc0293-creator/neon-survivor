@@ -1,5 +1,5 @@
 /* =========================================================
-   NEON CORE SURVIVOR v5.2.6 - Visual Polish Engine (engine.js)
+   NEON CORE SURVIVOR v5.3 - Visual Polish Engine (engine.js)
    4인 전용 실루엣·잔상 / 다층 적·보스 디자인 / 처치 데칼·파편 /
    바이옴별 시차 입자 / 탄환 속도선 / 모바일 최적화 HUD & PWA
    ========================================================= */

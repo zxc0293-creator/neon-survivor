@@ -1,5 +1,5 @@
 /* =========================================================
-   NEON CORE SURVIVOR v5.2.6 - Combat & Reaction Engine (combat.js)
+   NEON CORE SURVIVOR v5.3 - Combat & Reaction Engine (combat.js)
    원소 연쇄 반응 8종 / 장착형 액티브 스킬 6종 / 원소 폭주(피버) /
    그레이즈 보너스 / 무기 17종 & 진화 8종 / 특수 적 4종 / 6보스 AI
    ========================================================= */

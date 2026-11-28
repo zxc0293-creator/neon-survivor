@@ -1,5 +1,5 @@
 /* =========================================================
-   NEON CORE SURVIVOR v5.2.5 - Synthwave Audio Engine (audio.js)
+   NEON CORE SURVIVOR v5.3 - Synthwave Audio Engine (audio.js)
    5개 바이옴 전용 BGM / 피버 가속 / 보석 연속 음정 상승 /
    다층 네온 효과음 / 컴프레서 & 모바일 백그라운드 자동 정지
    ========================================================= */
