@@ -1,12 +1,12 @@
 /* =========================================================
-   NEON CORE SURVIVOR v5.3.5 - Combat & Reaction Engine (combat.js)
+   NEON CORE SURVIVOR v5.4 - Combat & Reaction Engine (combat.js)
    원소 연쇄 반응 8종 / 장착형 액티브 스킬 6종 / 원소 폭주(피버) /
    그레이즈 보너스 / 무기 26종 & 올 진화 26종 / 특수 적 4종 / 6보스 AI
    ========================================================= */
 
 window.CombatSystem = (() => {
   const {
-    CONFIG, DIFFICULTIES, CHAR_MAP, SKILL_MAP, UPGRADE_MAP,
+    CONFIG, DIFFICULTIES, CHAR_MAP, SKILL_MAP, UPGRADE_MAP, EVO_MAP,
     CURSE_MAP, ENEMIES, STATUS_META, REACTION_MAP, getSourceTags
   } = window.GAME_DATA;
 
@@ -136,13 +136,22 @@ window.CombatSystem = (() => {
     };
   }
 
-  function addFever(state, baseAmount) {
-    if (!state.fever || state.fever.active > 0) return;
-    const gain = baseAmount * (state.stats.feverGainMult || 1);
+  function addFever(state, baseAmount, raw = false) {
+    if (!state.fever) return;
+    const feverDur = (state.stats && state.stats.feverDuration) || CONFIG.FEVER_DURATION;
+    if (state.fever.active > 0) {
+      if (raw && baseAmount > 0) {
+        const ext = (baseAmount / CONFIG.FEVER_MAX) * feverDur;
+        state.fever.active = Math.min(feverDur, state.fever.active + ext);
+        state.fever.gauge = (state.fever.active / feverDur) * CONFIG.FEVER_MAX;
+      }
+      return;
+    }
+    const gain = raw ? baseAmount : baseAmount * (state.stats.feverGainMult || 1);
     state.fever.gauge = Math.min(CONFIG.FEVER_MAX, state.fever.gauge + gain);
     if (state.fever.gauge >= CONFIG.FEVER_MAX) {
       state.fever.gauge = CONFIG.FEVER_MAX;
-      state.fever.active = CONFIG.FEVER_DURATION;
+      state.fever.active = feverDur;
       state.screenFlash = { color: '#ffd166', alpha: 0.36 };
       state.camera.shake = Math.max(state.camera.shake, 10);
       window.SoundEngine.play('evolution');
@@ -160,11 +169,12 @@ window.CombatSystem = (() => {
   }
 
   // =========================================================
-  // 1. 통합 스탯 재계산 (캐릭터 + 영구상점 + 업그레이드 + 유물 + 저주)
+  // 1. 통합 스탯 재계산 (캐릭터 + 영구상점 + 업그레이드 + 유물 + 저주 + 만렙 보너스)
   // =========================================================
   function recomputeStats(state) {
     const u = state.upgrades;
     const meta = state.metaUpgrades || {};
+    const mb = state.maxBonuses || {};
     const charDef = CHAR_MAP[state.charId] || CHAR_MAP.runner;
     const cs = charDef.stats || {};
     const diff = DIFFICULTIES[state.diffId] || DIFFICULTIES.normal;
@@ -172,30 +182,34 @@ window.CombatSystem = (() => {
     const mlv = (id) => meta[id] || 0;
     const rlv = (id) => state.relics[id] || 0;
 
-    let dmgMult = 1.0 + mlv('meta_dmg') * 0.06 + (state.overchargeBonus || 0);
-    let cdrAdd = (cs.cdrAdd || 0) + lv('booster') * 0.05 + lv('cd_accel') * 0.07;
-    let moveSpeedMult = 1.0 + (cs.moveSpeedMult || 0) + mlv('meta_spd') * 0.05 + lv('booster') * 0.11;
-    let maxHp = CONFIG.PLAYER_BASE_HP + (cs.maxHpAdd || 0) + mlv('meta_hp') * 15 + lv('armor') * 25;
+    let dmgMult = 1.0 + mlv('meta_dmg') * 0.06 + (mb.dmgMult || 0) + (state.goldenSupplyCount || 0) * 0.15;
+    let cdrAdd = (cs.cdrAdd || 0) + lv('booster') * 0.05 + lv('cd_accel') * 0.07 + (mb.cdrAdd || 0);
+    let moveSpeedMult = 1.0 + (cs.moveSpeedMult || 0) + mlv('meta_spd') * 0.05 + lv('booster') * 0.11 + (mb.moveSpeedMult || 0);
+    let maxHp = CONFIG.PLAYER_BASE_HP + (cs.maxHpAdd || 0) + mlv('meta_hp') * 15 + lv('armor') * 25 + (mb.maxHpAdd || 0);
     let armorDr = (cs.armorDrAdd || 0) + lv('armor') * 0.08;
     let regen = lv('regen') * 1.6;
+    let regenMult = 1.0;
     let critChance = 0.06 + (cs.critAdd || 0) + lv('crit') * 0.07 + lv('luck') * 0.05;
-    let critMult = 1.65 + lv('crit') * 0.20;
+    let critMult = 1.65 + lv('crit') * 0.20 + (mb.critDmg || 0);
     let areaMult = 1.0 + (cs.areaMult || 0);
     let statusMult = 1.0 + (cs.statusMult || 0);
-    let reactionDmgMult = 1.0 + (cs.statusMult || 0) + lv('chain_reactor') * 0.10;
-    let pickupRadius = CONFIG.PLAYER_PICKUP_RADIUS * (1 + lv('magnet') * 0.35);
+    let reactionDmgMult = 1.0 + (cs.statusMult || 0) + lv('chain_reactor') * 0.10 + (mb.reactionDmg || 0);
+    let pickupMult = 1.0 + lv('magnet') * 0.35;
     let xpMult = 1.0 + (cs.xpMult || 0) + mlv('meta_xp') * 0.08 + lv('xpamp') * 0.22;
-    let luck = (cs.luckAdd || 0) + lv('luck') * 0.14;
+    let luck = (cs.luckAdd || 0) + lv('luck') * 0.14 + (mb.luckAdd || 0);
     let bossDmgMult = 1.0;
+    let shieldDmgMult = 1.0;
+    let evoDmgMult = 1.0;
     let vampBonus = 0;
 
     // 스킬 증폭기 & 쿨타임 가속기 패시브
     const skHasteLv = lv('sk_haste');
-    let skillCdMult = Math.max(0.38, 1 - skHasteLv * 0.10 - lv('cd_accel') * 0.04);
+    let skillCdMult = 1.0 - skHasteLv * 0.10 - lv('cd_accel') * 0.04;
     let skillPowerMult = 1.0 + skHasteLv * 0.20;
-    let feverGainMult = 1.0 + skHasteLv * 0.18;
+    let feverGainMult = 1.0 + (cs.feverGainMult || 0) + skHasteLv * 0.18;
+    let feverDuration = CONFIG.FEVER_DURATION;
 
-    // 4대 역할 + 원소 태그 특화 패시브 6종
+    // 4대 역할 + 원소 태그 특화 패시브 6종 (+ 파일럿 태그 보너스)
     const ballisticsLv = lv('tag_ballistics');
     const meleeLv = lv('tag_melee');
     const aoeLv = lv('tag_aoe');
@@ -203,15 +217,15 @@ window.CombatSystem = (() => {
     const sumOverLv = lv('tag_summon_over');
     const elemLv = lv('tag_elemental');
 
-    const projDmgMult = 1.0 + ballisticsLv * 0.15;
+    const projDmgMult = 1.0 + (cs.projDmgMult || 0) + ballisticsLv * 0.15;
     const projSizeMult = 1.0 + ballisticsLv * 0.10;
     const projSpeedMult = 1.0 + ballisticsLv * 0.10;
-    const meleeDmgMult = 1.0 + meleeLv * 0.18;
+    const meleeDmgMult = 1.0 + (cs.meleeDmgMult || 0) + meleeLv * 0.18;
     const meleeAreaMult = 1.0 + meleeLv * 0.14;
     const meleeKnockMult = 1.0 + meleeLv * 0.20;
     const aoeAreaMult = 1.0 + aoeLv * 0.14;
     const aoeDmgMult = 1.0 + aoeLv * 0.12;
-    const summonDmgMult = 1.0 + sumCmdLv * 0.20;
+    const summonDmgMult = 1.0 + (cs.summonDmgMult || 0) + sumCmdLv * 0.20;
     const summonCdMult = 1 / (1 + sumCmdLv * 0.12);
     const summonCountAdd = Math.ceil(sumOverLv / 2);
     const summonDurMult = 1.0 + sumOverLv * 0.18;
@@ -227,31 +241,69 @@ window.CombatSystem = (() => {
     let enemySpdMult = 1.0;
     let enemyDmgMult = 1.0;
     let spawnMult = diff.spawnMult;
-    let maxHpMult = 1.0 + (state.overchargeHpBonus || 0);
+    let maxHpMult = 1.0;
 
-    // 보스/제단 유물 효과
-    if (rlv('relic_reroll') > 0) luck += rlv('relic_reroll') * 0.15;
+    // 보스/제단 유물 9종 효과
+    if (rlv('relic_reroll') > 0) {
+      luck += rlv('relic_reroll') * 0.15;
+      critChance += rlv('relic_reroll') * 0.06;
+    }
     if (rlv('relic_wpn_slot') > 0) {
       weaponSlots += rlv('relic_wpn_slot');
-      dmgMult += rlv('relic_wpn_slot') * 0.10;
+      dmgMult += rlv('relic_wpn_slot') * 0.05;
     }
     if (rlv('relic_pas_slot') > 0) {
       passiveSlots += rlv('relic_pas_slot');
-      cdrAdd += rlv('relic_pas_slot') * 0.08;
+      cdrAdd += rlv('relic_pas_slot') * 0.04;
     }
-    if (rlv('relic_boss_slayer') > 0) bossDmgMult += rlv('relic_boss_slayer') * 0.32;
-    if (rlv('relic_evo_catalyst') > 0) evoPassiveDiscount += 1;
+    if (rlv('relic_boss_slayer') > 0) {
+      bossDmgMult += rlv('relic_boss_slayer') * 0.25;
+      shieldDmgMult += rlv('relic_boss_slayer') * 0.25;
+    }
+    if (rlv('relic_evo_catalyst') > 0) {
+      evoPassiveDiscount += 1;
+      evoDmgMult += rlv('relic_evo_catalyst') * 0.15;
+    }
     if (rlv('relic_vamp_heart') > 0) {
-      maxHp += rlv('relic_vamp_heart') * 45;
+      maxHp += rlv('relic_vamp_heart') * 50;
+      armorDr += rlv('relic_vamp_heart') * 0.06;
       vampBonus += rlv('relic_vamp_heart') * 0.06;
     }
     if (rlv('relic_overdrive') > 0) {
-      areaMult += rlv('relic_overdrive') * 0.20;
-      reactionDmgMult += rlv('relic_overdrive') * 0.25;
-      moveSpeedMult += rlv('relic_overdrive') * 0.10;
+      areaMult += rlv('relic_overdrive') * 0.15;
+      reactionDmgMult += rlv('relic_overdrive') * 0.20;
+      moveSpeedMult += rlv('relic_overdrive') * 0.08;
+    }
+    if (rlv('relic_overclock') > 0) {
+      skillCdMult -= rlv('relic_overclock') * 0.15;
+      skillPowerMult += rlv('relic_overclock') * 0.25;
+      feverGainMult += rlv('relic_overclock') * 0.30;
+      feverDuration += rlv('relic_overclock') * 1.2;
     }
 
-    // 저주 효과 합산
+    // 🧬 공명 매트릭스: 장착 무기 중 최다 보유 역할 태그 1개당 해당 태그 무기 피해 +8%
+    let resonanceTags = [];
+    let resonanceCount = 0;
+    let resonanceBonus = 0;
+    if (rlv('relic_resonance') > 0) {
+      const roleTags = ['melee', 'summon', 'projectile', 'aoe'];
+      const roleCounts = { melee: 0, summon: 0, projectile: 0, aoe: 0 };
+      for (const [uid, ulv] of Object.entries(u)) {
+        if (ulv <= 0) continue;
+        const udef = UPGRADE_MAP[uid];
+        if (!udef || udef.slotType !== 'weapon' || !udef.tags) continue;
+        for (const rt of roleTags) {
+          if (udef.tags.includes(rt)) roleCounts[rt]++;
+        }
+      }
+      resonanceCount = Math.max(roleCounts.melee, roleCounts.summon, roleCounts.projectile, roleCounts.aoe);
+      if (resonanceCount > 0) {
+        resonanceTags = roleTags.filter(rt => roleCounts[rt] === resonanceCount);
+        resonanceBonus = resonanceCount * 0.08 * rlv('relic_resonance');
+      }
+    }
+
+    // 저주 6종 효과 합산
     for (const curseId of Object.keys(state.curses)) {
       const c = CURSE_MAP[curseId];
       if (!c) continue;
@@ -260,18 +312,23 @@ window.CombatSystem = (() => {
       if (ef.cdrAdd) cdrAdd += ef.cdrAdd;
       if (ef.xpMult) xpMult += ef.xpMult;
       if (ef.luckAdd) luck += ef.luckAdd;
+      if (ef.pickupMult) pickupMult += ef.pickupMult;
       if (ef.critAdd) critChance += ef.critAdd;
       if (ef.critDmgAdd) critMult += ef.critDmgAdd;
       if (ef.areaMult) areaMult += ef.areaMult;
       if (ef.maxHpMult) maxHpMult += ef.maxHpMult;
+      if (ef.regenMult) regenMult += ef.regenMult;
       if (ef.enemyHpMult) enemyHpMult += ef.enemyHpMult;
       if (ef.enemySpdMult) enemySpdMult += ef.enemySpdMult;
       if (ef.enemyDmgMult) enemyDmgMult += ef.enemyDmgMult;
       if (ef.spawnMult) spawnMult += ef.spawnMult;
     }
 
+    skillCdMult = Math.max(0.30, skillCdMult);
     const cdrMult = Math.max(0.26, 1 - cdrAdd);
     const moveSpeed = CONFIG.PLAYER_BASE_SPEED * Math.max(0.65, moveSpeedMult);
+    const pickupRadius = CONFIG.PLAYER_PICKUP_RADIUS * Math.max(0.5, pickupMult);
+    regen = Math.max(0, regen * Math.max(0, regenMult));
     maxHp = Math.max(45, Math.round(maxHp * Math.max(0.4, maxHpMult)));
 
     state.stats = {
@@ -279,7 +336,7 @@ window.CombatSystem = (() => {
       cdrMult,
       moveSpeed,
       maxHp,
-      armorDr: Math.min(0.60, armorDr),
+      armorDr: Math.min(0.65, armorDr),
       regen,
       critChance: Math.min(0.88, critChance),
       critMult,
@@ -290,10 +347,13 @@ window.CombatSystem = (() => {
       xpMult,
       luck,
       bossDmgMult,
+      shieldDmgMult,
+      evoDmgMult,
       vampBonus,
       skillCdMult,
       skillPowerMult,
       feverGainMult,
+      feverDuration,
       projDmgMult,
       projSizeMult,
       projSpeedMult,
@@ -308,6 +368,9 @@ window.CombatSystem = (() => {
       summonDurMult,
       summonCritAdd,
       elemDmgMult,
+      resonanceTags,
+      resonanceCount,
+      resonanceBonus,
       weaponSlots,
       passiveSlots,
       evoPassiveDiscount,
@@ -744,11 +807,29 @@ window.CombatSystem = (() => {
       if (srcTags.includes('fire') || srcTags.includes('volt') || srcTags.includes('ice') || srcTags.includes('poison')) {
         tagMult *= (stats.elemDmgMult || 1);
       }
+      // 🧬 공명 매트릭스: 최다 보유 역할 태그 무기 피해 보너스 (무기당 1회)
+      if ((stats.resonanceBonus || 0) > 0 && stats.resonanceTags && stats.resonanceTags.length > 0) {
+        if (stats.resonanceTags.some(rt => srcTags.includes(rt))) {
+          tagMult *= (1 + stats.resonanceBonus);
+        }
+      }
     }
 
     let dmg = rawDmg * (opts.skipDmgMult ? 1 : stats.dmgMult * tagMult) * feverDmg;
+    // ✨ 진화 촉매: 진화 무기 피해 +15%
+    if (opts.source && EVO_MAP[opts.source] && (stats.evoDmgMult || 1) > 1) {
+      dmg *= stats.evoDmgMult;
+    }
     if (enemy.isBoss || enemy.isElite) {
       dmg *= stats.bossDmgMult;
+    }
+    // 👑 거신 학살자: 실드 보유 적 추가 피해 +25%
+    if ((enemy.shield || 0) > 0 && (stats.shieldDmgMult || 1) > 1) {
+      dmg *= stats.shieldDmgMult;
+    }
+    // 🔥 배수진의 각오: 현재 HP 50% 이하 실시간 판정 -> 모든 피해 +45%
+    if (state.curses && state.curses.curse_last_stand && state.player.hp <= state.player.maxHp * 0.5) {
+      dmg *= 1.45;
     }
 
     let isCrit = false;
@@ -906,9 +987,10 @@ window.CombatSystem = (() => {
       tryPhoenixHeal(state, 0.45);
     }
 
-    // 흡혈 탄환 & 진홍 심장
+    // 흡혈 탄환 & 진홍 심장 & 배수진의 각오(HP 50% 이하 +6%)
     const vampLv = state.upgrades.vamp || 0;
-    const vampChance = (vampLv > 0 ? (0.08 + vampLv * 0.05) : 0) + (state.stats.vampBonus || 0);
+    const lastStandVamp = (state.curses && state.curses.curse_last_stand && state.player.hp <= state.player.maxHp * 0.5) ? 0.06 : 0;
+    const vampChance = (vampLv > 0 ? (0.08 + vampLv * 0.05) : 0) + (state.stats.vampBonus || 0) + lastStandVamp;
     if (vampChance > 0 && Math.random() < vampChance) {
       const heal = 2.5 + vampLv * 1.4 + (state.relics.relic_vamp_heart || 0) * 2;
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
@@ -1665,7 +1747,7 @@ window.CombatSystem = (() => {
               angle: baseA + off,
               len: (isEvo ? 690 : 465 + laserLv * 35) * Math.sqrt(aoeArea),
               width: (isEvo ? 26 : 10 + laserLv * 2.5) * area * aoeArea,
-              dmg: isEvo ? 34 : (12 + laserLv * 5),
+              dmg: isEvo ? 39 : (12 + laserLv * 5),
               bonusCrit: isEvo ? 0.35 : 0,
               tickTimer: 0,
               life: isEvo ? 1.05 : 0.65 + laserLv * 0.08,
@@ -1755,7 +1837,7 @@ window.CombatSystem = (() => {
           t.thunder = (isEvo ? 1.05 : Math.max(0.88, 2.35 - thLv * 0.28)) * cdr;
           const strikes = isEvo ? 5 : (1 + Math.floor((thLv + 1) / 2));
           const blastR = (isEvo ? 95 : (56 + thLv * 10)) * area * aoeArea;
-          const dmg = isEvo ? 115 : (42 + thLv * 18);
+          const dmg = isEvo ? 132 : (42 + thLv * 18);
           const dischargedSet = isEvo ? new Set() : null;
           for (let i = 0; i < strikes; i++) {
             const pick = visible[Math.floor(Math.random() * visible.length)];
@@ -1788,7 +1870,7 @@ window.CombatSystem = (() => {
                   const arcCount = Math.min(3, near.length);
                   for (let k = 0; k < arcCount; k++) {
                     const arcTarget = near[k].e;
-                    damageEnemy(state, arcTarget, 65, {
+                    damageEnemy(state, arcTarget, 74, {
                       source: 'evo_storm_judgment', color: '#fde047',
                       forceStatus: 'shock', statusExtra: { dmg: 20 * state.stats.dmgMult }
                     });
@@ -1821,8 +1903,8 @@ window.CombatSystem = (() => {
             x: target.x, y: target.y,
             r: (isEvo ? 30 : 18 + bhLv * 2) * area * aoeArea,
             pullR: (isEvo ? 265 : 148 + bhLv * 20) * area * aoeArea,
-            dmg: isEvo ? 28 : (11 + bhLv * 4),
-            boomDmg: isEvo ? 168 : (48 + bhLv * 20),
+            dmg: isEvo ? 32 : (11 + bhLv * 4),
+            boomDmg: isEvo ? 192 : (48 + bhLv * 20),
             tickTimer: 0,
             life: isEvo ? 4.0 : 2.6 + bhLv * 0.25,
             maxLife: isEvo ? 4.0 : 2.6 + bhLv * 0.25,
@@ -2121,7 +2203,7 @@ window.CombatSystem = (() => {
               x: p.x, y: p.y,
               vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
               r: (isEvo ? 8.5 : 6.0) * pSize,
-              dmg: isEvo ? 84 : (48 + lnLv * 22),
+              dmg: isEvo ? 96 : (48 + lnLv * 22),
               pierce: (isEvo ? 12 : 6) + pierceLv,
               life: 1.45,
               color: isEvo ? '#ff2a85' : '#e11d48',

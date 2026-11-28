@@ -7,9 +7,9 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>네온 코어 서바이버 v5.3.5</title>
+  <title>네온 코어 서바이버 v5.4</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=5.3.5" />
+  <link rel="stylesheet" href="style.css?v=5.4" />
 </head>
 <body>
   <!-- 메인 게임 캔버스 -->
@@ -112,7 +112,7 @@
   <div id="startOverlay" class="overlay">
     <div class="modal start-modal">
       <div class="lobby-topbar">
-        <div class="title-kicker">MOBILE EDITION // v5.3.5</div>
+        <div class="title-kicker">MOBILE EDITION // v5.4</div>
         <div class="core-wallet">💠 보유 코어 <strong id="lobbyCoreText">0</strong></div>
       </div>
 
@@ -227,7 +227,7 @@
           <h3>장착 모듈 · 진화 · 유물 · 저주</h3>
           <span class="tap-guide">👆 항목을 탭하면 효과 확인</span>
         </div>
-        <div id="pauseSlotInfo" class="pause-slot-info">⚔️ 무기 0/6 · 🧩 패시브 0/6</div>
+        <div id="pauseSlotInfo" class="pause-slot-info">⚔️ 무기 0/4 · 🧩 패시브 0/4</div>
         <div id="pauseBuild" class="build-list"></div>
         <div id="pauseDetailBox" class="module-detail-box hidden"></div>
       </div>
@@ -309,7 +309,7 @@
   </div>
 
   <!-- =========================================================
-       영구 강화 코어 상점 오버레이
+       영구 강화 코어 상점 오버레이 (v5.4 3탭 통합: 스탯 / 무기 / 패시브)
        ========================================================= -->
   <div id="shopOverlay" class="overlay hidden">
     <div class="modal shop-modal">
@@ -317,10 +317,19 @@
         <h2>💠 코어 영구 강화 상점</h2>
         <div class="core-wallet">보유 <strong id="shopCoreText">0</strong></div>
       </div>
-      <p class="game-desc">런마다 모은 네온 코어로 모든 캐릭터의 기초 성능을 영구 강화합니다.</p>
+
+      <div id="shopTabs" class="shop-tabs">
+        <button type="button" class="shop-tab-btn active" data-shop-tab="stats">⚡ 스탯 강화</button>
+        <button type="button" class="shop-tab-btn" data-shop-tab="weapons">⚔️ 무기 해금</button>
+        <button type="button" class="shop-tab-btn" data-shop-tab="passives">🧩 패시브 해금</button>
+      </div>
+
+      <p id="shopDesc" class="game-desc">런마다 모은 네온 코어로 모든 캐릭터의 기초 성능을 영구 강화합니다.</p>
+      <div id="shopSubBar" class="shop-subbar hidden"></div>
+      <div id="shopWarnBanner" class="shop-warn hidden"></div>
       <div id="shopGrid" class="shop-grid"></div>
       <div class="modal-actions">
-        <button id="btnShopReset" class="secondary-btn danger-btn">🔄 초기화 (전액 환불)</button>
+        <button id="btnShopReset" class="secondary-btn danger-btn">🔄 스탯 초기화 (전액 환불)</button>
         <button id="btnShopClose" class="primary-btn">닫기</button>
       </div>
     </div>
@@ -352,9 +361,9 @@
   </div>
 
   <!-- 게임 스크립트 (캐시 무효화 쿼리 적용) -->
-  <script src="data.js?v=5.3.5"></script>
-  <script src="audio.js?v=5.3.5"></script>
-  <script src="combat.js?v=5.3.5"></script>
-  <script src="engine.js?v=5.3.5"></script>
+  <script src="data.js?v=5.4"></script>
+  <script src="audio.js?v=5.4"></script>
+  <script src="combat.js?v=5.4"></script>
+  <script src="engine.js?v=5.4"></script>
 </body>
 </html>

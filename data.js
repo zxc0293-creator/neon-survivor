@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v5.3.5 - Master Data Table (data.js)
-   모바일 최적화 / 장착 스킬 6종 / 원소 연쇄 반응 8종 /
-   무기 26종 · 패시브 28종 · 올 진화 26종 / 5개 바이옴 / 60스테이지 6보스
+   NEON CORE SURVIVOR v5.4 - Master Data Table (data.js)
+   4+4 슬롯 / 4인 파일럿 리밸런스 / 저주 6종 / 유물 9종+황금 보급 /
+   만렙 3택 보너스 / 상점 3탭 4티어 해금·봉인 / 올 진화 26종
    ========================================================= */
 
 window.GAME_DATA = (() => {
@@ -19,15 +19,16 @@ window.GAME_DATA = (() => {
     BOSS_HP_CAP_MULT: 2.4,      // 보스 최대 체력 상한 배수 (baseHp 기준)
     BOSS_SHIELD_REGEN_RATIO: 0.20, // 보스 실드 재생 회복 비율 (20%)
     BOSS_SHIELD_REGEN_MAX: 2,      // 보스 실드 재생 전투당 최대 발동 횟수
-    AUTO_OVERCHARGE_DMG: 0.04,  // 만렙 자동 오버차지 공격력 +4%
-    AUTO_OVERCHARGE_HP: 0.15,   // 만렙 자동 오버차지 최대 체력 +15%
     DPS_WINDOW_SEC: 12,
 
-    WEAPON_SLOTS_BASE: 6,
-    PASSIVE_SLOTS_BASE: 6,
+    WEAPON_SLOTS_BASE: 4,
+    PASSIVE_SLOTS_BASE: 4,
     ACTIVE_SKILL_SLOTS: 1,
     BASE_REROLLS: 3,
     BASE_BANISHES: 3,
+    MIN_ACTIVE_WEAPONS: 10,
+    MIN_ACTIVE_PASSIVES: 10,
+    TIER4_SHOP_UNLOCK_REQ: 8,
 
     // 킬 콤보
     COMBO_MAX: 50,
@@ -104,19 +105,19 @@ window.GAME_DATA = (() => {
   }
 
   // =========================================================
-  // 1. 4인 개성 캐릭터 & 해금 조건
+  // 1. 4인 개성 캐릭터 & 해금 조건 (v5.4 4대 역할 태그 리밸런스)
   // =========================================================
   const CHARACTERS = [
     {
       id: 'runner',
       name: '코어 러너',
-      role: '기동 슈터',
+      role: '투사체 · 기동',
       icon: '⚡',
       color: '#00f0ff',
-      startWeaponLabel: '펄스 캐논 Lv.1',
-      startUpgrades: { pulse: 1 },
-      traitText: '이동속도 +15% · 경험치 획득 +10%',
-      stats: { moveSpeedMult: 0.15, xpMult: 0.10 },
+      startWeaponLabel: '펄스 캐논 Lv.2',
+      startUpgrades: { pulse: 2 },
+      traitText: '이동속도 +15% · 경험치 +10% · 투사체 피해 +12%',
+      stats: { moveSpeedMult: 0.15, xpMult: 0.10, projDmgMult: 0.12 },
       unlockedByDefault: true,
       unlockText: '기본 해금',
       unlockCost: 0
@@ -124,13 +125,13 @@ window.GAME_DATA = (() => {
     {
       id: 'aegis',
       name: '이지스',
-      role: '근접 탱커',
+      role: '근접 · 탱커',
       icon: '🛡️',
       color: '#38bdf8',
       startWeaponLabel: '오비탈 블레이드 Lv.2 (총 없음)',
       startUpgrades: { orbital: 2 },
-      traitText: '최대 체력 +50 · 방어력 +12% · 이동속도 -6%',
-      stats: { maxHpAdd: 50, armorDrAdd: 0.12, moveSpeedMult: -0.06 },
+      traitText: '최대 체력 +50 · 방어력 +15% · 이동속도 -4% · 근접 피해 +15% · 범위 +10%',
+      stats: { maxHpAdd: 50, armorDrAdd: 0.15, moveSpeedMult: -0.04, meleeDmgMult: 0.15, areaMult: 0.10 },
       unlockedByDefault: false,
       unlockText: '10스테이지 보스 처치',
       unlockCost: 150
@@ -138,13 +139,13 @@ window.GAME_DATA = (() => {
     {
       id: 'arcmage',
       name: '아크 메이지',
-      role: '원소 · 상태이상',
+      role: '원소 · 범위',
       icon: '🌩️',
       color: '#c084fc',
       startWeaponLabel: '체인 라이트닝 Lv.2',
       startUpgrades: { chain: 2 },
-      traitText: '원소·상태이상 피해 +30% · 범위 +15% · 최대 체력 -20',
-      stats: { statusMult: 0.30, areaMult: 0.15, maxHpAdd: -20 },
+      traitText: '원소·반응 피해 +25% · 범위 +15% · 피버 충전 +15% · 최대 체력 -15',
+      stats: { statusMult: 0.25, areaMult: 0.15, feverGainMult: 0.15, maxHpAdd: -15 },
       unlockedByDefault: false,
       unlockText: '20스테이지 보스 또는 진화 1회',
       unlockCost: 300
@@ -152,13 +153,13 @@ window.GAME_DATA = (() => {
     {
       id: 'operator',
       name: '오퍼레이터',
-      role: '소환 · 도박',
+      role: '소환 · 전술',
       icon: '🤖',
       color: '#ffd166',
       startWeaponLabel: '보조 드론 Lv.2 (2기 · 본체 무사격)',
       startUpgrades: { drone: 2 },
-      traitText: '쿨타임 -12% · 치명타 +10% · 행운 대폭 증가',
-      stats: { cdrAdd: 0.12, critAdd: 0.10, luckAdd: 0.25 },
+      traitText: '소환 피해 +20% · 쿨타임 -8% · 치명타 +8% · 행운 증가 · 시작 리롤 +1 / 제외 +1',
+      stats: { summonDmgMult: 0.20, cdrAdd: 0.08, critAdd: 0.08, luckAdd: 0.25, rerollAdd: 1, banishAdd: 1 },
       unlockedByDefault: false,
       unlockText: '30스테이지 보스 처치',
       unlockCost: 450
@@ -309,7 +310,8 @@ window.GAME_DATA = (() => {
     status:    { label: '원소 코어', css: 'card-status' },
     evolution: { label: '★ 무기 진화', css: 'card-evolution' },
     curse:     { label: '☠ 저주 계약', css: 'card-curse' },
-    relic:     { label: '👑 특수 유물', css: 'card-relic' }
+    relic:     { label: '👑 특수 유물', css: 'card-relic' },
+    max_bonus: { label: '⚡ 만렙 보너스', css: 'card-maxbonus' }
   };
 
   const TAG_META = {
@@ -324,168 +326,183 @@ window.GAME_DATA = (() => {
   };
 
   // =========================================================
-  // 4. 업그레이드 54종 (무기 26종: 4대 역할 태그 / 패시브 28종)
+  // 4. 업그레이드 54종 (무기 26종: 4대 역할 태그 / 패시브 28종 · 4티어 해금)
   // =========================================================
   const UPGRADES = [
     // --- ⚔️ 근접 무기 (5종) ---
     { id: 'orbital', name: '오비탈 블레이드', icon: '🪐', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['melee'],
+      tier: 0, unlockCost: 0, tags: ['melee'],
       desc: '플레이어 주위를 고속 회전하며 적을 베는 칼날 소환 (레벨당 개수·피해 증가)' },
     { id: 'katana', name: '네온 카타나', icon: '⚔️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['melee'],
+      tier: 0, unlockCost: 0, tags: ['melee'],
       desc: '이동 방향 앞쪽 넓은 부채꼴을 고속으로 베어내고 🎯 표식을 부여합니다.' },
     { id: 'hammer', name: '썬더 해머', icon: '🔨', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['melee', 'aoe', 'volt'],
+      tier: 2, unlockCost: 350, tags: ['melee', 'aoe', 'volt'],
       desc: '주변을 강하게 내려찍어 충격파를 일으키고 💫 기절과 ⚡ 감전을 부여합니다.' },
     { id: 'flamer', name: '플라즈마 화염방사기', icon: '🔥', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['melee', 'aoe', 'fire'],
+      tier: 1, unlockCost: 180, tags: ['melee', 'aoe', 'fire'],
       desc: '가장 가까운 적 방향으로 근거리 플라즈마 화염을 지속 분사해 🔥 확정 화상을 겁니다.' },
     { id: 'coil', name: '키네틱 코일', icon: '⚡', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['melee', 'aoe', 'volt'],
+      tier: 3, unlockCost: 500, tags: ['melee', 'aoe', 'volt'],
       desc: '움직인 거리만큼 전하를 충전한 뒤 사방에 고압 전격 링을 방출해 ⚡ 확정 감전을 겁니다.' },
 
     // --- 🤖 소환 무기 (6종) ---
     { id: 'drone', name: '보조 드론', icon: '🤖', category: 'summon', slotType: 'weapon', maxLv: 5,
-      tags: ['summon'],
+      tier: 0, unlockCost: 0, tags: ['summon'],
       desc: '플레이어를 따라다니며 주변 적을 자동 사격하는 전투 드론 배치' },
     { id: 'turret', name: '터렛 설치', icon: '🗼', category: 'summon', slotType: 'weapon', maxLv: 5,
-      tags: ['summon'],
+      tier: 0, unlockCost: 0, tags: ['summon'],
       desc: '주기적으로 현재 위치에 고속 연사 고정 포대 설치' },
     { id: 'clone', name: '홀로 분신', icon: '👥', category: 'summon', slotType: 'weapon', maxLv: 5,
-      tags: ['summon'],
+      tier: 3, unlockCost: 650, tags: ['summon'],
       desc: '플레이어 뒤를 따르며 플라즈마 탄환을 함께 사격하는 잔상 분신 생성' },
     { id: 'spider', name: '스파이더 봇', icon: '🕷️', category: 'summon', slotType: 'weapon', maxLv: 5,
-      tags: ['summon', 'aoe', 'poison'],
+      tier: 2, unlockCost: 380, tags: ['summon', 'aoe', 'poison'],
       desc: '적을 향해 달려들어 자폭하는 미니 거미 드론을 소환해 ☠️ 맹독을 확산합니다.' },
     { id: 'wisp', name: '프로스트 위습', icon: '❄️', category: 'summon', slotType: 'weapon', maxLv: 5,
-      tags: ['summon', 'ice'],
+      tier: 1, unlockCost: 250, tags: ['summon', 'ice'],
       desc: '주변을 자유롭게 날아다니며 적에게 ❄️ 냉기 광선을 쏘는 정령을 소환합니다.' },
     { id: 'pylon', name: '테슬라 파일런', icon: '⚡', category: 'summon', slotType: 'weapon', maxLv: 5,
-      tags: ['summon', 'aoe', 'volt'],
+      tier: 3, unlockCost: 550, tags: ['summon', 'aoe', 'volt'],
       desc: '바닥에 전격 탑을 설치해 파일런끼리 전격선을 연결, 지나는 적을 ⚡ 감전시킵니다.' },
 
     // --- 🎯 투사체 무기 (6종) ---
     { id: 'pulse', name: '펄스 캐논', icon: '🔫', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['projectile'],
+      tier: 0, unlockCost: 0, tags: ['projectile'],
       desc: '가까운 적에게 고속 에너지 탄환 사격 (레벨당 공격력 +22%, 연사 +12%)' },
     { id: 'homing', name: '호밍 미사일', icon: '🚀', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['projectile', 'aoe'],
+      tier: 0, unlockCost: 0, tags: ['projectile', 'aoe'],
       desc: '적을 자동 추적해 광역 폭발하는 유도 미사일 발사' },
     { id: 'shrapnel', name: '분열탄', icon: '🎇', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['projectile'],
+      tier: 0, unlockCost: 0, tags: ['projectile'],
       desc: '적이 처치될 때 사방으로 관통 파편 탄환이 튀어 연쇄 피해' },
     { id: 'ricochet', name: '반사탄', icon: '🎱', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['projectile'],
+      tier: 1, unlockCost: 200, tags: ['projectile'],
       desc: '화면 경계와 적 사이를 튕기며 연쇄 타격하는 고탄성 에너지구 발사' },
     { id: 'lance', name: '크림슨 랜스', icon: '🩸', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['projectile', 'poison'],
+      tier: 4, unlockCost: 1100, tags: ['projectile', 'poison'],
       desc: '발사 시 현재 체력 2.5% 소모(사망 안 함), 초고화력 관통 혈창 (☠️ 맹독 + 처치 시 회복)' },
     { id: 'icicle', name: '아이시클 랜스', icon: '❄️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['projectile', 'ice'],
+      tier: 3, unlockCost: 600, tags: ['projectile', 'ice'],
       desc: '고속 관통 빙창을 발사해 ❄️ 냉기를 확정 부여, 이미 냉기 상태인 적에게 추가 피해 +35%' },
 
     // --- 💥 범위 무기 (9종) ---
     { id: 'chain', name: '체인 라이트닝', icon: '⚡', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['aoe', 'volt'],
+      tier: 0, unlockCost: 0, tags: ['aoe', 'volt'],
       desc: '가까운 적에게 연쇄 전격 발사 (레벨당 연쇄 수·피해 증가, 확률 감전)' },
     { id: 'nova', name: '노바 펄스 링', icon: '💥', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['aoe'],
+      tier: 0, unlockCost: 0, tags: ['aoe'],
       desc: '주기적으로 사방에 에너지 파동을 방출해 적을 밀쳐내고 피해' },
     { id: 'frost', name: '프로스트 웨이브', icon: '❄️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['aoe', 'ice'],
+      tier: 0, unlockCost: 0, tags: ['aoe', 'ice'],
       desc: '주변 적에게 냉기(감속)와 피해 부여 — 기절·감전·화상과 원소 반응!' },
     { id: 'laser', name: '레이저 빔', icon: '🔦', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['aoe'],
+      tier: 4, unlockCost: 900, tags: ['aoe'],
       desc: '가장 가까운 적 방향으로 일정 시간 유지되는 고출력 직선 광선 발사' },
     { id: 'mine', name: '지뢰 / 트랩', icon: '💣', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['aoe'],
+      tier: 1, unlockCost: 220, tags: ['aoe'],
       desc: '이동 경로에 플라즈마 지뢰를 매설해 적이 밟으면 광역 폭발' },
     { id: 'thunder', name: '낙뢰', icon: '🌩️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['aoe', 'volt'],
+      tier: 4, unlockCost: 1200, tags: ['aoe', 'volt'],
       desc: '시야 내 무작위 적 머리 위에 강력한 벼락을 내려 광역 피해 + 감전' },
     { id: 'blackhole', name: '블랙홀', icon: '🌀', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['aoe'],
+      tier: 4, unlockCost: 1000, tags: ['aoe'],
       desc: '주변 적들을 한 점으로 끌어모은 뒤 강력한 중력 폭발 발생' },
     { id: 'hazard', name: '화염/독 장판', icon: '☣️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['aoe', 'fire', 'poison'],
+      tier: 2, unlockCost: 420, tags: ['aoe', 'fire', 'poison'],
       desc: '적 밀집 지역 바닥에 독성 장판을 깔아 지속 피해 + 중독 부여' },
     { id: 'trail', name: '네온 트레일', icon: '🔥', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tags: ['aoe', 'fire'],
+      tier: 2, unlockCost: 450, tags: ['aoe', 'fire'],
       desc: '이동 경로 바닥에 화염 잔상을 남겨 🔥 확정 화상 부여 (이동 속도가 빠를수록 피해 최대 +25%)' },
 
     // --- 패시브 슬롯 (28종: 유틸 14 + 방어 6 + 원소 코어 8) ---
     { id: 'multishot', name: '멀티 샷', icon: '🔱', category: 'utility', slotType: 'passive', maxLv: 5,
-      tags: ['projectile'],
+      tier: 0, unlockCost: 0, tags: ['projectile'],
       desc: '펄스 캐논·반사탄·크림슨 랜스·드론 등 모든 투사체 무기 발사 수 증가' },
     { id: 'pierce', name: '관통 탄환', icon: '🏹', category: 'utility', slotType: 'passive', maxLv: 5,
-      tags: ['projectile'],
+      tier: 1, unlockCost: 200, tags: ['projectile'],
       desc: '모든 투사체 관통 횟수 +1, 투사체 속도 +10% 증가' },
     { id: 'crit', name: '치명타 모듈', icon: '🎯', category: 'utility', slotType: 'passive', maxLv: 5,
+      tier: 4, unlockCost: 850,
       desc: '치명타 확률 +7%, 치명타 피해 배율 +20%' },
     { id: 'magnet', name: '자석 코어', icon: '🧲', category: 'utility', slotType: 'passive', maxLv: 5,
+      tier: 1, unlockCost: 240,
       desc: '경험치 보석 및 아이템 흡수 범위 +35%' },
     { id: 'booster', name: '부스터 엔진', icon: '🔥', category: 'utility', slotType: 'passive', maxLv: 5,
+      tier: 0, unlockCost: 0,
       desc: '이동 속도 +11%, 모든 무기 쿨타임 -5%' },
     { id: 'xpamp', name: '경험치 증폭기', icon: '💎', category: 'utility', slotType: 'passive', maxLv: 5,
+      tier: 0, unlockCost: 0,
       desc: '모든 경험치 보석 획득량 +22% 증가' },
     { id: 'luck', name: '행운 모듈', icon: '🍀', category: 'utility', slotType: 'passive', maxLv: 5,
+      tier: 0, unlockCost: 0,
       desc: '회복 키트·자석 드롭률 증가, 치명타 확률 +5% 추가' },
     { id: 'sk_haste', name: '스킬 증폭기', icon: '⚡', category: 'utility', slotType: 'passive', maxLv: 5,
+      tier: 3, unlockCost: 620,
       desc: '장착한 액티브 스킬 쿨타임 -10%, 위력 +20%, 원소 폭주 충전량 +18%' },
     { id: 'cd_accel', name: '쿨타임 가속기', icon: '⏱️', category: 'utility', slotType: 'passive', maxLv: 5,
+      tier: 3, unlockCost: 580,
       desc: '모든 무기 쿨타임 -7% (최대 -35%), 액티브 스킬 쿨타임 -4% 감소' },
 
     // --- 신규 태그 특화 패시브 (6종) ---
     { id: 'tag_ballistics', name: '탄도 가속기', icon: '🎯', category: 'utility', slotType: 'passive', maxLv: 5,
-      tags: ['projectile'],
+      tier: 0, unlockCost: 0, tags: ['projectile'],
       desc: '투사체 무기 공격력 +15%, 투사체 크기·속도 +10%' },
     { id: 'tag_melee', name: '근접 오버드라이브', icon: '⚔️', category: 'utility', slotType: 'passive', maxLv: 5,
-      tags: ['melee'],
+      tier: 0, unlockCost: 0, tags: ['melee'],
       desc: '근접 무기 공격력 +18%, 범위 +14%, 넉백 강화' },
     { id: 'tag_aoe', name: '광역 공명기', icon: '💥', category: 'utility', slotType: 'passive', maxLv: 5,
-      tags: ['aoe'],
+      tier: 0, unlockCost: 0, tags: ['aoe'],
       desc: '범위 무기 크기 +14%, 피해 +12%' },
     { id: 'tag_summon_cmd', name: '군체 지휘관', icon: '🤖', category: 'utility', slotType: 'passive', maxLv: 5,
-      tags: ['summon'],
+      tier: 0, unlockCost: 0, tags: ['summon'],
       desc: '소환 무기 공격력 +20%, 연사·소환 속도 +12%' },
     { id: 'tag_summon_over', name: '소환 과부하 코어', icon: '🔋', category: 'utility', slotType: 'passive', maxLv: 5,
-      tags: ['summon'],
+      tier: 2, unlockCost: 380, tags: ['summon'],
       desc: '소환 최대 개체수·지속시간(+18%) 증가 + 소환수 치명타 확률 +6%' },
     { id: 'tag_elemental', name: '원소 촉매', icon: '⚗️', category: 'status', slotType: 'passive', maxLv: 5,
-      tags: ['fire', 'volt', 'ice', 'poison'],
+      tier: 1, unlockCost: 180, tags: ['fire', 'volt', 'ice', 'poison'],
       desc: '🔥⚡❄️☠️ 원소 무기 피해 +14%, 원소 연쇄 반응 피해 +18%' },
 
     { id: 'armor', name: '나노 장갑', icon: '🛡️', category: 'defense', slotType: 'passive', maxLv: 5,
+      tier: 0, unlockCost: 0,
       desc: '최대 체력 +25, 받는 피해량 8% 감소 (획득 시 체력 일부 회복)' },
     { id: 'regen', name: '재생 코어', icon: '💚', category: 'defense', slotType: 'passive', maxLv: 5,
+      tier: 0, unlockCost: 0,
       desc: '초당 체력 자동 회복 +1.6/s 증가' },
     { id: 'shield', name: '에너지 실드', icon: '🫧', category: 'defense', slotType: 'passive', maxLv: 5,
+      tier: 3, unlockCost: 520,
       desc: '적 피격 1회를 완전 무효화하고 주변을 밀쳐냄 (레벨당 재충전 단축)' },
     { id: 'thorns', name: '가시 장갑', icon: '🌵', category: 'defense', slotType: 'passive', maxLv: 5,
+      tier: 3, unlockCost: 540,
       desc: '피격 시 주변 적에게 강력한 반사 충격파 피해' },
     { id: 'vamp', name: '흡혈 탄환', icon: '🩸', category: 'defense', slotType: 'passive', maxLv: 5,
+      tier: 4, unlockCost: 1000,
       desc: '적 처치 시 일정 확률로 체력 흡수 회복 (레벨당 확률·회복량 증가)' },
     { id: 'gravity', name: '중력장', icon: '🟣', category: 'defense', slotType: 'passive', maxLv: 5,
+      tier: 4, unlockCost: 900,
       desc: '플레이어 주변에 중력 오라를 전개해 범위 내 적 이동 속도 대폭 감소' },
 
     { id: 'st_burn', name: '화상 코어', icon: '🔥', category: 'status', slotType: 'passive', maxLv: 5,
-      tags: ['fire'],
+      tier: 2, unlockCost: 400, tags: ['fire'],
       desc: '공격에 화상 부여 — 감전(과부하) · 중독(맹독연소) · 냉기(융해) 연쇄!' },
     { id: 'st_shock', name: '감전 코어', icon: '⚡', category: 'status', slotType: 'passive', maxLv: 5,
-      tags: ['volt'],
+      tier: 0, unlockCost: 0, tags: ['volt'],
       desc: '공격에 감전 부여 — 화상(과부하) · 냉기(초전도) · 표식(고압) · 중독(부식)!' },
     { id: 'st_poison', name: '중독 코어', icon: '☠️', category: 'status', slotType: 'passive', maxLv: 5,
-      tags: ['poison'],
+      tier: 2, unlockCost: 420, tags: ['poison'],
       desc: '공격에 최대 5중첩 맹독 — 화상(연소) · 표식(신경붕괴) · 감전(부식방전)!' },
     { id: 'st_mark', name: '표식 코어', icon: '🎯', category: 'status', slotType: 'passive', maxLv: 5,
+      tier: 1, unlockCost: 220,
       desc: '약점 표식 각인(받는 피해 +30~50%) — 감전(고압연쇄) · 중독(신경붕괴)!' },
     { id: 'st_stun', name: '기절 코어', icon: '💫', category: 'status', slotType: 'passive', maxLv: 5,
+      tier: 2, unlockCost: 350,
       desc: '적에게 짧은 기절 부여 — 프로스트 냉기와 겹치면 [빙결 파쇄] 발동!' },
     { id: 'st_slow', name: '냉기 코어', icon: '❄️', category: 'status', slotType: 'passive', maxLv: 5,
-      tags: ['ice'],
+      tier: 0, unlockCost: 0, tags: ['ice'],
       desc: '모든 직접 타격 시 확률로 ❄️ 냉기(감속) 부여 및 냉기 감속률 추가 강화!' },
     { id: 'chain_reactor', name: '연쇄 반응기', icon: '⚗️', category: 'status', slotType: 'passive', maxLv: 5,
-      tags: ['fire', 'volt', 'ice', 'poison'],
+      tier: 4, unlockCost: 1100, tags: ['fire', 'volt', 'ice', 'poison'],
       desc: '원소 반응 피해 +10%, 반응 발동 시 주변 적에게 반응 피해 45% 연쇄 충격파 전파!' }
   ];
 
@@ -640,35 +657,94 @@ window.GAME_DATA = (() => {
   ];
 
   const CURSES = [
-    { id: 'curse_blood', name: '피의 계약', icon: '🩸', desc: '모든 무기 공격력 +35%', penalty: '적 최대 체력 +25%',
-      effect: { dmgMult: 0.35, enemyHpMult: 0.25 } },
-    { id: 'curse_overclock', name: '폭주 오버클럭', icon: '⚡', desc: '공격 속도 & 쿨타임 가속 +22%', penalty: '적 이동 속도 +18%',
-      effect: { cdrAdd: 0.22, enemySpdMult: 0.18 } },
-    { id: 'curse_greed', name: '탐욕의 소용돌이', icon: '👁️', desc: '경험치 획득 +45%, 아이템 드롭률 대폭 증가', penalty: '적 출현량 +35%',
-      effect: { xpMult: 0.45, luckAdd: 0.25, spawnMult: 0.35 } },
-    { id: 'curse_glass', name: '유리 대포', icon: '💀', desc: '치명타 확률 +20%, 치명타 피해 +70%', penalty: '플레이어 최대 체력 -25%',
-      effect: { critAdd: 0.20, critDmgAdd: 0.70, maxHpMult: -0.25 } },
-    { id: 'curse_apocalypse', name: '종말의 전주곡', icon: '🔥', desc: '공격 범위 +25%, 모든 피해 +25%', penalty: '적 공격력 +25%, 적 체력 +15%',
-      effect: { areaMult: 0.25, dmgMult: 0.25, enemyDmgMult: 0.25, enemyHpMult: 0.15 } }
+    { id: 'curse_blood', name: '피의 계약', icon: '🩸',
+      desc: '모든 무기 공격력 +35%',
+      penalty: '적 최대 체력 +22%, 적 공격력 +15%',
+      effect: { dmgMult: 0.35, enemyHpMult: 0.22, enemyDmgMult: 0.15 } },
+    { id: 'curse_overclock', name: '폭주 오버클럭', icon: '⚡',
+      desc: '모든 쿨타임 -15% (무기 + 액티브 스킬)',
+      penalty: '적 이동 속도 +20%',
+      effect: { cdrAdd: 0.15, enemySpdMult: 0.20 } },
+    { id: 'curse_greed', name: '탐욕의 소용돌이', icon: '🌀',
+      desc: '경험치 +40%, 행운 +25%, 픽업 범위 +30%',
+      penalty: '적 스폰량 +30%, 적 체력 +10%',
+      effect: { xpMult: 0.40, luckAdd: 0.25, pickupMult: 0.30, spawnMult: 0.30, enemyHpMult: 0.10 } },
+    { id: 'curse_glass', name: '유리 대포', icon: '💎',
+      desc: '치명타 확률 +20%, 치명타 피해 +50%',
+      penalty: '플레이어 최대 체력 -30%',
+      effect: { critAdd: 0.20, critDmgAdd: 0.50, maxHpMult: -0.30 } },
+    { id: 'curse_apocalypse', name: '종말의 전주곡', icon: '☄️',
+      desc: '모든 피해 +25%, 공격 범위 +28%',
+      penalty: '적 체력 +20%, 적 공격력 +20%, 적 스폰량 +20%',
+      effect: { dmgMult: 0.25, areaMult: 0.28, enemyHpMult: 0.20, enemyDmgMult: 0.20, spawnMult: 0.20 } },
+    { id: 'curse_last_stand', name: '배수진의 각오', icon: '🔥',
+      desc: '현재 HP 50% 이하일 때 모든 피해 +45%, 처치 흡혈 확률 +6%',
+      penalty: '최대 체력 -20%, 초당 체력 재생 효과 -50%',
+      effect: { maxHpMult: -0.20, regenMult: -0.50, lastStandDmg: 0.45, lastStandVamp: 0.06 } }
   ];
 
   const RELICS = [
-    { id: 'relic_reroll', name: '운명의 주사위', icon: '🎲', repeatable: true,
-      desc: '레벨업 리롤 +3 즉시 충전, 행운 +15% 영구 증가' },
-    { id: 'relic_wpn_slot', name: '무기 확장 모듈', icon: '⚔️', repeatable: true,
-      desc: '무기 슬롯 최대치 +1 확장, 모든 무기 공격력 +10%' },
-    { id: 'relic_pas_slot', name: '패시브 확장 모듈', icon: '🧩', repeatable: true,
-      desc: '패시브 슬롯 최대치 +1 확장, 모든 쿨타임 -8%' },
-    { id: 'relic_revive', name: '불사조 코어', icon: '💖', repeatable: true,
-      desc: '부활 횟수 +1 추가 (사망 시 체력 50% 회복 + 초대형 충격파)' },
-    { id: 'relic_boss_slayer', name: '거신 학살자', icon: '👑', repeatable: true,
-      desc: '보스 및 엘리트 대상 모든 피해 +32% 증가' },
-    { id: 'relic_evo_catalyst', name: '진화 촉매', icon: '✨', repeatable: false,
-      desc: '모든 무기 진화에 필요한 짝 패시브 조건 -1 완화 (Lv.2로 진화!)' },
-    { id: 'relic_vamp_heart', name: '진홍 심장', icon: '❤️‍🔥', repeatable: true,
-      desc: '최대 체력 +45 및 즉시 회복, 적 처치 시 체력 흡수 확률 +6%' },
-    { id: 'relic_overdrive', name: '네온 오버드라이브', icon: '🌟', repeatable: true,
-      desc: '공격 범위 +20%, 원소 반응 피해 +25%, 이동 속도 +10%' }
+    { id: 'relic_wpn_slot', name: '무기 확장 모듈', icon: '⚔️', maxStack: 1,
+      desc: '무기 슬롯 +1 확장 (4→5), 모든 무기 공격력 +5%' },
+    { id: 'relic_pas_slot', name: '패시브 확장 모듈', icon: '🧩', maxStack: 1,
+      desc: '패시브 슬롯 +1 확장 (4→5), 모든 쿨타임 -4%' },
+    { id: 'relic_evo_catalyst', name: '진화 촉매', icon: '✨', maxStack: 1,
+      desc: '진화 패시브 조건 Lv.3 → Lv.2 완화, 진화 무기 피해 +15%' },
+    { id: 'relic_boss_slayer', name: '거신 학살자', icon: '👑', maxStack: 2,
+      desc: '보스·엘리트 피해 +25%, 실드 보유 적 추가 피해 +25%' },
+    { id: 'relic_overdrive', name: '네온 오버드라이브', icon: '🌟', maxStack: 2,
+      desc: '공격 범위 +15%, 원소 반응 피해 +20%, 이동 속도 +8%' },
+    { id: 'relic_vamp_heart', name: '진홍 심장', icon: '❤️‍🔥', maxStack: 2,
+      desc: '최대 체력 +50(즉시 회복), 받는 피해 -6%, 처치 흡혈 확률 +6%' },
+    { id: 'relic_reroll', name: '운명의 주사위', icon: '🎲', maxStack: 2,
+      desc: '리롤 +3 · 제외 +2 즉시 충전, 행운 +15%, 치명타 확률 +6%' },
+    { id: 'relic_overclock', name: '오버클럭 코어', icon: '⚡', maxStack: 2,
+      desc: '액티브 스킬 쿨감 -15% · 위력 +25%, 피버 충전 +30% · 지속 +1.2초' },
+    { id: 'relic_resonance', name: '공명 매트릭스', icon: '🧬', maxStack: 1,
+      desc: '장착 무기 중 최다 보유 역할 태그 1개당 해당 태그 무기 피해 +8% (4통일 +32% / 5통일 +40%)' }
+  ];
+
+  const GOLDEN_SUPPLY_RELIC = {
+    id: 'relic_golden_supply',
+    name: '황금 보급',
+    icon: '👑',
+    isFallback: true,
+    desc: '모든 무기 공격력 영구 +15% · 체력 100% 즉시 회복 · 액티브 스킬 쿨타임 즉시 초기화'
+  };
+
+  const MAX_LEVEL_BONUSES = [
+    {
+      id: 'max_firepower',
+      name: '화력 과충전',
+      icon: '⚡',
+      desc: '모든 무기 공격력 영구 +8%, 치명타 피해 +10%'
+    },
+    {
+      id: 'max_resonance',
+      name: '원소 공명',
+      icon: '🔥',
+      desc: '원소 반응 피해 영구 +12%, 피버 게이지 즉시 +50%'
+    },
+    {
+      id: 'max_nanorepair',
+      name: '나노 수복',
+      icon: '💚',
+      desc: '최대 체력 영구 +20, 현재 체력 40% 즉시 회복, 액티브 스킬 쿨타임 초기화'
+    },
+    {
+      id: 'max_overdrive',
+      name: '기동 과부하',
+      icon: '💨',
+      desc: '이동 속도 영구 +5%, 무기 쿨타임 -3%, 행운 +8%'
+    }
+  ];
+
+  const SHOP_TIERS = [
+    { tier: 0, label: 'Tier 0 · 기본 지급 (무료)', isTier4: false },
+    { tier: 1, label: 'Tier 1 · 기초 무장 (💠 180~250)', isTier4: false },
+    { tier: 2, label: 'Tier 2 · 전술 특화 (💠 350~450)', isTier4: false },
+    { tier: 3, label: 'Tier 3 · 고출력 모듈 (💠 500~650)', isTier4: false },
+    { tier: 4, label: 'Tier 4 · 👑 최종 병기 (💠 850~1,200)', isTier4: true }
   ];
 
   const META_UPGRADES = [
@@ -769,6 +845,16 @@ window.GAME_DATA = (() => {
     return extras[srcId] || srcId;
   }
 
+  function getEvolutionPartnerLabel(upgradeId) {
+    const matches = EVOLUTIONS.filter(e => e.weapon === upgradeId || e.passive === upgradeId);
+    if (!matches.length) return '';
+    return matches.map(e => {
+      const partnerId = e.weapon === upgradeId ? e.passive : e.weapon;
+      const partner = UPGRADE_MAP[partnerId];
+      return `★ 진화 짝: ${partner ? `${partner.icon} ${partner.name}` : partnerId}`;
+    }).join(' / ');
+  }
+
   function getEvolutionHint(upgradeId, discoveredEvos = {}) {
     const matches = EVOLUTIONS.filter(e => e.weapon === upgradeId || e.passive === upgradeId);
     if (!matches.length) return '';
@@ -814,6 +900,9 @@ window.GAME_DATA = (() => {
     CURSE_MAP,
     RELICS,
     RELIC_MAP,
+    GOLDEN_SUPPLY_RELIC,
+    MAX_LEVEL_BONUSES,
+    SHOP_TIERS,
     META_UPGRADES,
     META_MAP,
     ENEMIES,
@@ -822,6 +911,7 @@ window.GAME_DATA = (() => {
     getSourceTags,
     getDamageSourceLabel,
     getEvolutionHint,
+    getEvolutionPartnerLabel,
     isEvolutionPartnerForOwned
   };
 })();

@@ -1444,9 +1444,76 @@ html, body {
 .modal-actions-col { display: flex; flex-direction: column; gap: 7px; }
 
 /* =========================================================
-   영구 상점 & 도감
+   영구 상점 (v5.4 3탭 & 4티어 해금·봉인) & 도감
    ========================================================= */
+.shop-modal { max-width: 780px; }
 .shop-modal h2, .codex-modal h2 { font-size: 19px; font-weight: 900; color: #fff; }
+
+.shop-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.shop-tab-btn {
+  padding: 9px 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 23, 48, 0.72);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.shop-tab-btn.active {
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.22), rgba(168, 85, 247, 0.22));
+  border-color: var(--cyan);
+  color: #fff;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.24);
+}
+
+.shop-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 48, 0.75);
+  border: 1px solid rgba(0, 240, 255, 0.22);
+  font-size: 11.5px;
+  color: #cbd5e1;
+}
+.shop-subbar strong { color: var(--cyan); }
+.shop-t4-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: rgba(255, 209, 102, 0.14);
+  border: 1px solid rgba(255, 209, 102, 0.45);
+  color: #ffe58f;
+}
+.shop-t4-pill.locked {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #cbd5e1;
+}
+
+.shop-warn {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 59, 92, 0.18);
+  border: 1px solid rgba(255, 59, 92, 0.55);
+  color: #ffb3c1;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-align: center;
+}
 
 .shop-grid {
   display: grid;
@@ -1455,25 +1522,89 @@ html, body {
   margin-bottom: 14px;
   text-align: left;
 }
+.shop-grid.shop-tier-container {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.shop-tier-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.shop-tier-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border-left: 3px solid var(--cyan);
+  font-size: 12px;
+  font-weight: 900;
+  color: #e2e8f0;
+}
+.shop-tier-head.tier-4 {
+  background: linear-gradient(90deg, rgba(255, 209, 102, 0.2), rgba(249, 115, 22, 0.12));
+  border-left: 3px solid var(--gold);
+  border-top: 1px solid rgba(255, 209, 102, 0.35);
+  border-bottom: 1px solid rgba(255, 209, 102, 0.2);
+  color: #ffe58f;
+}
+.shop-tier-lock-note {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fda4af;
+}
+.shop-tier-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
 
 .shop-item {
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 7px;
   padding: 11px 12px;
   border-radius: 12px;
   background: rgba(15, 23, 48, 0.9);
   border: 1px solid rgba(0, 240, 255, 0.25);
 }
+.shop-item.tier-4 {
+  background: linear-gradient(155deg, rgba(45, 31, 8, 0.92), rgba(24, 15, 36, 0.94));
+  border: 1.5px solid rgba(255, 209, 102, 0.72);
+  box-shadow: 0 0 14px rgba(255, 209, 102, 0.16);
+}
+.shop-item.is-disabled {
+  opacity: 0.62;
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.45);
+}
+.shop-item.is-locked-tier {
+  opacity: 0.72;
+  filter: saturate(0.75);
+}
 
 .shop-item-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
 }
 .shop-item-name { font-size: 13.5px; font-weight: 800; color: #fff; }
 .shop-item-lv { font-size: 11px; font-weight: 800; color: var(--cyan); }
 .shop-item-desc { font-size: 11.5px; color: #b7c6e0; line-height: 1.4; }
+.shop-evo-pair {
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffe58f;
+}
 
 .shop-buy-btn {
   width: 100%;
@@ -1493,6 +1624,46 @@ html, body {
   color: #86efac;
   opacity: 1;
 }
+.shop-buy-btn.tier-4-btn {
+  background: rgba(255, 209, 102, 0.18);
+  border-color: rgba(255, 209, 102, 0.65);
+  color: #ffe58f;
+}
+
+.shop-toggle-btn {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.shop-toggle-btn.on {
+  background: rgba(34, 197, 94, 0.18);
+  border: 1px solid rgba(34, 197, 94, 0.55);
+  color: #86efac;
+}
+.shop-toggle-btn.off {
+  background: rgba(148, 163, 184, 0.16);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  color: #cbd5e1;
+}
+
+.card-maxbonus {
+  border-color: rgba(255, 209, 102, 0.62);
+  background: linear-gradient(155deg, rgba(30, 25, 10, 0.94), rgba(15, 23, 48, 0.96));
+}
+.card-maxbonus .card-type { background: rgba(255, 209, 102, 0.24); color: #ffe58f; }
+.card-maxbonus .card-title { color: #ffe58f; }
+
+.card-golden {
+  border-color: rgba(255, 209, 102, 0.85);
+  background: linear-gradient(155deg, rgba(55, 39, 8, 0.96), rgba(35, 16, 48, 0.96));
+  box-shadow: 0 0 20px rgba(255, 209, 102, 0.28);
+}
+.card-golden .card-type { background: rgba(255, 209, 102, 0.3); color: #fff3b0; }
+.card-golden .card-title { color: #ffe58f; }
 
 .codex-section { text-align: left; margin-bottom: 14px; }
 .codex-section h3 { font-size: 12.5px; color: var(--gold); margin-bottom: 7px; }
@@ -1527,7 +1698,7 @@ html, body {
 @media (min-width: 721px) {
   .card-container { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
   .stats-grid { grid-template-columns: repeat(3, 1fr); }
-  .shop-grid, .codex-grid { grid-template-columns: repeat(2, 1fr); }
+  .shop-grid, .shop-tier-grid, .codex-grid { grid-template-columns: repeat(2, 1fr); }
   .skill-loadout-grid { grid-template-columns: repeat(3, 1fr); }
   .game-title { font-size: 34px; }
 }
