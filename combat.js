@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v5.4 - Combat & Reaction Engine (combat.js)
+   NEON CORE SURVIVOR v6.61 - Combat & Reaction Engine (combat.js)
    원소 연쇄 반응 8종 / 장착형 액티브 스킬 6종 / 원소 폭주(피버) /
-   그레이즈 보너스 / 무기 26종 & 올 진화 26종 / 특수 적 4종 / 6보스 AI
+   그레이즈 보너스 / 무기 30종 & 올 진화 30종 / 특수 적 4종 / 6보스 AI
    ========================================================= */
 
 window.CombatSystem = (() => {
@@ -314,6 +314,12 @@ window.CombatSystem = (() => {
       state._boundPlayer.damageLog[key] = (state._boundPlayer.damageLog[key] || 0) + amount;
     }
     state.dpsEvents.push({ t: state.elapsed, dmg: amount });
+    if (state.dpsEvents.length > 400) {
+      const cutoff = state.elapsed - CONFIG.DPS_WINDOW_SEC;
+      let drop = 0;
+      while (drop < state.dpsEvents.length && state.dpsEvents[drop].t < cutoff) drop++;
+      if (drop > 0) state.dpsEvents.splice(0, drop);
+    }
   }
 
   function getAverageDps(state) {
@@ -348,7 +354,8 @@ window.CombatSystem = (() => {
       }
       return;
     }
-    const gain = raw ? baseAmount : baseAmount * (state.stats.feverGainMult || 1);
+    const linkFeverMult = (state.player && state.player.coopLinked) ? (1 + (CONFIG.COOP_LINK_FEVER_BONUS || 0.12)) : 1.0;
+    const gain = raw ? baseAmount : baseAmount * (state.stats.feverGainMult || 1) * linkFeverMult;
     state.fever.gauge = Math.min(CONFIG.FEVER_MAX, state.fever.gauge + gain);
     if (state.fever.gauge >= CONFIG.FEVER_MAX) {
       state.fever.gauge = CONFIG.FEVER_MAX;
@@ -539,7 +546,7 @@ window.CombatSystem = (() => {
       cdrMult,
       moveSpeed,
       maxHp,
-      armorDr: Math.min(0.65, armorDr),
+      armorDr: Math.min(0.55, armorDr),
       regen,
       critChance: Math.min(0.88, critChance),
       critMult,
@@ -606,7 +613,8 @@ window.CombatSystem = (() => {
       for (const sk of state.activeSkills) {
         const def = SKILL_MAP[sk.id];
         if (def) {
-          sk.maxCd = Math.max(3.2, def.cd * cdrMult * skillCdMult);
+          const minSkillCd = sk.id === 'sk_cryostop' ? 5.8 : 3.2;
+          sk.maxCd = Math.max(minSkillCd, def.cd * cdrMult * skillCdMult);
         }
       }
     }
@@ -700,6 +708,7 @@ window.CombatSystem = (() => {
     }
 
     const rMult = (state.stats.reactionDmgMult || 1) * biomeMult * (state.fever && state.fever.active > 0 ? 1.25 : 1);
+    const rScale = rMult * 1.18;
     const area = state.stats.areaMult;
     const nextDepth = chainDepth + 1;
     let baseReactDmg = 0;
@@ -714,7 +723,7 @@ window.CombatSystem = (() => {
     if (reactId === 'react_overload') {
       // 1) 🔥 화상 + ⚡ 감전 -> 과부하 폭발 + 주변 화상 전이
       const blastR = 112 * area;
-      const dmg = (56 + state.level * 5.5) * rMult;
+      const dmg = (56 + state.level * 5.5) * rScale;
       baseReactDmg = dmg;
       addEffect(state, { type: 'explosion', x: enemy.x, y: enemy.y, r: 12, maxR: blastR, color: '#ff9f1c', life: 0.30, maxLife: 0.30 });
       spawnParticles(state, enemy.x, enemy.y, '#ff9f1c', 10, 185);
@@ -722,7 +731,7 @@ window.CombatSystem = (() => {
       window.SoundEngine.play('explosion');
       for (const other of state.enemies) {
         if (!other.dead && distSq(enemy.x, enemy.y, other.x, other.y) <= blastR * blastR) {
-          damageEnemy(state, other, dmg, { source: 'react_overload', isDot: true, color: '#ff9f1c', knockback: 36 });
+          damageEnemy(state, other, dmg, { source: 'react_overload', isDot: true, skipDmgMult: true, color: '#ff9f1c', knockback: 36 });
           if (other !== enemy && !other.dead && nextDepth <= 2) {
             applyStatus(state, other, 'burn', 2.8, { dps: 12 * state.stats.dmgMult }, nextDepth);
           }
@@ -733,16 +742,16 @@ window.CombatSystem = (() => {
     } else if (reactId === 'react_combustion') {
       // 2) 🔥 화상 + ☠️ 중독 -> 맹독 연소
       const stacks = enemy.status.poison ? Math.max(1, enemy.status.poison.stacks) : 1;
-      const burstDmg = (34 * stacks + 28 + state.level * 3.5) * rMult;
+      const burstDmg = (34 * stacks + 28 + state.level * 3.5) * rScale;
       baseReactDmg = burstDmg;
       const splashR = 88 * area;
       addEffect(state, { type: 'explosion', x: enemy.x, y: enemy.y, r: 10, maxR: splashR, color: '#a3e635', life: 0.28, maxLife: 0.28 });
       addFloatText(state, enemy.x, enemy.y - enemy.r - 12, `맹독 연소 x${stacks}!`, '#a3e635', 14, true);
       window.SoundEngine.play('explosion');
-      damageEnemy(state, enemy, burstDmg, { source: 'react_combustion', isDot: true, color: '#a3e635' });
+      damageEnemy(state, enemy, burstDmg, { source: 'react_combustion', isDot: true, skipDmgMult: true, color: '#a3e635' });
       for (const other of state.enemies) {
         if (other !== enemy && !other.dead && distSq(enemy.x, enemy.y, other.x, other.y) <= splashR * splashR) {
-          damageEnemy(state, other, burstDmg * 0.55, { source: 'react_combustion', isDot: true, color: '#a3e635' });
+          damageEnemy(state, other, burstDmg * 0.55, { source: 'react_combustion', isDot: true, skipDmgMult: true, color: '#a3e635' });
         }
       }
       if (enemy.status.poison) enemy.status.poison.stacks = Math.max(1, Math.floor(stacks / 2));
@@ -762,15 +771,16 @@ window.CombatSystem = (() => {
         state.bullets.push({
           kind: 'shrapnel',
           source: 'react_shatter',
+          skipDmgMult: true,
           x: enemy.x, y: enemy.y,
           vx: Math.cos(a) * 410, vy: Math.sin(a) * 410,
-          r: 4, dmg: (22 + state.level * 2.5) * rMult,
+          r: 4, dmg: (22 + state.level * 2.5) * rScale,
           pierce: 2, life: 0.45, color: '#67e8f9', hitSet: new Set([enemy])
         });
       }
     } else if (reactId === 'react_superconduct') {
       // 4) ⚡ 감전 + 🎯 표식 -> 고압 연쇄 (4연쇄 + 감전 전이)
-      const dmg = (48 + state.level * 4.5) * rMult;
+      const dmg = (48 + state.level * 4.5) * rScale;
       baseReactDmg = dmg;
       const visited = new Set([enemy]);
       const pts = [{ x: enemy.x, y: enemy.y }];
@@ -780,7 +790,7 @@ window.CombatSystem = (() => {
         if (!next) break;
         visited.add(next);
         pts.push({ x: next.x, y: next.y });
-        damageEnemy(state, next, dmg, { source: 'react_superconduct', isDot: true, color: '#f472b6' });
+        damageEnemy(state, next, dmg, { source: 'react_superconduct', isDot: true, skipDmgMult: true, color: '#f472b6' });
         if (!next.dead && nextDepth <= 2) {
           applyStatus(state, next, 'shock', 2.4, { dmg: 14 * state.stats.dmgMult }, nextDepth);
         }
@@ -794,14 +804,14 @@ window.CombatSystem = (() => {
     } else if (reactId === 'react_cryoshock') {
       // 5) ⚡ 감전 + ❄️ 냉기 -> 초전도 방전 (주변 표식 각인 -> 고압 연쇄 유도)
       const blastR = 115 * area;
-      const dmg = (42 + state.level * 4) * rMult;
+      const dmg = (42 + state.level * 4) * rScale;
       baseReactDmg = dmg;
       addEffect(state, { type: 'frost', x: enemy.x, y: enemy.y, r: 14, maxR: blastR, color: '#93c5fd', life: 0.30, maxLife: 0.30 });
       addFloatText(state, enemy.x, enemy.y - enemy.r - 12, '초전도!', '#93c5fd', 14, true);
       window.SoundEngine.play('thunder');
       for (const other of state.enemies) {
         if (!other.dead && distSq(enemy.x, enemy.y, other.x, other.y) <= blastR * blastR) {
-          damageEnemy(state, other, dmg, { source: 'react_cryoshock', isDot: true, color: '#93c5fd' });
+          damageEnemy(state, other, dmg, { source: 'react_cryoshock', isDot: true, skipDmgMult: true, color: '#93c5fd' });
           if (!other.dead && nextDepth <= 2) {
             applyStatus(state, other, 'mark', 4.5, { bonus: 0.35 }, nextDepth);
           }
@@ -810,14 +820,14 @@ window.CombatSystem = (() => {
     } else if (reactId === 'react_melt') {
       // 6) 🔥 화상 + ❄️ 냉기 -> 열충격 융해 (융해 폭발 + 짧은 기절 -> 파쇄 유도)
       const blastR = 96 * area;
-      const dmg = (62 + state.level * 5) * rMult;
+      const dmg = (62 + state.level * 5) * rScale;
       baseReactDmg = dmg;
       addEffect(state, { type: 'explosion', x: enemy.x, y: enemy.y, r: 10, maxR: blastR, color: '#fda4af', life: 0.28, maxLife: 0.28 });
       addFloatText(state, enemy.x, enemy.y - enemy.r - 12, '융해!', '#fda4af', 15, true);
       window.SoundEngine.play('explosion');
       for (const other of state.enemies) {
         if (!other.dead && distSq(enemy.x, enemy.y, other.x, other.y) <= blastR * blastR) {
-          damageEnemy(state, other, other === enemy ? dmg : dmg * 0.55, { source: 'react_melt', isDot: true, color: '#fda4af' });
+          damageEnemy(state, other, other === enemy ? dmg : dmg * 0.55, { source: 'react_melt', isDot: true, skipDmgMult: true, color: '#fda4af' });
         }
       }
       if (!enemy.dead && nextDepth <= 2) {
@@ -826,15 +836,15 @@ window.CombatSystem = (() => {
     } else if (reactId === 'react_blight') {
       // 7) ☠️ 중독 + 🎯 표식 -> 신경 붕괴 (독소 폭발 + 주변 맹독 2중첩 확산)
       const blastR = 110 * area;
-      const dmg = (54 + state.level * 4.8) * rMult;
+      const dmg = (54 + state.level * 4.8) * rScale;
       baseReactDmg = dmg;
       addEffect(state, { type: 'ring', x: enemy.x, y: enemy.y, r: 12, maxR: blastR, color: '#c084fc', life: 0.30, maxLife: 0.30 });
       addFloatText(state, enemy.x, enemy.y - enemy.r - 12, '신경 붕괴!', '#c084fc', 14, true);
       window.SoundEngine.play('crit');
-      damageEnemy(state, enemy, dmg, { source: 'react_blight', isDot: true, color: '#c084fc' });
+      damageEnemy(state, enemy, dmg, { source: 'react_blight', isDot: true, skipDmgMult: true, color: '#c084fc' });
       for (const other of state.enemies) {
         if (other !== enemy && !other.dead && distSq(enemy.x, enemy.y, other.x, other.y) <= blastR * blastR) {
-          damageEnemy(state, other, dmg * 0.45, { source: 'react_blight', isDot: true, color: '#c084fc' });
+          damageEnemy(state, other, dmg * 0.45, { source: 'react_blight', isDot: true, skipDmgMult: true, color: '#c084fc' });
           if (!other.dead && nextDepth <= 2) {
             applyStatus(state, other, 'poison', 4.0, { dps: 10 * state.stats.dmgMult }, nextDepth);
             applyStatus(state, other, 'poison', 4.0, { dps: 10 * state.stats.dmgMult }, nextDepth + 1);
@@ -844,7 +854,7 @@ window.CombatSystem = (() => {
     } else if (reactId === 'react_toxin_volt') {
       // 8) ☠️ 중독 + ⚡ 감전 -> 부식 방전 (적 실드 대폭 붕괴 + 광역 부식 링)
       const blastR = 118 * area;
-      const dmg = (48 + state.level * 4.5) * rMult;
+      const dmg = (48 + state.level * 4.5) * rScale;
       baseReactDmg = dmg;
       addEffect(state, { type: 'ring', x: enemy.x, y: enemy.y, r: 12, maxR: blastR, color: '#34d399', life: 0.28, maxLife: 0.28 });
       addFloatText(state, enemy.x, enemy.y - enemy.r - 12, '부식 방전!', '#34d399', 14, true);
@@ -854,12 +864,12 @@ window.CombatSystem = (() => {
           if ((other.shield || 0) > 0) {
             other.shield = Math.max(0, other.shield - dmg * 2.2);
           }
-          damageEnemy(state, other, dmg, { source: 'react_toxin_volt', isDot: true, color: '#34d399' });
+          damageEnemy(state, other, dmg, { source: 'react_toxin_volt', isDot: true, skipDmgMult: true, color: '#34d399' });
         }
       }
     }
 
-    // ⚗️ 연쇄 반응기(chain_reactor): 반경 160px 내 다른 적 1+floor(lv/2)기에게 45% 연쇄 충격파 1회 전파
+    // ⚗️ 연쇄 반응기(chain_reactor): 반경 160px 내 다른 적 1+floor(lv/2)기에게 55% 연쇄 충격파 1회 전파
     const crLv = state.upgrades.chain_reactor || 0;
     if (crLv > 0 && !opts.isChainEcho && baseReactDmg > 0) {
       const echoMax = 1 + Math.floor(crLv / 2);
@@ -905,23 +915,27 @@ window.CombatSystem = (() => {
     const stMult = state ? state.stats.statusMult : 1;
     const dur = (duration || (meta ? meta.duration : 3.0)) * stMult;
 
+    const casterId = (state && state._boundPlayer) ? state._boundPlayer.id : (state ? (state.localPlayerId || 0) : 0);
     if (type === 'stun' && enemy.isBoss) {
       enemy.status.stun = Math.max(enemy.status.stun || 0, dur * 0.30);
     } else if (type === 'poison') {
-      const cur = enemy.status.poison || { time: 0, stacks: 0, dps: 0 };
+      const cur = enemy.status.poison || { time: 0, stacks: 0, dps: 0, ownerId: casterId };
       cur.time = Math.max(cur.time, dur);
       cur.stacks = Math.min(STATUS_META.poison.maxStacks, cur.stacks + 1);
       cur.dps = Math.max(cur.dps, (extra.dps || 6) * stMult);
+      cur.ownerId = casterId;
       enemy.status.poison = cur;
     } else if (type === 'burn') {
-      const cur = enemy.status.burn || { time: 0, dps: 0 };
+      const cur = enemy.status.burn || { time: 0, dps: 0, ownerId: casterId };
       cur.time = Math.max(cur.time, dur);
       cur.dps = Math.max(cur.dps, (extra.dps || 10) * stMult);
+      cur.ownerId = casterId;
       enemy.status.burn = cur;
     } else if (type === 'shock') {
-      const cur = enemy.status.shock || { time: 0, tick: 0.4, dmg: 0 };
+      const cur = enemy.status.shock || { time: 0, tick: 0.4, dmg: 0, ownerId: casterId };
       cur.time = Math.max(cur.time, dur);
       cur.dmg = Math.max(cur.dmg, (extra.dmg || 10) * stMult);
+      cur.ownerId = casterId;
       enemy.status.shock = cur;
     } else if (type === 'mark') {
       const cur = enemy.status.mark || { time: 0, bonus: 0.30 };
@@ -1134,7 +1148,10 @@ window.CombatSystem = (() => {
     }
 
     if (opts.source === 'evo_blood_reaper' && !opts.isDot) {
-      state.player.hp = Math.min(state.player.maxHp, state.player.hp + 1.5);
+      if ((state.player._reaperHealCd || 0) <= 0) {
+        state.player._reaperHealCd = 0.15;
+        state.player.hp = Math.min(state.player.maxHp, state.player.hp + 1.5);
+      }
     }
 
     // ☣️ 역병 폭주(sk_plague) 4초 흡혈 버프: 맹독 보스 타격 시 소량 흡수
@@ -1147,14 +1164,15 @@ window.CombatSystem = (() => {
 
     if (enemy.hp <= 0) {
       if (opts.source === 'lance' || opts.source === 'evo_blood_reaper') {
-        const heal = opts.source === 'evo_blood_reaper' ? 5 : (2.2 + (state.upgrades.lance || 1) * 0.8);
+        const heal = opts.source === 'evo_blood_reaper' ? 4 : (2.2 + (state.upgrades.lance || 1) * 0.8);
         state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
       }
       if ((state.player.plagueLeechTimer || 0) > 0 && enemy.status && enemy.status.poison && enemy.status.poison.time > 0) {
         const heal = Math.max(2, Math.round(state.player.maxHp * 0.02));
         state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
       }
-      if (opts.source === 'evo_rail_cannon' && state.timers && (state.timers.rail_sniper || 0) > 0) {
+      if (opts.source === 'evo_rail_cannon' && state.timers && (state.timers.rail_sniper || 0) > 0 && !state.timers._railRefunded) {
+        state.timers._railRefunded = true;
         state.timers.rail_sniper *= 0.60;
       }
       handleEnemyDeath(state, enemy, opts);
@@ -1173,6 +1191,9 @@ window.CombatSystem = (() => {
     }
 
     state.kills++;
+    if (state._boundPlayer) {
+      state._boundPlayer.kills = (state._boundPlayer.kills || 0) + 1;
+    }
     state.combo.count = Math.min(CONFIG.COMBO_MAX, state.combo.count + 1);
     state.combo.timer = CONFIG.COMBO_DURATION;
 
@@ -1244,11 +1265,12 @@ window.CombatSystem = (() => {
       tryPhoenixHeal(state, 0.45);
     }
 
-    // 흡혈 탄환 & 진홍 심장 & 배수진의 각오(HP 50% 이하 +6%)
+    // 흡혈 탄환 & 진홍 심장 & 배수진의 각오(HP 50% 이하 +6%) — 0.22초 내부 쿨다운으로 웨이브 불사 방지
     const vampLv = state.upgrades.vamp || 0;
     const lastStandVamp = (state.curses && state.curses.curse_last_stand && state.player.hp <= state.player.maxHp * 0.5) ? 0.06 : 0;
     const vampChance = (vampLv > 0 ? (0.08 + vampLv * 0.05) : 0) + (state.stats.vampBonus || 0) + lastStandVamp;
-    if (vampChance > 0 && Math.random() < vampChance) {
+    if (vampChance > 0 && (state.player._vampHealCd || 0) <= 0 && Math.random() < vampChance) {
+      state.player._vampHealCd = 0.22;
       const heal = 2.5 + vampLv * 1.4 + (state.relics.relic_vamp_heart || 0) * 2;
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
       addFloatText(state, state.player.x, state.player.y - 18, `+${Math.round(heal)}`, '#4ade80', 12);
@@ -1368,11 +1390,14 @@ window.CombatSystem = (() => {
         st.burn.tick = (st.burn.tick || 0.45) - dt;
         if (st.burn.tick <= 0) {
           st.burn.tick = 0.45;
-          if (state.evolutions.evo_phoenix_wake && isInsidePhoenixWake(state, e.x, e.y, e.r)) {
-            tryPhoenixHeal(state, 0.22);
-          }
-          damageEnemy(state, e, st.burn.dps * 0.45, {
-            source: 'status_burn', isDot: true, skipDmgMult: true, noCrit: true, color: '#ff6b35'
+          const burnOwner = getPlayerById(state, st.burn.ownerId);
+          withPlayerContext(state, burnOwner, () => {
+            if (state.evolutions.evo_phoenix_wake && isInsidePhoenixWake(state, e.x, e.y, e.r)) {
+              tryPhoenixHeal(state, 0.22);
+            }
+            damageEnemy(state, e, st.burn.dps * 0.45, {
+              source: 'status_burn', isDot: true, skipDmgMult: true, noCrit: true, color: '#ff6b35'
+            });
           });
           if (e.dead) continue;
         }
@@ -1384,7 +1409,7 @@ window.CombatSystem = (() => {
         if (st.poison.tick <= 0) {
           st.poison.tick = 0.5;
           damageEnemy(state, e, st.poison.dps * st.poison.stacks * 0.5, {
-            source: 'status_poison', isDot: true, skipDmgMult: true, noCrit: true, color: '#4ade80'
+            source: 'status_poison', ownerId: st.poison.ownerId, isDot: true, skipDmgMult: true, noCrit: true, color: '#4ade80'
           });
           if (e.dead) continue;
         }
@@ -1398,10 +1423,11 @@ window.CombatSystem = (() => {
           const nearby = findNearestEnemy(state, e.x, e.y, 135, new Set([e]));
           if (nearby) {
             damageEnemy(state, nearby, st.shock.dmg, {
-              source: 'status_shock', isDot: true, skipDmgMult: true, noCrit: true, color: '#38bdf8'
+              source: 'status_shock', ownerId: st.shock.ownerId, isDot: true, skipDmgMult: true, noCrit: true, color: '#38bdf8'
             });
             addEffect(state, {
               type: 'lightning',
+              ownerId: st.shock.ownerId,
               points: [{ x: e.x, y: e.y }, { x: nearby.x, y: nearby.y }],
               color: '#38bdf8', life: 0.14, maxLife: 0.14
             });
@@ -1562,6 +1588,12 @@ window.CombatSystem = (() => {
         const speedMult = rescuers >= 2 ? 2.0 : 1.0;
         p.reviveProgress = (p.reviveProgress || 0) + dt * speedMult;
         if (p.reviveProgress >= CONFIG.COOP_REVIVE_TIME) {
+          for (let j = 0; j < alive.length; j++) {
+            const ally = alive[j];
+            if (ally.id !== p.id && distSq(p.x, p.y, ally.x, ally.y) <= revR2) {
+              ally.revivesDone = (ally.revivesDone || 0) + 1;
+            }
+          }
           p.downed = false;
           p.downTimer = 0;
           p.reviveProgress = 0;
@@ -1618,17 +1650,17 @@ window.CombatSystem = (() => {
     const scale = opts.scale || 1.0;
     const area = state.stats.areaMult * scale;
     const pow = (state.stats.skillPowerMult || 1) * scale;
-    const stageScale = 1 + (Math.max(1, state.stage) - 1) * 0.14;
+    const stageScale = 1 + (Math.max(1, state.stage) - 1) * 0.095;
     const baseDmg = (75 + state.level * 12) * stageScale * pow * Math.max(1, state.stats.dmgMult || 1);
     const src = isMirror ? 'evo_mirror' : skillId;
 
     if (skillId === 'sk_shockwave') {
-      // 1) 전격 방벽: 전 화면 탄막 소거 + 1.2초 무적 & 2.5초 이속 +35% + 보스 실드 2.5배 + 확정 감전
+      // 1) 전격 방벽: 전 화면 탄막 소거 + 0.9초 무적 & 2.5초 이속 +35% + 보스 실드 2.5배 + 확정 감전
       const radius = 390 * area;
       if (!isMirror) {
         window.SoundEngine.play('shockwave');
         state.camera.shake = Math.max(state.camera.shake, 13);
-        p.invuln = Math.max(p.invuln || 0, 1.2);
+        p.invuln = Math.max(p.invuln || 0, 0.9);
         p.skillSpeedTimer = Math.max(p.skillSpeedTimer || 0, 2.5);
         addFloatText(state, ox, oy - 26, '🛡️ 전격 방벽!', '#00f0ff', 16, true);
         // 시야 전체 적 탄환 소거
@@ -1642,7 +1674,7 @@ window.CombatSystem = (() => {
         if (!e.dead && distSq(ox, oy, e.x, e.y) <= radius * radius) {
           const hitDmg = (e.shield || 0) > 0 ? baseDmg * 2.5 : baseDmg * 1.15;
           damageEnemy(state, e, hitDmg, {
-            source: src, color: isMirror ? '#f0abfc' : '#00f0ff', knockback: Math.round(115 * scale),
+            source: src, skipDmgMult: true, color: isMirror ? '#f0abfc' : '#00f0ff', knockback: Math.round(115 * scale),
             forceStatus: 'shock', statusDur: 4.0, statusExtra: { dmg: 24 * stageScale * state.stats.dmgMult * scale }
           });
         }
@@ -1660,7 +1692,7 @@ window.CombatSystem = (() => {
       for (const e of state.enemies) {
         if (!e.dead && distSq(ox, oy, e.x, e.y) <= radius * radius) {
           applyStatus(state, e, 'slow', isMirror ? 3.0 : 4.5);
-          damageEnemy(state, e, baseDmg * 0.45, { source: src, color: '#67e8f9' });
+          damageEnemy(state, e, baseDmg * 0.45, { source: src, skipDmgMult: true, color: '#67e8f9' });
         }
       }
     } else if (skillId === 'sk_detonate') {
@@ -1734,7 +1766,7 @@ window.CombatSystem = (() => {
       for (const e of state.enemies) {
         if (!e.dead && distSq(ox, oy, e.x, e.y) <= radius * radius) {
           damageEnemy(state, e, baseDmg * 1.1, {
-            source: src, color: '#fb923c', knockback: Math.round(65 * scale),
+            source: src, skipDmgMult: true, color: '#fb923c', knockback: Math.round(65 * scale),
             forceStatus: 'burn', statusDur: 4.5, statusExtra: { dps: 28 * stageScale * state.stats.dmgMult * pow }
           });
         }
@@ -1764,6 +1796,7 @@ window.CombatSystem = (() => {
       addEffect(state, { type: 'ring', x: cx, y: cy, r: pullR, maxR: 22 * scale, color: '#c084fc', life: 0.38, maxLife: 0.38 });
       state.blackholes.push({
         source: src,
+        skipDmgMult: true,
         isEvo: !isMirror,
         isGravitySkill: true,
         absorbsEBullets: true,
@@ -1778,7 +1811,7 @@ window.CombatSystem = (() => {
       });
       for (const e of state.enemies) {
         if (!e.dead && distSq(cx, cy, e.x, e.y) <= pullR * pullR) {
-          damageEnemy(state, e, baseDmg * 0.85, { source: src, color: '#c084fc' });
+          damageEnemy(state, e, baseDmg * 0.85, { source: src, skipDmgMult: true, color: '#c084fc' });
           if (!e.dead) {
             applyStatus(state, e, 'mark', isMirror ? 4.5 : 6.0, { bonus: 0.50 });
             if (e.isBoss || (e.shield || 0) > 0) {
@@ -1804,11 +1837,12 @@ window.CombatSystem = (() => {
         state.bullets.push({
           kind: 'plague_needle',
           source: src,
+          skipDmgMult: true,
           x: ox, y: oy,
           vx: Math.cos(a) * 520, vy: Math.sin(a) * 520,
           speed: 540,
           seekBoss: true,
-          r: isMirror ? 4.5 : 6.0, dmg: baseDmg * 0.68,
+          r: isMirror ? 4.5 : 6.0, dmg: baseDmg * 0.36,
           pierce: isMirror ? 1 : 3, life: isMirror ? 1.1 : 1.85,
           color: '#4ade80', hitSet: new Set()
         });
@@ -1982,7 +2016,8 @@ window.CombatSystem = (() => {
     const p = state.player;
     const comboCdr = 1 - getComboBuffs(state).cdrBonus;
     const feverCdr = state.fever && state.fever.active > 0 ? 0.72 : 1.0;
-    const cdr = Math.max(0.25, state.stats.cdrMult * comboCdr * feverCdr);
+    const linkCdr = p.coopLinked ? (1 - (CONFIG.COOP_LINK_CDR_BONUS || 0.07)) : 1.0;
+    const cdr = Math.max(0.25, state.stats.cdrMult * comboCdr * feverCdr * linkCdr);
     const area = state.stats.areaMult;
     const meleeArea = state.stats.meleeAreaMult || 1;
     const aoeArea = state.stats.aoeAreaMult || 1;
@@ -2177,7 +2212,11 @@ window.CombatSystem = (() => {
         const isEvo = !!evo.evo_hunter_mine;
         t.mine = (isEvo ? 1.1 : Math.max(1.2, 2.9 - mineLv * 0.32)) * cdr;
         const maxMines = isEvo ? 16 : 18;
-        if (state.mines.length < maxMines) {
+        let ownedMines = 0;
+        for (let mi = 0; mi < state.mines.length; mi++) {
+          if ((state.mines[mi].ownerId ?? 0) === p.id) ownedMines++;
+        }
+        if (ownedMines < maxMines && state.mines.length < 48) {
           state.mines.push({
             x: p.x + (Math.random() - 0.5) * 20,
             y: p.y + (Math.random() - 0.5) * 20,
@@ -2354,7 +2393,15 @@ window.CombatSystem = (() => {
         const isEvo = !!evo.evo_railgun_turret;
         t.turret = (isEvo ? 3.8 : Math.max(4.4, 8.8 - turLv * 0.8)) * cdr * sumCd;
         const maxTurrets = (isEvo ? 4 : (1 + Math.floor(turLv / 2))) + sumAdd;
-        if (state.turrets.length >= maxTurrets) state.turrets.shift();
+        let ownedTurrets = 0;
+        let oldestOwnedIdx = -1;
+        for (let ti = 0; ti < state.turrets.length; ti++) {
+          if ((state.turrets[ti].ownerId ?? 0) === p.id) {
+            if (oldestOwnedIdx === -1) oldestOwnedIdx = ti;
+            ownedTurrets++;
+          }
+        }
+        if (ownedTurrets >= maxTurrets && oldestOwnedIdx !== -1) state.turrets.splice(oldestOwnedIdx, 1);
         const life = (isEvo ? 18 : (11 + turLv * 1.5)) * sumDur;
         state.turrets.push({
           x: p.x, y: p.y,
@@ -2545,9 +2592,14 @@ window.CombatSystem = (() => {
         const isEvo = !!evo.evo_venom_swarm;
         t.spider = (isEvo ? 2.5 : Math.max(1.75, 3.6 - spLv * 0.32)) * cdr * sumCd;
         const maxSpiders = (isEvo ? 6 : (2 + Math.floor(spLv / 2))) + sumAdd;
+        let ownedSpiders = 0;
+        for (let si = 0; si < state.spiders.length; si++) {
+          if ((state.spiders[si].ownerId ?? 0) === p.id) ownedSpiders++;
+        }
         const spawnCount = isEvo ? 3 : 1;
         for (let i = 0; i < spawnCount; i++) {
-          if (state.spiders.length >= maxSpiders) break;
+          if (ownedSpiders >= maxSpiders || state.spiders.length >= 24) break;
+          ownedSpiders++;
           const a = Math.random() * Math.PI * 2;
           state.spiders.push({
             x: clamp(p.x + Math.cos(a) * 26, 20, CONFIG.WORLD_SIZE - 20),
@@ -2669,7 +2721,7 @@ window.CombatSystem = (() => {
         let trailCount = 0;
         let oldestIdx = -1;
         for (let i = 0; i < state.zones.length; i++) {
-          if (state.zones[i].isTrail) {
+          if (state.zones[i].isTrail && (state.zones[i].ownerId ?? 0) === p.id) {
             if (oldestIdx === -1) oldestIdx = i;
             trailCount++;
           }
@@ -2765,7 +2817,7 @@ window.CombatSystem = (() => {
               phaseTimer: isEvo ? 0.52 : 0.56,
               hoverTick: 0,
               r: (isEvo ? 16 : (10 + boomLv * 1.1)) * area * pSize,
-              dmg: isEvo ? 62 : (26 + boomLv * 12),
+              dmg: isEvo ? 54 : (26 + boomLv * 12),
               pierce: 999,
               life: isEvo ? 3.8 : 2.8,
               color: isEvo ? '#ffd166' : '#38bdf8',
@@ -2799,6 +2851,7 @@ window.CombatSystem = (() => {
         }
         if (bestTarget) {
           t.rail_sniper = (isEvo ? 1.85 : Math.max(1.55, 2.65 - railLv * 0.22)) * cdr;
+          t._railRefunded = false;
           const ang = Math.atan2(bestTarget.y - p.y, bestTarget.x - p.x);
           if (isEvo) {
             // 오메가 레일캐논: 100% 확정 치명타 전장 관통 레일 빔 + 충격 폭발
@@ -2809,6 +2862,7 @@ window.CombatSystem = (() => {
             state.camera.shake = Math.max(state.camera.shake, 7);
             state.beams.push({
               source: 'evo_rail_cannon', isEvo: true,
+              angle: ang, len,
               x1: p.x, y1: p.y, x2, y2,
               width: 22 * area, dmg: 135,
               bonusCrit: 1.0,
@@ -2860,7 +2914,8 @@ window.CombatSystem = (() => {
     const multiLv = u.multishot || 0;
     const comboCdr = 1 - getComboBuffs(state).cdrBonus;
     const feverCdr = state.fever && state.fever.active > 0 ? 0.72 : 1.0;
-    const cdr = Math.max(0.25, state.stats.cdrMult * comboCdr * feverCdr);
+    const linkCdr = p.coopLinked ? (1 - (CONFIG.COOP_LINK_CDR_BONUS || 0.07)) : 1.0;
+    const cdr = Math.max(0.25, state.stats.cdrMult * comboCdr * feverCdr * linkCdr);
 
     // 피닉스 웨이크 초당 최대 +8 HP 리키 버킷 충전
     state.phoenixHealBudget = Math.min(8, (state.phoenixHealBudget ?? 8) + 8 * dt);
@@ -2877,10 +2932,12 @@ window.CombatSystem = (() => {
       p.hp = Math.min(p.maxHp, p.hp + state.stats.regen * dt);
     }
 
-    // v6.5 액티브 스킬 단기 버프 타이머 & 네이팜 무적 돌진 경로 처리
+    // v6.5~6.61 액티브 스킬 단기 버프 및 흡혈 내부 쿨다운 타이머 & 네이팜 무적 돌진 경로 처리
     if ((p.skillSpeedTimer || 0) > 0) p.skillSpeedTimer = Math.max(0, p.skillSpeedTimer - dt);
     if ((p.plagueLeechTimer || 0) > 0) p.plagueLeechTimer = Math.max(0, p.plagueLeechTimer - dt);
     if ((p._plagueHitCd || 0) > 0) p._plagueHitCd = Math.max(0, p._plagueHitCd - dt);
+    if ((p._reaperHealCd || 0) > 0) p._reaperHealCd = Math.max(0, p._reaperHealCd - dt);
+    if ((p._vampHealCd || 0) > 0) p._vampHealCd = Math.max(0, p._vampHealCd - dt);
     if ((p.skillDashTimer || 0) > 0) {
       p.skillDashTimer = Math.max(0, p.skillDashTimer - dt);
       const dashSpd = Math.max(540, (state.stats.moveSpeed || CONFIG.PLAYER_BASE_SPEED) * 2.45);
@@ -2894,7 +2951,7 @@ window.CombatSystem = (() => {
           state.eBullets.splice(k, 1);
         }
       }
-      const dashStageScale = 1 + (Math.max(1, state.stage) - 1) * 0.14;
+      const dashStageScale = 1 + (Math.max(1, state.stage) - 1) * 0.095;
       const dashPow = p.skillDashPow || (state.stats.skillPowerMult || 1);
       for (const e of state.enemies) {
         if (!e.dead && distSq(p.x, p.y, e.x, e.y) <= (p.r + e.r + 36) * (p.r + e.r + 36)) {
@@ -3332,8 +3389,10 @@ window.CombatSystem = (() => {
         if (bm.life <= 0) { state.beams.splice(i, 1); return; }
         bm.x1 = p.x;
         bm.y1 = p.y;
-        bm.x2 = p.x + Math.cos(bm.angle) * bm.len;
-        bm.y2 = p.y + Math.sin(bm.angle) * bm.len;
+        if (bm.angle !== undefined && bm.len !== undefined) {
+          bm.x2 = p.x + Math.cos(bm.angle) * bm.len;
+          bm.y2 = p.y + Math.sin(bm.angle) * bm.len;
+        }
 
         bm.tickTimer -= dt;
         if (bm.tickTimer <= 0) {
@@ -3457,7 +3516,7 @@ window.CombatSystem = (() => {
               e.y += ((bh.y - e.y) / dist) * pull;
             }
             if (doTick) {
-              damageEnemy(state, e, bh.dmg, { source: bh.source, color: bh.isEvo ? '#e879f9' : '#a855f7' });
+              damageEnemy(state, e, bh.dmg, { source: bh.source, skipDmgMult: !!bh.skipDmgMult, color: bh.isEvo ? '#e879f9' : '#a855f7' });
               if (bh.isGravitySkill && !e.dead && (e.isBoss || (e.shield || 0) > 0)) {
                 applyStatus(state, e, 'slow', 2.0);
               }
@@ -3471,7 +3530,7 @@ window.CombatSystem = (() => {
           addEffect(state, { type: 'explosion', x: bh.x, y: bh.y, r: 16, maxR: boomR, color: bh.isEvo ? '#fde047' : '#c084fc', life: 0.36, maxLife: 0.36 });
           for (const e of state.enemies) {
             if (!e.dead && distSq(bh.x, bh.y, e.x, e.y) <= boomR * boomR) {
-              damageEnemy(state, e, bh.boomDmg, { source: bh.source, color: '#e879f9' });
+              damageEnemy(state, e, bh.boomDmg, { source: bh.source, skipDmgMult: !!bh.skipDmgMult, color: '#e879f9' });
             }
           }
           state.blackholes.splice(i, 1);
@@ -3571,7 +3630,7 @@ window.CombatSystem = (() => {
               if (b.isEvo) {
                 b.phase = 'hover';
                 b.phaseTimer = 0.80;
-                b.hoverTick = 0.16;
+                b.hoverTick = 0.20;
                 b.vx = 0;
                 b.vy = 0;
               } else {
@@ -3581,9 +3640,9 @@ window.CombatSystem = (() => {
             }
           } else if (b.phase === 'hover') {
             b.phaseTimer -= dt;
-            b.hoverTick = (b.hoverTick || 0.16) - dt;
+            b.hoverTick = (b.hoverTick || 0.20) - dt;
             if (b.hoverTick <= 0) {
-              b.hoverTick = 0.16;
+              b.hoverTick = 0.20;
               if (b.hitSet) b.hitSet.clear();
             }
             if (b.phaseTimer <= 0) {
@@ -3748,11 +3807,12 @@ window.CombatSystem = (() => {
               b.hitSet.add(e);
               damageEnemy(state, e, b.dmg, {
                 source: b.source, color: b.color,
+                skipDmgMult: !!b.skipDmgMult,
                 fragDepth: b.fragDepth,
                 bonusCrit: b.bonusCrit || 0
               });
               if (b.kind === 'plague_needle' && !e.dead) {
-                const stScale = 1 + (Math.max(1, state.stage) - 1) * 0.14;
+                const stScale = 1 + (Math.max(1, state.stage) - 1) * 0.095;
                 for (let ps = 0; ps < 5; ps++) {
                   applyStatus(state, e, 'poison', 5.0, { dps: 13 * stScale * state.stats.dmgMult }, ps);
                 }
@@ -4059,7 +4119,7 @@ window.CombatSystem = (() => {
       pattern = boss.patterns[boss.patternIdx % boss.patterns.length];
       boss.patternIdx++;
     }
-    boss.patternCd = boss.phase2 ? 2.05 : Math.max(1.85, 2.9 - state.stage * 0.014);
+    boss.patternCd = boss.phase2 ? 1.65 : Math.max(1.50, 2.55 - state.stage * 0.015);
     const bDmg = boss.dmg * 0.82;
 
     if (pattern === 'ring') {

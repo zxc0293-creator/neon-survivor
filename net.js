@@ -31,9 +31,9 @@ window.NetClient = (() => {
   const EMPTY_STATUS = Object.freeze({});
   const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-  const FX_TYPES = ['explosion', 'shockwave', 'frost', 'slam', 'ring', 'thunder', 'slash', 'flame_cone', 'frost_beam', 'lightning'];
+  const FX_TYPES = ['explosion', 'shockwave', 'frost', 'slam', 'ring', 'thunder', 'slash', 'flame_cone', 'frost_beam', 'lightning', 'nova'];
   const FX_IDX = Object.fromEntries(FX_TYPES.map((k, i) => [k, i]));
-  const FX_COLORS = ['#00f0ff', '#ffd166', '#ff9f1c', '#fb923c', '#ff2a85', '#67e8f9', '#a5f3fc', '#38bdf8', '#4ade80', '#a3e635', '#c084fc', '#f0abfc', '#fde047', '#f472b6', '#ff3b5c'];
+  const FX_COLORS = ['#00f0ff', '#ffd166', '#ff9f1c', '#fb923c', '#ff2a85', '#67e8f9', '#a5f3fc', '#38bdf8', '#4ade80', '#a3e635', '#c084fc', '#f0abfc', '#fde047', '#f472b6', '#ff3b5c', '#e879f9', '#ff6ba9', '#fef08a', '#facc15', '#7dd3fc', '#84cc16', '#34d399'];
   const FX_COL_IDX = Object.fromEntries(FX_COLORS.map((k, i) => [k, i]));
 
   // 빠른 역조회 인덱스 맵
@@ -725,6 +725,8 @@ window.NetClient = (() => {
         flat.push(Math.round(eff.points[i].x), Math.round(eff.points[i].y));
       }
       pendingFxQueue.push([tIdx, ownerId, colIdx, Math.round((eff.width || 2.5) * 10), flat]);
+    } else if (eff.type === 'ring' && eff.r && eff.maxR && eff.r > eff.maxR) {
+      pendingFxQueue.push([tIdx, Math.round(eff.x || 0), Math.round(eff.y || 0), Math.round(eff.maxR), ownerId, colIdx, Math.round(eff.r)]);
     } else {
       pendingFxQueue.push([tIdx, Math.round(eff.x || 0), Math.round(eff.y || 0), Math.round(eff.maxR || eff.r || 60), ownerId, colIdx]);
     }
@@ -763,8 +765,15 @@ window.NetClient = (() => {
         width: (row[3] || 25) / 10, life: 0.20, maxLife: 0.20, _localOnly: true
       };
     }
+    if (type === 'thunder') {
+      return {
+        type, x: row[1], y: row[2], r: row[3] || 64, maxR: row[3] || 64,
+        ownerId: row[4], color: FX_COLORS[row[5]] || '#fef08a',
+        life: 0.28, maxLife: 0.28, _localOnly: true
+      };
+    }
     return {
-      type, x: row[1], y: row[2], r: 14, maxR: row[3],
+      type, x: row[1], y: row[2], r: row[6] !== undefined ? row[6] : 14, maxR: row[3],
       ownerId: row[4], color: FX_COLORS[row[5]] || '#00f0ff',
       life: type === 'shockwave' ? 0.38 : 0.28,
       maxLife: type === 'shockwave' ? 0.38 : 0.28,
@@ -799,6 +808,8 @@ window.NetClient = (() => {
   function packSnapshot(state) {
     const biomeIdx = window.GAME_DATA.getBiomeIndexForStage(state.stage);
     const packNow = performance.now();
+    const comboRatio = clamp((state.combo ? state.combo.count : 0) / (CONFIG.COMBO_MAX || 50), 0, 1);
+    const comboSpd = 1 + comboRatio * (CONFIG.COMBO_MAX_SPD || 0.15);
     const pl = state.players.map(p => {
       let flags = 0;
       if (p.shieldReady) flags |= 1;
@@ -810,6 +821,9 @@ window.NetClient = (() => {
       const ackTime = p.lastInputCt
         ? p.lastInputCt + Math.min(450, Math.max(0, Math.round(packNow - (p.lastInputRecvAt || packNow))))
         : 0;
+      const effMoveSpd = ((p.stats && p.stats.moveSpeed) || CONFIG.PLAYER_BASE_SPEED)
+        * ((p.skillSpeedTimer || 0) > 0 ? 1.35 : 1.0)
+        * comboSpd;
       return [
         p.id,
         Math.round(p.x),
@@ -826,7 +840,7 @@ window.NetClient = (() => {
         p.revivingCount || 0,
         sk ? Math.round((sk.cd || 0) * 10) : 0,
         sk ? Math.round((sk.maxCd || 8) * 10) : 80,
-        Math.round((p.stats && p.stats.moveSpeed) || CONFIG.PLAYER_BASE_SPEED),
+        Math.round(effMoveSpd),
         ackTime,
         SKIN_IDX[p.skinId] ?? 0
       ];
@@ -1314,8 +1328,23 @@ window.NetClient = (() => {
           p.facingY = localMove.dy / len;
         }
         const spd = (p._moveSpd || CONFIG.PLAYER_BASE_SPEED) * feverSpd;
-        const stepX = localMove.dx * spd * dt;
-        const stepY = localMove.dy * spd * dt;
+        const targetVx = localMove.dx * spd;
+        const targetVy = localMove.dy * spd;
+        const isIce = state.biome && state.biome.gimmick === 'ice_slide';
+        let predVx = targetVx;
+        let predVy = targetVy;
+        if (isIce) {
+          const smooth = Math.min(1, dt * 5.2);
+          p._iceVx = (p._iceVx || 0) + (targetVx - (p._iceVx || 0)) * smooth;
+          p._iceVy = (p._iceVy || 0) + (targetVy - (p._iceVy || 0)) * smooth;
+          predVx = p._iceVx;
+          predVy = p._iceVy;
+        } else {
+          p._iceVx = targetVx;
+          p._iceVy = targetVy;
+        }
+        const stepX = predVx * dt;
+        const stepY = predVy * dt;
         p.x = clamp(p.x + stepX, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
         p.y = clamp(p.y + stepY, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
 

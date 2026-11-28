@@ -7,9 +7,9 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>네온 코어 서바이버 v6.6</title>
+  <title>네온 코어 서바이버 v6.61</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=6.6" />
+  <link rel="stylesheet" href="style.css?v=6.61" />
 </head>
 <body>
   <!-- 메인 게임 캔버스 -->
@@ -115,7 +115,7 @@
   <div id="startOverlay" class="overlay">
     <div class="modal start-modal">
       <div class="lobby-topbar">
-        <div class="title-kicker">CO-OP EDITION // v6.5</div>
+        <div class="title-kicker">CO-OP EDITION // v6.61</div>
         <div class="core-wallet">💠 보유 코어 <strong id="lobbyCoreText">0</strong></div>
       </div>
 
@@ -324,6 +324,11 @@
 
       <div id="victoryStats" class="stats-grid"></div>
 
+      <div id="victoryCoopMvp" class="build-section hidden">
+        <h3>👑 협동 팀원 기여도 · MVP</h3>
+        <div id="victoryCoopMvpList" class="coop-mvp-grid"></div>
+      </div>
+
       <div class="build-section">
         <h3>무기 · 상태이상 · 원소 반응 딜량 미터기</h3>
         <div id="victoryDamageMeter" class="damage-meter"></div>
@@ -354,6 +359,11 @@
       <h2>CORE DESTROYED</h2>
       <div id="gameoverCoresEarned" class="core-reward-box"></div>
       <div id="gameoverStats" class="stats-grid"></div>
+
+      <div id="gameoverCoopMvp" class="build-section hidden">
+        <h3>👑 협동 팀원 기여도 · MVP</h3>
+        <div id="gameoverCoopMvpList" class="coop-mvp-grid"></div>
+      </div>
 
       <div class="build-section">
         <h3>무기 · 상태이상 · 원소 반응 딜량 미터기</h3>
@@ -471,12 +481,12 @@
     </div>
   </div>
 
-  <!-- Supabase JS v2 CDN + 게임 스크립트 (v6.6 캐시 무효화 쿼리) -->
+  <!-- Supabase JS v2 CDN + 게임 스크립트 (v6.61 캐시 무효화 쿼리) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="data.js?v=6.6"></script>
-  <script src="audio.js?v=6.6"></script>
-  <script src="net.js?v=6.6"></script>
-  <script src="combat.js?v=6.6"></script>
-  <script src="engine.js?v=6.6"></script>
+  <script src="data.js?v=6.61"></script>
+  <script src="audio.js?v=6.61"></script>
+  <script src="net.js?v=6.61"></script>
+  <script src="combat.js?v=6.61"></script>
+  <script src="engine.js?v=6.61"></script>
 </body>
 </html>

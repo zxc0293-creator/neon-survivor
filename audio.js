@@ -184,20 +184,22 @@ window.SoundEngine = (() => {
   });
 
   // =========================================================
-  // HUD 자동 동기화 (engine.js 수정 없이 바이옴·피버 실시간 감지)
+  // HUD 자동 동기화 (engine.js 수정 없이 바이옴·피버 실시간 감지 · DOM 캐싱)
   // =========================================================
+  let cachedBiomePill = null;
+  let cachedFeverWrap = null;
   function syncEnvironmentFromHud() {
-    const pill = document.getElementById('biomePill');
-    if (pill && pill.textContent) {
-      const t = pill.textContent;
+    if (!cachedBiomePill) cachedBiomePill = document.getElementById('biomePill');
+    if (cachedBiomePill && cachedBiomePill.textContent) {
+      const t = cachedBiomePill.textContent;
       if (t.includes('빙결')) currentBiome = 'cryo_sector';
       else if (t.includes('발전소')) currentBiome = 'volt_foundry';
       else if (t.includes('늪지')) currentBiome = 'toxic_mire';
       else if (t.includes('심연')) currentBiome = 'void_eclipse';
       else currentBiome = 'neon_grid';
     }
-    const fw = document.getElementById('feverWrap');
-    feverActive = !!(fw && fw.classList.contains('active'));
+    if (!cachedFeverWrap) cachedFeverWrap = document.getElementById('feverWrap');
+    feverActive = !!(cachedFeverWrap && cachedFeverWrap.classList.contains('active'));
   }
 
   // =========================================================

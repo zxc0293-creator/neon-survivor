@@ -2181,6 +2181,81 @@ html, body {
   opacity: 0.52;
   color: #94a3b8;
 }
+.coop-chip.linked {
+  box-shadow: 0 0 8px rgba(0, 240, 255, 0.45);
+}
+
+/* v6.61 협동 결과창 MVP / 팀원 기여도 비교표 */
+.coop-mvp-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 7px;
+  padding: 9px;
+  border-radius: 11px;
+  background: rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.coop-mvp-card {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 48, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.coop-mvp-card.is-mvp {
+  background: linear-gradient(145deg, rgba(55, 39, 8, 0.88), rgba(15, 23, 48, 0.94));
+  border-color: var(--gold);
+  box-shadow: 0 0 14px rgba(255, 209, 102, 0.24);
+}
+.coop-mvp-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.coop-mvp-who {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff;
+}
+.coop-mvp-badge {
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  background: rgba(255, 209, 102, 0.24);
+  border: 1px solid var(--gold);
+  color: #ffe58f;
+}
+.coop-mvp-stats {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}
+.coop-mvp-stats strong {
+  color: #fff;
+}
+.coop-mvp-bar-bg {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.coop-mvp-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #00d2ff, #ffd166);
+}
 
 .coop-pick-status {
   margin: 6px auto 4px;

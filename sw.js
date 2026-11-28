@@ -1,17 +1,17 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.5 - Service Worker (sw.js)
+   NEON CORE SURVIVOR v6.61 - Service Worker (sw.js)
    네트워크 우선(최신 업데이트 즉시 반영) + 오프라인 캐시 폴백
    ========================================================= */
-const CACHE_NAME = 'neon-survivor-v6.6';
+const CACHE_NAME = 'neon-survivor-v6.61';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './style.css?v=6.6',
-  './data.js?v=6.6',
-  './audio.js?v=6.6',
-  './net.js?v=6.6',
-  './combat.js?v=6.6',
-  './engine.js?v=6.6',
+  './style.css?v=6.61',
+  './data.js?v=6.61',
+  './audio.js?v=6.61',
+  './net.js?v=6.61',
+  './combat.js?v=6.61',
+  './engine.js?v=6.61',
   './manifest.json',
   './assets/skins/musashi.png',
   './assets/skins/nabi.png',
@@ -53,6 +53,10 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html')))
+      .catch(() => caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        if (event.request.mode === 'navigate') return caches.match('./index.html');
+        return new Response('', { status: 504, statusText: 'Offline' });
+      }))
   );
 });

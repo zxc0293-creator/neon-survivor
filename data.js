@@ -1,5 +1,5 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.5 - Master Data Table (data.js)
+   NEON CORE SURVIVOR v6.61 - Master Data Table (data.js)
    5+5 슬롯 / 10분 60스테이지 템포 / 단일 직관 패시브 32종 /
    액티브 스킬 6종 리워크 / 상점 3탭 4티어 해금·봉인 / 올 진화 30종
    ========================================================= */
@@ -11,16 +11,16 @@ window.GAME_DATA = (() => {
     BOSS_INTERVAL: 10,          // 10스테이지마다 보스 출현
     FINAL_STAGE: 60,            // 60스테이지 최종 보스 격파 시 엔딩
     BIOME_STAGES: 12,           // 12스테이지마다 바이옴 전환 (총 5개)
-    BIOME_HP_STEP_MULT: 1.45,   // 새 바이옴 진입 시 잡몹 체력 +45% 계단식 점프
+    BIOME_HP_STEP_MULT: 1.50,   // 새 바이옴 진입 시 잡몹 체력 +50% 계단식 점프
     WAVE_EVENT_INTERVAL: 32,    // 32초마다 웨이브 이벤트 (10분 템포 보정)
     FIELD_OBJECT_INTERVAL: 36,  // 36초마다 보급 포드 / 붉은 제단 출현
-    BOSS_TARGET_FIGHT_SEC: 24,  // 평균 DPS 연동 보스 체력 기준(초)
-    BOSS_DPS_WEIGHT: 0.55,      // 광역 평균 DPS -> 1:1 보스 환산 감쇠 계수
-    BOSS_HP_CAP_MULT: 2.4,      // 보스 최대 체력 상한 배수 (baseHp 기준)
+    BOSS_TARGET_FIGHT_SEC: 28,  // 평균 DPS 연동 보스 체력 기준(초)
+    BOSS_DPS_WEIGHT: 0.68,      // 광역 평균 DPS -> 1:1 보스 환산 감쇠 계수
+    BOSS_HP_CAP_MULT: 3.4,      // 보스 최대 체력 상한 배수 (baseHp 기준)
     BOSS_SHIELD_REGEN_RATIO: 0.20, // 보스 실드 재생 회복 비율 (20%)
     BOSS_SHIELD_REGEN_MAX: 2,      // 보스 실드 재생 전투당 최대 발동 횟수
     DPS_WINDOW_SEC: 12,
-    GLOBAL_DMG_MULT: 0.88,      // v6.4 전역 최종 피해 보정 (-12%)
+    GLOBAL_DMG_MULT: 0.80,      // v6.61 전역 최종 피해 보정 (-20%)
 
     WEAPON_SLOTS_BASE: 5,
     PASSIVE_SLOTS_BASE: 5,
@@ -54,7 +54,7 @@ window.GAME_DATA = (() => {
     FEVER_REACTION_GAIN: 3.5,
     FEVER_GRAZE_GAIN: 4,
     GRAZE_RADIUS: 42,
-    GRAZE_CD_REDUCE: 1.0,
+    GRAZE_CD_REDUCE: 0.65,
 
     ZOOM_DESKTOP: 0.80,
     ZOOM_MOBILE: 0.68,
@@ -65,13 +65,16 @@ window.GAME_DATA = (() => {
     MAX_ENEMIES: 200,
     CURSE_APPEAR_CHANCE: 0.38,
 
-    // v6.0 3인 협동 멀티플레이 설정
+    // v6.0~6.61 3인 협동 멀티플레이 설정
     COOP_MAX_PLAYERS: 3,
     COOP_SCALING: {
       1: { enemyHp: 1.0,  spawnRate: 1.0,  maxEnemies: 1.0,  xpReq: 1.0  },
-      2: { enemyHp: 1.65, spawnRate: 1.30, maxEnemies: 1.15, xpReq: 1.45 },
-      3: { enemyHp: 2.30, spawnRate: 1.55, maxEnemies: 1.25, xpReq: 1.85 }
+      2: { enemyHp: 1.75, spawnRate: 1.30, maxEnemies: 1.15, xpReq: 1.45 },
+      3: { enemyHp: 2.50, spawnRate: 1.55, maxEnemies: 1.25, xpReq: 1.85 }
     },
+    COOP_LINK_RADIUS: 240,
+    COOP_LINK_CDR_BONUS: 0.07,
+    COOP_LINK_FEVER_BONUS: 0.12,
     COOP_DOWN_DURATION: 30.0,
     COOP_REVIVE_TIME: 2.5,
     COOP_REVIVE_RADIUS: 68,
@@ -98,12 +101,12 @@ window.GAME_DATA = (() => {
     hard: {
       id: 'hard',
       name: 'HARD',
-      enemyHpMult: 1.38,
-      enemyDmgMult: 1.30,
-      enemySpdMult: 1.12,
-      spawnMult: 1.18,
+      enemyHpMult: 1.55,
+      enemyDmgMult: 1.45,
+      enemySpdMult: 1.16,
+      spawnMult: 1.20,
       relicChoices: 2,
-      coreMult: 1.65
+      coreMult: 1.75
     }
   };
 
@@ -117,11 +120,11 @@ window.GAME_DATA = (() => {
     const biomeIdx = getBiomeIndexForStage(stage);
     const biomeHpMult = Math.pow(CONFIG.BIOME_HP_STEP_MULT, biomeIdx);
     return {
-      hpMult:     Math.pow(1 + min * 0.54, 1.45) * biomeHpMult * diff.enemyHpMult,
-      bossHpMult: Math.pow(1 + min * 0.63, 1.50) * diff.enemyHpMult,
+      hpMult:     Math.pow(1 + min * 0.62, 1.45) * biomeHpMult * diff.enemyHpMult,
+      bossHpMult: Math.pow(1 + min * 0.72, 1.50) * diff.enemyHpMult,
       biomeHpMult,
-      dmgMult:    Math.pow(1 + min * 0.33, 1.30) * diff.enemyDmgMult,
-      spdMult:    Math.min(diffId === 'hard' ? 2.15 : 1.95, Math.pow(1 + min * 0.112, 1.20) * diff.enemySpdMult)
+      dmgMult:    Math.pow(1 + min * 0.40, 1.30) * diff.enemyDmgMult,
+      spdMult:    Math.min(diffId === 'hard' ? 2.25 : 2.05, Math.pow(1 + min * 0.118, 1.20) * diff.enemySpdMult)
     };
   }
 
@@ -256,10 +259,10 @@ window.GAME_DATA = (() => {
       name: '전격 방벽',
       shortName: '전격방벽',
       icon: '💥',
-      elementLabel: '🛡️ 1.2초 무적 · 전 화면 탄막 소거',
+      elementLabel: '🛡️ 0.9초 무적 · 전 화면 탄막 소거',
       cd: 9.0,
       color: '#00f0ff',
-      desc: '화면 전체 적 탄환 소거 · 1.2초 무적 & 이속 +35% · 보스 실드 2.5배 + ⚡ 감전'
+      desc: '화면 전체 적 탄환 소거 · 0.9초 무적 & 이속 +35% · 보스 실드 2.5배 + ⚡ 감전'
     },
     {
       id: 'sk_cryostop',
@@ -610,7 +613,7 @@ window.GAME_DATA = (() => {
       desc: '타격 시 ❄️ 냉기(감속) 부여 · 감속률 강화' },
     { id: 'chain_reactor', name: '연쇄 반응기', icon: '⚗️', category: 'status', slotType: 'passive', maxLv: 5,
       tier: 4, unlockCost: 1100, tags: ['fire', 'volt', 'ice', 'poison'],
-      desc: '원소 반응 시 주변 적에게 55% 연쇄 폭발 전파' }
+      desc: '원소 반응 시 주변 1~3기에게 55% 연쇄 폭발 전파 (레벨당 전파 수 ↑)' }
   ];
 
   // =========================================================
@@ -948,7 +951,7 @@ window.GAME_DATA = (() => {
       'boomerang', 'rail'
     ],
     ebColors: ['#ff2a85', '#ff3b6b', '#f472b6', '#fb7185', '#f97316', '#c084fc', '#ffd166', '#ff4d8d', '#00f5d4', '#38bdf8'],
-    zoneTypes: ['hellfire', 'napalm', 'poison', 'fire_trail', 'phoenix_wake', 'venom_pool', 'blackhole'],
+    zoneTypes: ['hellfire', 'napalm', 'poison', 'hazard', 'fire_trail', 'phoenix_wake', 'venom_pool', 'blackhole'],
     summonTypes: ['drone', 'wisp', 'spider', 'turret', 'pylon', 'clone', 'orbital', 'mine', 'sentinel'],
     fieldObjTypes: ['supply_pod', 'red_altar'],
     pickupTypes: ['heal', 'magnet'],
@@ -991,14 +994,27 @@ window.GAME_DATA = (() => {
     }).join(' / ');
   }
 
-  function getEvolutionHint(upgradeId, discoveredEvos = {}) {
+  function getEvolutionHint(upgradeId, discoveredEvos = {}, ownedUpgrades = null, evoDiscount = 0) {
     const matches = EVOLUTIONS.filter(e => e.weapon === upgradeId || e.passive === upgradeId);
     if (!matches.length) return '';
     return matches.map(e => {
-      const partnerId = e.weapon === upgradeId ? e.passive : e.weapon;
+      const isWeapon = e.weapon === upgradeId;
+      const partnerId = isWeapon ? e.passive : e.weapon;
       const partner = UPGRADE_MAP[partnerId];
       const resultName = discoveredEvos[e.id] ? e.name : '???';
-      return `★ 진화: + ${partner ? partner.name : partnerId} → ${resultName}`;
+      let partnerProg = '';
+      if (ownedUpgrades) {
+        const curPartnerLv = ownedUpgrades[partnerId] || 0;
+        const reqPartnerLv = isWeapon ? Math.max(1, (e.passiveReq || 3) - (evoDiscount || 0)) : (e.weaponReq || 5);
+        if (curPartnerLv >= reqPartnerLv) {
+          partnerProg = ` [✓ Lv.${curPartnerLv}/${reqPartnerLv}]`;
+        } else if (curPartnerLv > 0) {
+          partnerProg = ` [보유 Lv.${curPartnerLv}/${reqPartnerLv}]`;
+        } else {
+          partnerProg = ' [미보유]';
+        }
+      }
+      return `★ 진화: + ${partner ? partner.name : partnerId}${partnerProg} → ${resultName}`;
     }).join(' / ');
   }
 
