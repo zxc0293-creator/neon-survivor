@@ -986,10 +986,10 @@
       screenFlash: null,
 
       spawnTimer: 0.4,
-      eliteTimer: 26,
+      eliteTimer: 18,
       waveEventTimer: CONFIG.WAVE_EVENT_INTERVAL,
       waveEventIndex: 0,
-      fieldObjTimer: 32,
+      fieldObjTimer: 22,
       biomeGimmickTimer: 4.0,
       orbitalAngle: 0,
       maxBonuses: localP.maxBonuses,
@@ -1475,7 +1475,7 @@
         icon: '👑',
         title: `황금 보급 (x${st.goldenSupplyCount})`,
         tag: '유물 상한 보상',
-        desc: `모든 무기 공격력 영구 +${st.goldenSupplyCount * 15}%`
+        desc: `모든 무기 공격력 영구 +${st.goldenSupplyCount * 6}%`
       });
     }
 
@@ -1637,29 +1637,46 @@
       state.maxBonuses = { dmgMult: 0, critDmg: 0, reactionDmg: 0, maxHpAdd: 0, moveSpeedMult: 0, cdrAdd: 0, luckAdd: 0 };
     }
     const mb = state.maxBonuses;
+    const caps = CONFIG.MAX_BONUS_CAPS || {
+      dmgMult: 0.25, critDmg: 0.40, reactionDmg: 0.40,
+      maxHpAdd: 100, moveSpeedMult: 0.20, cdrAdd: 0.10, luckAdd: 0.30
+    };
     state.maxBonusCount = (state.maxBonusCount || 0) + 1;
 
     if (bonusDef.id === 'max_firepower') {
-      mb.dmgMult += 0.08;
-      mb.critDmg += 0.10;
+      const wasCapped = (mb.dmgMult || 0) >= caps.dmgMult - 1e-6 && (mb.critDmg || 0) >= caps.critDmg - 1e-6;
+      mb.dmgMult = Math.min(caps.dmgMult, (mb.dmgMult || 0) + 0.025);
+      mb.critDmg = Math.min(caps.critDmg, (mb.critDmg || 0) + 0.04);
       Combat.recomputeStats(state);
+      if (wasCapped) {
+        const heal = Math.round(state.player.maxHp * 0.10);
+        state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
+      }
     } else if (bonusDef.id === 'max_resonance') {
-      mb.reactionDmg += 0.12;
+      mb.reactionDmg = Math.min(caps.reactionDmg, (mb.reactionDmg || 0) + 0.04);
       Combat.recomputeStats(state);
-      Combat.addFever(state, 50, true);
+      Combat.addFever(state, 20, true);
     } else if (bonusDef.id === 'max_nanorepair') {
-      mb.maxHpAdd += 20;
+      mb.maxHpAdd = Math.min(caps.maxHpAdd, (mb.maxHpAdd || 0) + 8);
       Combat.recomputeStats(state);
-      const heal = Math.round(state.player.maxHp * 0.40);
+      const heal = Math.round(state.player.maxHp * 0.20);
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
       if (state.activeSkills) {
-        for (const sk of state.activeSkills) sk.cd = 0;
+        for (const sk of state.activeSkills) {
+          sk.cd = Math.max(0, sk.cd - (sk.maxCd || 8) * 0.30);
+        }
       }
     } else if (bonusDef.id === 'max_overdrive') {
-      mb.moveSpeedMult += 0.05;
-      mb.cdrAdd += 0.03;
-      mb.luckAdd += 0.08;
+      const wasCapped = (mb.moveSpeedMult || 0) >= caps.moveSpeedMult - 1e-6
+        && (mb.cdrAdd || 0) >= caps.cdrAdd - 1e-6
+        && (mb.luckAdd || 0) >= caps.luckAdd - 1e-6;
+      mb.moveSpeedMult = Math.min(caps.moveSpeedMult, (mb.moveSpeedMult || 0) + 0.02);
+      mb.cdrAdd = Math.min(caps.cdrAdd, (mb.cdrAdd || 0) + 0.01);
+      mb.luckAdd = Math.min(caps.luckAdd, (mb.luckAdd || 0) + 0.03);
       Combat.recomputeStats(state);
+      if (wasCapped) {
+        Combat.addFever(state, 15, true);
+      }
     }
 
     Sound.play('pickup');
@@ -1809,7 +1826,27 @@
         hintText = `⚠ 패널티: ${item.data.penalty}`;
       } else if (item.kind === 'max_bonus') {
         meta = CATEGORY_META.max_bonus;
-        lvlText = 'MAX BONUS';
+        const mb = state.maxBonuses || {};
+        const caps = CONFIG.MAX_BONUS_CAPS || {};
+        if (item.data.id === 'max_firepower') {
+          const cur = Math.round((mb.dmgMult || 0) * 1000) / 10;
+          const cap = Math.round((caps.dmgMult || 0.25) * 100);
+          lvlText = cur >= cap ? 'MAX CAP' : `+${cur}% / ${cap}%`;
+        } else if (item.data.id === 'max_resonance') {
+          const cur = Math.round((mb.reactionDmg || 0) * 100);
+          const cap = Math.round((caps.reactionDmg || 0.40) * 100);
+          lvlText = cur >= cap ? 'MAX CAP' : `+${cur}% / ${cap}%`;
+        } else if (item.data.id === 'max_nanorepair') {
+          const cur = Math.round(mb.maxHpAdd || 0);
+          const cap = caps.maxHpAdd || 100;
+          lvlText = cur >= cap ? 'MAX CAP' : `+${cur} / ${cap} HP`;
+        } else if (item.data.id === 'max_overdrive') {
+          const cur = Math.round((mb.cdrAdd || 0) * 100);
+          const cap = Math.round((caps.cdrAdd || 0.10) * 100);
+          lvlText = cur >= cap ? 'MAX CAP' : `-${cur}% / ${cap}% CD`;
+        } else {
+          lvlText = 'MAX BONUS';
+        }
       } else {
         meta = CATEGORY_META[item.data.category] || CATEGORY_META.attack;
         const cur = state.upgrades[item.data.id] || 0;
@@ -1936,7 +1973,7 @@
         }
         if (isLocalViewer) {
           Sound.play('evolution');
-          showBanner('👑 황금 보급! 공격력 +15% · 체력 100% 회복 · 스킬 쿨 초기화!', 'evo');
+          showBanner('👑 황금 보급! 공격력 +6% · 체력 100% 회복 · 스킬 쿨 초기화!', 'evo');
         }
       } else {
         state.relics[r.id] = (state.relics[r.id] || 0) + 1;
@@ -1979,7 +2016,8 @@
           pa: passives,
           ps: pl.stats.passiveSlots,
           upg: { ...pl.upgrades },
-          evo: { ...pl.evolutions }
+          evo: { ...pl.evolutions },
+          mb: { ...(pl.maxBonuses || {}) }
         };
       });
     }
@@ -2404,7 +2442,7 @@
         for (const sk of state.activeSkills) sk.cd = 0;
       }
       Sound.play('evolution');
-      showBanner('👑 황금 보급! 공격력 +15% · 체력 100% 회복 · 스킬 쿨 초기화!', 'evo');
+      showBanner('👑 황금 보급! 공격력 +6% · 체력 100% 회복 · 스킬 쿨 초기화!', 'evo');
     } else {
       state.relics[r.id] = (state.relics[r.id] || 0) + 1;
       if (r.id === 'relic_reroll') {
@@ -2462,7 +2500,7 @@
       r: def.r, hp, maxHp: hp, shield, maxShield: shield,
       spd: def.spd * scale.spdMult * worldMods.enemySpdMult,
       dmg: Math.round(def.dmg * scale.dmgMult * worldMods.enemyDmgMult),
-      xp: def.xp + Math.floor(state.stage * 0.55),
+      xp: def.xp + Math.floor(state.stage * 0.42),
       color: def.color, shape: def.shape, ai: def.ai || null,
       isElite: !!def.isElite,
       shootCd: def.shootCd ? def.shootCd * (0.65 + Math.random() * 0.6) : 0,
@@ -2776,7 +2814,7 @@
 
     state.eliteTimer -= dt;
     if (state.eliteTimer <= 0) {
-      state.eliteTimer = Math.max(15, 29 - state.stage * 0.32);
+      state.eliteTimer = Math.max(10, 20 - state.stage * 0.22);
       spawnEnemy('elite');
     }
 
@@ -5369,8 +5407,11 @@
         if (localP) {
           localP.rerolls = mine.r;
           localP.banishes = mine.b;
-          if (mine.upg) localP.upgrades = { ...mine.upg };
-          if (mine.evo) localP.evolutions = { ...mine.evo };
+          if (mine.upg) { localP.upgrades = { ...mine.upg }; state.upgrades = localP.upgrades; }
+          if (mine.evo) { localP.evolutions = { ...mine.evo }; state.evolutions = localP.evolutions; }
+          if (mine.mb) { localP.maxBonuses = { ...mine.mb }; state.maxBonuses = localP.maxBonuses; }
+          if (mine.ws && localP.stats) localP.stats.weaponSlots = mine.ws;
+          if (mine.ps && localP.stats) localP.stats.passiveSlots = mine.ps;
           Combat.bindPlayerContext(state, localP);
         }
         state.rerolls = mine.r;

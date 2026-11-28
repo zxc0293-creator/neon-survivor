@@ -385,21 +385,30 @@ window.CombatSystem = (() => {
     const mlv = (id) => meta[id] || 0;
     const rlv = (id) => state.relics[id] || 0;
 
-    let dmgMult = 1.0 + mlv('meta_dmg') * 0.06 + (mb.dmgMult || 0) + (state.goldenSupplyCount || 0) * 0.15;
-    let cdrAdd = (cs.cdrAdd || 0) + lv('booster') * 0.05 + lv('cd_accel') * 0.07 + (mb.cdrAdd || 0);
-    let moveSpeedMult = 1.0 + (cs.moveSpeedMult || 0) + mlv('meta_spd') * 0.05 + lv('booster') * 0.11 + (mb.moveSpeedMult || 0);
-    let maxHp = CONFIG.PLAYER_BASE_HP + (cs.maxHpAdd || 0) + mlv('meta_hp') * 15 + lv('armor') * 25 + (mb.maxHpAdd || 0);
+    const caps = CONFIG.MAX_BONUS_CAPS || {};
+    const mbDmg = Math.min(caps.dmgMult ?? 0.25, mb.dmgMult || 0);
+    const mbCritDmg = Math.min(caps.critDmg ?? 0.40, mb.critDmg || 0);
+    const mbReaction = Math.min(caps.reactionDmg ?? 0.40, mb.reactionDmg || 0);
+    const mbMaxHp = Math.min(caps.maxHpAdd ?? 100, mb.maxHpAdd || 0);
+    const mbMoveSpd = Math.min(caps.moveSpeedMult ?? 0.20, mb.moveSpeedMult || 0);
+    const mbCdr = Math.min(caps.cdrAdd ?? 0.10, mb.cdrAdd || 0);
+    const mbLuck = Math.min(caps.luckAdd ?? 0.30, mb.luckAdd || 0);
+
+    let dmgMult = 1.0 + mlv('meta_dmg') * 0.06 + mbDmg + (state.goldenSupplyCount || 0) * 0.06;
+    let cdrAdd = (cs.cdrAdd || 0) + lv('booster') * 0.05 + lv('cd_accel') * 0.07 + mbCdr;
+    let moveSpeedMult = 1.0 + (cs.moveSpeedMult || 0) + mlv('meta_spd') * 0.05 + lv('booster') * 0.11 + mbMoveSpd;
+    let maxHp = CONFIG.PLAYER_BASE_HP + (cs.maxHpAdd || 0) + mlv('meta_hp') * 15 + lv('armor') * 25 + mbMaxHp;
     let armorDr = (cs.armorDrAdd || 0) + lv('armor') * 0.08;
     let regen = lv('regen') * 1.6;
     let regenMult = 1.0;
     let critChance = 0.06 + (cs.critAdd || 0) + lv('crit') * 0.07 + lv('luck') * 0.05;
-    let critMult = 1.65 + lv('crit') * 0.20 + (mb.critDmg || 0);
+    let critMult = 1.65 + lv('crit') * 0.20 + mbCritDmg;
     let areaMult = 1.0 + (cs.areaMult || 0);
     let statusMult = 1.0 + (cs.statusMult || 0);
-    let reactionDmgMult = 1.0 + (cs.statusMult || 0) + lv('chain_reactor') * 0.10 + (mb.reactionDmg || 0);
+    let reactionDmgMult = 1.0 + (cs.statusMult || 0) + lv('chain_reactor') * 0.10 + mbReaction;
     let pickupMult = 1.0 + lv('magnet') * 0.35;
-    let xpMult = 1.0 + (cs.xpMult || 0) + mlv('meta_xp') * 0.08 + lv('xpamp') * 0.22;
-    let luck = (cs.luckAdd || 0) + lv('luck') * 0.14 + (mb.luckAdd || 0);
+    let xpMult = 1.0 + (cs.xpMult || 0) + mlv('meta_xp') * 0.08 + lv('xpamp') * 0.16;
+    let luck = (cs.luckAdd || 0) + lv('luck') * 0.14 + mbLuck;
     let bossDmgMult = 1.0;
     let shieldDmgMult = 1.0;
     let evoDmgMult = 1.0;
@@ -420,21 +429,21 @@ window.CombatSystem = (() => {
     const sumOverLv = lv('tag_summon_over');
     const elemLv = lv('tag_elemental');
 
-    const projDmgMult = 1.0 + (cs.projDmgMult || 0) + ballisticsLv * 0.15;
+    const projDmgMult = 1.0 + (cs.projDmgMult || 0) + ballisticsLv * 0.12;
     const projSizeMult = 1.0 + ballisticsLv * 0.10;
     const projSpeedMult = 1.0 + ballisticsLv * 0.10;
-    const meleeDmgMult = 1.0 + (cs.meleeDmgMult || 0) + meleeLv * 0.18;
+    const meleeDmgMult = 1.0 + (cs.meleeDmgMult || 0) + meleeLv * 0.14;
     const meleeAreaMult = 1.0 + meleeLv * 0.14;
     const meleeKnockMult = 1.0 + meleeLv * 0.20;
     const aoeAreaMult = 1.0 + aoeLv * 0.14;
-    const aoeDmgMult = 1.0 + aoeLv * 0.12;
-    const summonDmgMult = 1.0 + (cs.summonDmgMult || 0) + sumCmdLv * 0.20;
+    const aoeDmgMult = 1.0 + aoeLv * 0.10;
+    const summonDmgMult = 1.0 + (cs.summonDmgMult || 0) + sumCmdLv * 0.15;
     const summonCdMult = 1 / (1 + sumCmdLv * 0.12);
     const summonCountAdd = Math.ceil(sumOverLv / 2);
     const summonDurMult = 1.0 + sumOverLv * 0.18;
     const summonCritAdd = sumOverLv * 0.06;
-    const elemDmgMult = 1.0 + elemLv * 0.14;
-    reactionDmgMult += elemLv * 0.18;
+    const elemDmgMult = 1.0 + elemLv * 0.11;
+    reactionDmgMult += elemLv * 0.14;
 
     let weaponSlots = CONFIG.WEAPON_SLOTS_BASE;
     let passiveSlots = CONFIG.PASSIVE_SLOTS_BASE;
@@ -502,7 +511,7 @@ window.CombatSystem = (() => {
       resonanceCount = Math.max(roleCounts.melee, roleCounts.summon, roleCounts.projectile, roleCounts.aoe);
       if (resonanceCount > 0) {
         resonanceTags = roleTags.filter(rt => roleCounts[rt] === resonanceCount);
-        resonanceBonus = resonanceCount * 0.08 * rlv('relic_resonance');
+        resonanceBonus = resonanceCount * 0.07 * rlv('relic_resonance');
       }
     }
 
@@ -1059,6 +1068,7 @@ window.CombatSystem = (() => {
       dmg *= (1 + enemy.status.mark.bonus);
     }
 
+    dmg *= (CONFIG.GLOBAL_DMG_MULT || 1);
     dmg = Math.max(1, Math.round(dmg));
     enemy.hitFlash = 0.12;
     enemy.hitScale = isCrit ? 1.26 : 1.15;

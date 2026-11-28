@@ -1,17 +1,17 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.3 - Service Worker (sw.js)
+   NEON CORE SURVIVOR v6.4 - Service Worker (sw.js)
    네트워크 우선(최신 업데이트 즉시 반영) + 오프라인 캐시 폴백
    ========================================================= */
-const CACHE_NAME = 'neon-survivor-v6.3';
+const CACHE_NAME = 'neon-survivor-v6.4';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './style.css?v=6.3',
-  './data.js?v=6.3',
-  './audio.js?v=6.3',
-  './net.js?v=6.3',
-  './combat.js?v=6.3',
-  './engine.js?v=6.3',
+  './style.css?v=6.4',
+  './data.js?v=6.4',
+  './audio.js?v=6.4',
+  './net.js?v=6.4',
+  './combat.js?v=6.4',
+  './engine.js?v=6.4',
   './manifest.json'
 ];
 

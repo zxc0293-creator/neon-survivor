@@ -1,34 +1,46 @@
 /* =========================================================
-   NEON CORE SURVIVOR v5.4 - Master Data Table (data.js)
-   4+4 슬롯 / 4인 파일럿 리밸런스 / 저주 6종 / 유물 9종+황금 보급 /
-   만렙 3택 보너스 / 상점 3탭 4티어 해금·봉인 / 올 진화 26종
+   NEON CORE SURVIVOR v6.4 - Master Data Table (data.js)
+   5+5 슬롯 / 10분 60스테이지 템포 / 만렙 보너스 너프·상한 /
+   전체 화력 리밸런스 / 상점 3탭 4티어 해금·봉인 / 올 진화 26종
    ========================================================= */
 
 window.GAME_DATA = (() => {
   const CONFIG = {
     WORLD_SIZE: 3000,
-    STAGE_DURATION: 15,         // 15초마다 스테이지 상승
+    STAGE_DURATION: 10,         // 10초마다 스테이지 상승 (9분 50초에 60스테이지 도달)
     BOSS_INTERVAL: 10,          // 10스테이지마다 보스 출현
     FINAL_STAGE: 60,            // 60스테이지 최종 보스 격파 시 엔딩
     BIOME_STAGES: 12,           // 12스테이지마다 바이옴 전환 (총 5개)
     BIOME_HP_STEP_MULT: 1.45,   // 새 바이옴 진입 시 잡몹 체력 +45% 계단식 점프
-    WAVE_EVENT_INTERVAL: 45,    // 45초마다 웨이브 이벤트
-    FIELD_OBJECT_INTERVAL: 52,  // 52초마다 보급 포드 / 붉은 제단 출현
+    WAVE_EVENT_INTERVAL: 32,    // 32초마다 웨이브 이벤트 (10분 템포 보정)
+    FIELD_OBJECT_INTERVAL: 36,  // 36초마다 보급 포드 / 붉은 제단 출현
     BOSS_TARGET_FIGHT_SEC: 24,  // 평균 DPS 연동 보스 체력 기준(초)
     BOSS_DPS_WEIGHT: 0.55,      // 광역 평균 DPS -> 1:1 보스 환산 감쇠 계수
     BOSS_HP_CAP_MULT: 2.4,      // 보스 최대 체력 상한 배수 (baseHp 기준)
     BOSS_SHIELD_REGEN_RATIO: 0.20, // 보스 실드 재생 회복 비율 (20%)
     BOSS_SHIELD_REGEN_MAX: 2,      // 보스 실드 재생 전투당 최대 발동 횟수
     DPS_WINDOW_SEC: 12,
+    GLOBAL_DMG_MULT: 0.88,      // v6.4 전역 최종 피해 보정 (-12%)
 
-    WEAPON_SLOTS_BASE: 4,
-    PASSIVE_SLOTS_BASE: 4,
+    WEAPON_SLOTS_BASE: 5,
+    PASSIVE_SLOTS_BASE: 5,
     ACTIVE_SKILL_SLOTS: 1,
     BASE_REROLLS: 3,
     BASE_BANISHES: 3,
     MIN_ACTIVE_WEAPONS: 10,
     MIN_ACTIVE_PASSIVES: 10,
     TIER4_SHOP_UNLOCK_REQ: 8,
+
+    // v6.4 만렙 보너스 최대 누적 상한 (무한 인플레이션 차단)
+    MAX_BONUS_CAPS: {
+      dmgMult: 0.25,        // 공격력 최대 +25% (10회)
+      critDmg: 0.40,        // 치명타 피해 최대 +40% (10회)
+      reactionDmg: 0.40,    // 원소 반응 피해 최대 +40% (10회)
+      maxHpAdd: 100,        // 최대 체력 최대 +100 (13회)
+      moveSpeedMult: 0.20,  // 이동 속도 최대 +20% (10회)
+      cdrAdd: 0.10,         // 무기 쿨타임 감소 최대 -10% (10회)
+      luckAdd: 0.30         // 행운 최대 +30% (10회)
+    },
 
     // 킬 콤보
     COMBO_MAX: 50,
@@ -57,8 +69,8 @@ window.GAME_DATA = (() => {
     COOP_MAX_PLAYERS: 3,
     COOP_SCALING: {
       1: { enemyHp: 1.0,  spawnRate: 1.0,  maxEnemies: 1.0,  xpReq: 1.0  },
-      2: { enemyHp: 1.65, spawnRate: 1.30, maxEnemies: 1.15, xpReq: 1.35 },
-      3: { enemyHp: 2.30, spawnRate: 1.55, maxEnemies: 1.25, xpReq: 1.70 }
+      2: { enemyHp: 1.65, spawnRate: 1.30, maxEnemies: 1.15, xpReq: 1.45 },
+      3: { enemyHp: 2.30, spawnRate: 1.55, maxEnemies: 1.25, xpReq: 1.85 }
     },
     COOP_DOWN_DURATION: 30.0,
     COOP_REVIVE_TIME: 2.5,
@@ -105,18 +117,18 @@ window.GAME_DATA = (() => {
     const biomeIdx = getBiomeIndexForStage(stage);
     const biomeHpMult = Math.pow(CONFIG.BIOME_HP_STEP_MULT, biomeIdx);
     return {
-      hpMult:     Math.pow(1 + min * 0.36, 1.45) * biomeHpMult * diff.enemyHpMult,
-      bossHpMult: Math.pow(1 + min * 0.42, 1.50) * diff.enemyHpMult,
+      hpMult:     Math.pow(1 + min * 0.54, 1.45) * biomeHpMult * diff.enemyHpMult,
+      bossHpMult: Math.pow(1 + min * 0.63, 1.50) * diff.enemyHpMult,
       biomeHpMult,
-      dmgMult:    Math.pow(1 + min * 0.22, 1.30) * diff.enemyDmgMult,
-      spdMult:    Math.min(diffId === 'hard' ? 2.15 : 1.95, Math.pow(1 + min * 0.075, 1.20) * diff.enemySpdMult)
+      dmgMult:    Math.pow(1 + min * 0.33, 1.30) * diff.enemyDmgMult,
+      spdMult:    Math.min(diffId === 'hard' ? 2.15 : 1.95, Math.pow(1 + min * 0.112, 1.20) * diff.enemySpdMult)
     };
   }
 
   function getXpForNextLevel(level) {
     const lv = Math.max(1, level);
-    if (lv <= 1) return 30;
-    return Math.round(30 + lv * 24 + Math.pow(lv, 1.72) * 5.8);
+    if (lv <= 1) return 32;
+    return Math.round(32 + lv * 26 + Math.pow(lv, 1.92) * 5.2);
   }
 
   // =========================================================
@@ -448,7 +460,7 @@ window.GAME_DATA = (() => {
       desc: '이동 속도 +11%, 모든 무기 쿨타임 -5%' },
     { id: 'xpamp', name: '경험치 증폭기', icon: '💎', category: 'utility', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0,
-      desc: '모든 경험치 보석 획득량 +22% 증가' },
+      desc: '모든 경험치 보석 획득량 +16% 증가' },
     { id: 'luck', name: '행운 모듈', icon: '🍀', category: 'utility', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0,
       desc: '회복 키트·자석 드롭률 증가, 치명타 확률 +5% 추가' },
@@ -462,22 +474,22 @@ window.GAME_DATA = (() => {
     // --- 신규 태그 특화 패시브 (6종) ---
     { id: 'tag_ballistics', name: '탄도 가속기', icon: '🎯', category: 'utility', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0, tags: ['projectile'],
-      desc: '투사체 무기 공격력 +15%, 투사체 크기·속도 +10%' },
+      desc: '투사체 무기 공격력 +12%, 투사체 크기·속도 +10%' },
     { id: 'tag_melee', name: '근접 오버드라이브', icon: '⚔️', category: 'utility', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0, tags: ['melee'],
-      desc: '근접 무기 공격력 +18%, 범위 +14%, 넉백 강화' },
+      desc: '근접 무기 공격력 +14%, 범위 +14%, 넉백 강화' },
     { id: 'tag_aoe', name: '광역 공명기', icon: '💥', category: 'utility', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0, tags: ['aoe'],
-      desc: '범위 무기 크기 +14%, 피해 +12%' },
+      desc: '범위 무기 크기 +14%, 피해 +10%' },
     { id: 'tag_summon_cmd', name: '군체 지휘관', icon: '🤖', category: 'utility', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0, tags: ['summon'],
-      desc: '소환 무기 공격력 +20%, 연사·소환 속도 +12%' },
+      desc: '소환 무기 공격력 +15%, 연사·소환 속도 +12%' },
     { id: 'tag_summon_over', name: '소환 과부하 코어', icon: '🔋', category: 'utility', slotType: 'passive', maxLv: 5,
       tier: 2, unlockCost: 380, tags: ['summon'],
       desc: '소환 최대 개체수·지속시간(+18%) 증가 + 소환수 치명타 확률 +6%' },
     { id: 'tag_elemental', name: '원소 촉매', icon: '⚗️', category: 'status', slotType: 'passive', maxLv: 5,
       tier: 1, unlockCost: 180, tags: ['fire', 'volt', 'ice', 'poison'],
-      desc: '🔥⚡❄️☠️ 원소 무기 피해 +14%, 원소 연쇄 반응 피해 +18%' },
+      desc: '🔥⚡❄️☠️ 원소 무기 피해 +11%, 원소 연쇄 반응 피해 +14%' },
 
     { id: 'armor', name: '나노 장갑', icon: '🛡️', category: 'defense', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0,
@@ -681,9 +693,9 @@ window.GAME_DATA = (() => {
       penalty: '적 이동 속도 +20%',
       effect: { cdrAdd: 0.15, enemySpdMult: 0.20 } },
     { id: 'curse_greed', name: '탐욕의 소용돌이', icon: '🌀',
-      desc: '경험치 +40%, 행운 +25%, 픽업 범위 +30%',
+      desc: '경험치 +30%, 행운 +25%, 픽업 범위 +30%',
       penalty: '적 스폰량 +30%, 적 체력 +10%',
-      effect: { xpMult: 0.40, luckAdd: 0.25, pickupMult: 0.30, spawnMult: 0.30, enemyHpMult: 0.10 } },
+      effect: { xpMult: 0.30, luckAdd: 0.25, pickupMult: 0.30, spawnMult: 0.30, enemyHpMult: 0.10 } },
     { id: 'curse_glass', name: '유리 대포', icon: '💎',
       desc: '치명타 확률 +20%, 치명타 피해 +50%',
       penalty: '플레이어 최대 체력 -30%',
@@ -700,9 +712,9 @@ window.GAME_DATA = (() => {
 
   const RELICS = [
     { id: 'relic_wpn_slot', name: '무기 확장 모듈', icon: '⚔️', maxStack: 1,
-      desc: '무기 슬롯 +1 확장 (4→5), 모든 무기 공격력 +5%' },
+      desc: '무기 슬롯 +1 확장 (5→6), 모든 무기 공격력 +5%' },
     { id: 'relic_pas_slot', name: '패시브 확장 모듈', icon: '🧩', maxStack: 1,
-      desc: '패시브 슬롯 +1 확장 (4→5), 모든 쿨타임 -4%' },
+      desc: '패시브 슬롯 +1 확장 (5→6), 모든 쿨타임 -4%' },
     { id: 'relic_evo_catalyst', name: '진화 촉매', icon: '✨', maxStack: 1,
       desc: '진화 패시브 조건 Lv.3 → Lv.2 완화, 진화 무기 피해 +15%' },
     { id: 'relic_boss_slayer', name: '거신 학살자', icon: '👑', maxStack: 2,
@@ -716,7 +728,7 @@ window.GAME_DATA = (() => {
     { id: 'relic_overclock', name: '오버클럭 코어', icon: '⚡', maxStack: 2,
       desc: '액티브 스킬 쿨감 -15% · 위력 +25%, 피버 충전 +30% · 지속 +1.2초' },
     { id: 'relic_resonance', name: '공명 매트릭스', icon: '🧬', maxStack: 1,
-      desc: '장착 무기 중 최다 보유 역할 태그 1개당 해당 태그 무기 피해 +8% (4통일 +32% / 5통일 +40%)' }
+      desc: '장착 무기 중 최다 보유 역할 태그 1개당 해당 태그 무기 피해 +7% (5통일 +35% / 6통일 +42%)' }
   ];
 
   const GOLDEN_SUPPLY_RELIC = {
@@ -724,7 +736,7 @@ window.GAME_DATA = (() => {
     name: '황금 보급',
     icon: '👑',
     isFallback: true,
-    desc: '모든 무기 공격력 영구 +15% · 체력 100% 즉시 회복 · 액티브 스킬 쿨타임 즉시 초기화'
+    desc: '모든 무기 공격력 영구 +6% · 체력 100% 즉시 회복 · 액티브 스킬 쿨타임 즉시 초기화'
   };
 
   const MAX_LEVEL_BONUSES = [
@@ -732,25 +744,25 @@ window.GAME_DATA = (() => {
       id: 'max_firepower',
       name: '화력 과충전',
       icon: '⚡',
-      desc: '모든 무기 공격력 영구 +8%, 치명타 피해 +10%'
+      desc: '모든 무기 공격력 +2.5% (최대 +25%), 치명타 피해 +4% (최대 +40%) · 상한 시 HP 10% 회복'
     },
     {
       id: 'max_resonance',
       name: '원소 공명',
       icon: '🔥',
-      desc: '원소 반응 피해 영구 +12%, 피버 게이지 즉시 +50%'
+      desc: '원소 반응 피해 +4% (최대 +40%), 피버 게이지 즉시 +20%'
     },
     {
       id: 'max_nanorepair',
       name: '나노 수복',
       icon: '💚',
-      desc: '최대 체력 영구 +20, 현재 체력 40% 즉시 회복, 액티브 스킬 쿨타임 초기화'
+      desc: '최대 체력 +8 (최대 +100), 현재 체력 20% 회복, 액티브 스킬 쿨타임 -30%'
     },
     {
       id: 'max_overdrive',
       name: '기동 과부하',
       icon: '💨',
-      desc: '이동 속도 영구 +5%, 무기 쿨타임 -3%, 행운 +8%'
+      desc: '이동 속도 +2% (최대 +20%), 무기 쿨타임 -1% (최대 -10%), 행운 +3% (최대 +30%) · 상한 시 피버 +15%'
     }
   ];
 
