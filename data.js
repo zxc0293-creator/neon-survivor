@@ -51,7 +51,22 @@ window.GAME_DATA = (() => {
     PLAYER_BASE_SPEED: 218,
     PLAYER_PICKUP_RADIUS: 70,
     MAX_ENEMIES: 200,
-    CURSE_APPEAR_CHANCE: 0.38
+    CURSE_APPEAR_CHANCE: 0.38,
+
+    // v6.0 3인 협동 멀티플레이 설정
+    COOP_MAX_PLAYERS: 3,
+    COOP_SCALING: {
+      1: { enemyHp: 1.0,  spawnRate: 1.0,  maxEnemies: 1.0,  xpReq: 1.0  },
+      2: { enemyHp: 1.65, spawnRate: 1.30, maxEnemies: 1.15, xpReq: 1.35 },
+      3: { enemyHp: 2.30, spawnRate: 1.55, maxEnemies: 1.25, xpReq: 1.70 }
+    },
+    COOP_DOWN_DURATION: 30.0,
+    COOP_REVIVE_TIME: 2.5,
+    COOP_REVIVE_RADIUS: 68,
+    COOP_REVIVE_HP_RATIO: 0.40,
+    COOP_MODAL_TIMEOUT: 15.0,
+    COOP_PLAYER_COLORS: ['#00f0ff', '#4ade80', '#fb923c'],
+    COOP_ALLY_ALPHA: 0.40
   };
 
   // =========================================================
@@ -819,6 +834,22 @@ window.GAME_DATA = (() => {
   const META_MAP = Object.fromEntries(META_UPGRADES.map(m => [m.id, m]));
   const REACTION_MAP = Object.fromEntries(REACTIONS.map(r => [r.id, r]));
 
+  // v6.0 네트워크 스냅샷 압축용 고정 인덱스 테이블
+  const NET_TABLES = {
+    chars: CHARACTERS.map(c => c.id),
+    enemies: [...Object.keys(ENEMIES), 'boss'],
+    bulletKinds: [
+      'pulse', 'minigun', 'homing', 'cluster', 'shrapnel', 'drone',
+      'lance', 'icicle', 'prism', 'plague_needle', 'turret', 'ricochet'
+    ],
+    ebColors: ['#ff2a85', '#00f5d4', '#f472b6', '#fb7185', '#f97316', '#c084fc', '#ffd166', '#38bdf8'],
+    zoneTypes: ['hellfire', 'napalm', 'poison', 'fire_trail', 'phoenix_wake', 'venom_pool', 'blackhole'],
+    summonTypes: ['drone', 'wisp', 'spider', 'turret', 'pylon', 'clone', 'orbital', 'mine'],
+    fieldObjTypes: ['supply_pod', 'red_altar'],
+    pickupTypes: ['heal', 'magnet'],
+    hazardTypes: ['meteor', 'sniper', 'void_well', 'rot_laser', 'volt_strike', 'toxic_mist', 'grav_ripple']
+  };
+
   function getSourceTags(srcId) {
     if (!srcId) return [];
     const upg = UPGRADE_MAP[srcId];
@@ -908,6 +939,7 @@ window.GAME_DATA = (() => {
     ENEMIES,
     WAVE_EVENTS,
     BOSSES,
+    NET_TABLES,
     getSourceTags,
     getDamageSourceLabel,
     getEvolutionHint,

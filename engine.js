@@ -13,13 +13,14 @@
     EVOLUTIONS, EVO_MAP, CURSES, CURSE_MAP,
     RELICS, RELIC_MAP, GOLDEN_SUPPLY_RELIC,
     MAX_LEVEL_BONUSES, SHOP_TIERS, META_UPGRADES,
-    ENEMIES, WAVE_EVENTS, BOSSES,
+    ENEMIES, WAVE_EVENTS, BOSSES, NET_TABLES,
     getSourceTags, getDamageSourceLabel, getEvolutionHint,
     getEvolutionPartnerLabel, isEvolutionPartnerForOwned
   } = window.GAME_DATA;
 
   const Sound = window.SoundEngine;
   const Combat = window.CombatSystem;
+  const Net = window.NetClient || null;
   const { clamp, distSq } = Combat;
 
   // =========================================================
@@ -71,6 +72,7 @@
     comboCount: document.getElementById('comboCount'),
     curseBadge: document.getElementById('curseBadge'),
     curseCount: document.getElementById('curseCount'),
+    coopTeamHud: document.getElementById('coopTeamHud'),
     btnPause: document.getElementById('btnPause'),
 
     bossHud: document.getElementById('bossHud'),
@@ -94,6 +96,7 @@
     lobbyCoreText: document.getElementById('lobbyCoreText'),
     lobbyStepChar: document.getElementById('lobbyStepChar'),
     lobbyStepSkill: document.getElementById('lobbyStepSkill'),
+    lobbyStepCoop: document.getElementById('lobbyStepCoop'),
     selectedCharBanner: document.getElementById('selectedCharBanner'),
     btnDiffNormal: document.getElementById('btnDiffNormal'),
     btnDiffHard: document.getElementById('btnDiffHard'),
@@ -110,10 +113,47 @@
     btnOpenShop: document.getElementById('btnOpenShop'),
     btnOpenCodex: document.getElementById('btnOpenCodex'),
 
+    // v6.0 협동 멀티 로비 & 서버 설정 UI
+    btnModeSolo: document.getElementById('btnModeSolo'),
+    btnCreateRoom: document.getElementById('btnCreateRoom'),
+    btnJoinRoomToggle: document.getElementById('btnJoinRoomToggle'),
+    btnNetConfig: document.getElementById('btnNetConfig'),
+    joinRoomBar: document.getElementById('joinRoomBar'),
+    inputRoomCode: document.getElementById('inputRoomCode'),
+    btnJoinRoomConfirm: document.getElementById('btnJoinRoomConfirm'),
+    joinRoomError: document.getElementById('joinRoomError'),
+    coopRoomCodeText: document.getElementById('coopRoomCodeText'),
+    btnCopyRoomCode: document.getElementById('btnCopyRoomCode'),
+    coopNetBadge: document.getElementById('coopNetBadge'),
+    coopDiffNormal: document.getElementById('coopDiffNormal'),
+    coopDiffHard: document.getElementById('coopDiffHard'),
+    coopDiffReadonly: document.getElementById('coopDiffReadonly'),
+    coopSlotsGrid: document.getElementById('coopSlotsGrid'),
+    coopCharStrip: document.getElementById('coopCharStrip'),
+    coopSkillStrip: document.getElementById('coopSkillStrip'),
+    coopStatusNote: document.getElementById('coopStatusNote'),
+    btnCoopReady: document.getElementById('btnCoopReady'),
+    btnCoopStart: document.getElementById('btnCoopStart'),
+    btnCoopLeave: document.getElementById('btnCoopLeave'),
+
+    netConfigOverlay: document.getElementById('netConfigOverlay'),
+    inputSupaUrl: document.getElementById('inputSupaUrl'),
+    inputSupaKey: document.getElementById('inputSupaKey'),
+    netConfigStatus: document.getElementById('netConfigStatus'),
+    btnNetConfigSave: document.getElementById('btnNetConfigSave'),
+    btnNetConfigClear: document.getElementById('btnNetConfigClear'),
+    btnNetConfigClose: document.getElementById('btnNetConfigClose'),
+
+    hostDisconnectOverlay: document.getElementById('hostDisconnectOverlay'),
+    hostDiscReason: document.getElementById('hostDiscReason'),
+    hostDiscCores: document.getElementById('hostDiscCores'),
+    btnHostDiscLobby: document.getElementById('btnHostDiscLobby'),
+
     levelupOverlay: document.getElementById('levelupOverlay'),
     levelupTitle: document.getElementById('levelupTitle'),
     levelupSub: document.getElementById('levelupSub'),
     levelupSlotInfo: document.getElementById('levelupSlotInfo'),
+    coopLevelupStatus: document.getElementById('coopLevelupStatus'),
     cardContainer: document.getElementById('cardContainer'),
     btnReroll: document.getElementById('btnReroll'),
     rerollCountText: document.getElementById('rerollCountText'),
@@ -122,9 +162,11 @@
     btnPass: document.getElementById('btnPass'),
 
     relicOverlay: document.getElementById('relicOverlay'),
+    coopRelicStatus: document.getElementById('coopRelicStatus'),
     relicContainer: document.getElementById('relicContainer'),
 
     pauseOverlay: document.getElementById('pauseOverlay'),
+    pauseModeNote: document.getElementById('pauseModeNote'),
     btnBgm: document.getElementById('btnBgm'),
     btnSfx: document.getElementById('btnSfx'),
     pauseStats: document.getElementById('pauseStats'),
@@ -346,12 +388,15 @@
   }
 
   function setLobbyStep(step) {
-    lobbyStep = step === 'skill' ? 'skill' : 'char';
+    lobbyStep = step === 'skill' ? 'skill' : (step === 'coop' ? 'coop' : 'char');
     if (ui.lobbyStepChar) ui.lobbyStepChar.classList.toggle('hidden', lobbyStep !== 'char');
     if (ui.lobbyStepSkill) ui.lobbyStepSkill.classList.toggle('hidden', lobbyStep !== 'skill');
+    if (ui.lobbyStepCoop) ui.lobbyStepCoop.classList.toggle('hidden', lobbyStep !== 'coop');
     if (lobbyStep === 'skill') {
       renderSelectedCharBanner();
       renderSkillLoadout();
+    } else if (lobbyStep === 'coop') {
+      renderCoopRoom();
     }
     const startModal = ui.startOverlay && ui.startOverlay.querySelector('.start-modal');
     if (startModal) startModal.scrollTop = 0;
@@ -475,6 +520,7 @@
 
     if (ui.lobbyStepChar) ui.lobbyStepChar.classList.toggle('hidden', lobbyStep !== 'char');
     if (ui.lobbyStepSkill) ui.lobbyStepSkill.classList.toggle('hidden', lobbyStep !== 'skill');
+    if (ui.lobbyStepCoop) ui.lobbyStepCoop.classList.toggle('hidden', lobbyStep !== 'coop');
     renderSelectedCharBanner();
     renderSkillLoadout();
 
@@ -746,25 +792,165 @@
   }
 
   // =========================================================
-  // 런 상태 초기화
+  // 런 상태 초기화 (v6.0 players[] 배열 기반)
   // =========================================================
-  function createInitialState() {
+  function getLocalPlayer(st = state) {
+    if (!st) return null;
+    if (Array.isArray(st.players) && st.players.length > 0) {
+      return st.players[st.localPlayerId || 0] || st.players[0];
+    }
+    return st.player || null;
+  }
+
+  function getCoopScale(st = state) {
+    if (!st || !st.isCoop) return CONFIG.COOP_SCALING[1];
+    const cnt = clamp(Combat.getActivePlayers(st).length, 1, CONFIG.COOP_MAX_PLAYERS);
+    return CONFIG.COOP_SCALING[cnt] || CONFIG.COOP_SCALING[1];
+  }
+
+  function createPlayer(slotId, loadout = {}) {
+    const half = CONFIG.WORLD_SIZE / 2;
+    const charId = CHAR_MAP[loadout.charId] ? loadout.charId : 'runner';
+    const charDef = CHAR_MAP[charId] || CHAR_MAP.runner;
+    const meta = { ...(loadout.metaUpgrades || {}) };
+    const rawSkill = Array.isArray(loadout.equippedSkills) ? loadout.equippedSkills[0] : loadout.skillId;
+    const skillDef = SKILL_MAP[rawSkill] || ACTIVE_SKILLS[0];
+    const activeSkills = [{ id: skillDef.id, cd: 0, maxCd: skillDef.cd }];
+
+    const offsetAngle = (Math.PI * 2 * slotId) / 3;
+    const spawnOffset = loadout.isCoop ? 42 : 0;
+    const slotColor = CONFIG.COOP_PLAYER_COLORS[slotId] || charDef.color;
+
+    return {
+      id: slotId,
+      tag: `P${slotId + 1}`,
+      name: loadout.name || `P${slotId + 1}`,
+      slotColor,
+      charId,
+      metaUpgrades: meta,
+      unlockedUpgrades: loadout.unlockedUpgrades ? { ...loadout.unlockedUpgrades } : { ...saveData.unlockedUpgrades },
+      disabledUpgrades: loadout.disabledUpgrades ? { ...loadout.disabledUpgrades } : { ...saveData.disabledUpgrades },
+
+      x: half + Math.cos(offsetAngle) * spawnOffset,
+      y: half + Math.sin(offsetAngle) * spawnOffset,
+      vx: 0, vy: 0,
+      r: CONFIG.PLAYER_RADIUS,
+      hp: CONFIG.PLAYER_BASE_HP,
+      maxHp: CONFIG.PLAYER_BASE_HP,
+      color: charDef.color,
+      invuln: 0,
+      facingX: 1, facingY: 0,
+      shieldUnlocked: false,
+      shieldReady: false,
+      shieldCd: 0,
+      shieldMaxCd: 13,
+      revives: meta.meta_revive || 0,
+      trail: [],
+      visualTrail: [],
+      trailTick: 0,
+
+      // v6.0 협동 상태
+      downed: false,
+      downTimer: 0,
+      reviveProgress: 0,
+      revivingCount: 0,
+      eliminated: false,
+      disconnected: false,
+      input: { dx: 0, dy: 0, pendingSkill: null },
+
+      // 플레이어별 독립 빌드 & 소환수
+      activeSkills,
+      upgrades: { ...(charDef.startUpgrades || { pulse: 1 }) },
+      evolutions: {},
+      curses: {},
+      relics: {},
+      stats: {},
+      timers: { pulse: 0.15, chain: 0.25 },
+      maxBonuses: {
+        dmgMult: 0,
+        critDmg: 0,
+        reactionDmg: 0,
+        maxHpAdd: 0,
+        moveSpeedMult: 0,
+        cdrAdd: 0,
+        luckAdd: 0
+      },
+      maxBonusCount: 0,
+      goldenSupplyCount: 0,
+      rerolls: CONFIG.BASE_REROLLS + (meta.meta_reroll || 0) + ((charDef.stats && charDef.stats.rerollAdd) || 0),
+      banishes: CONFIG.BASE_BANISHES + (meta.meta_banish || 0) + ((charDef.stats && charDef.stats.banishAdd) || 0),
+      banishedIds: {},
+      banishMode: false,
+      orbitalAngle: 0,
+      kineticDist: 0,
+      trailDist: 0,
+      phoenixHealBudget: 8,
+      drones: [],
+      wisps: [],
+      clones: [],
+      orbitals: [],
+      pylons: [],
+      pendingSlams: [],
+      pendingNovas: [],
+      pendingFrosts: [],
+      damageLog: {}
+    };
+  }
+
+  function createInitialState(coopOpts = null) {
     const half = CONFIG.WORLD_SIZE / 2;
     const isMobile = window.innerWidth <= 720;
-    const charId = saveData.unlockedChars[saveData.selectedChar] ? saveData.selectedChar : 'runner';
-    const diffId = saveData.hardUnlocked && saveData.selectedDiff === 'hard' ? 'hard' : 'normal';
-    const charDef = CHAR_MAP[charId] || CHAR_MAP.runner;
-    const meta = saveData.metaUpgrades || {};
+    const isCoop = !!(coopOpts && coopOpts.isCoop);
+    const isHost = !isCoop || !!(coopOpts && coopOpts.isHost);
+    const localPlayerId = isCoop ? (coopOpts.localPlayerId || 0) : 0;
 
-    const primarySkillId = saveData.equippedSkills[0] || ACTIVE_SKILLS[0].id;
-    const skillDef = SKILL_MAP[primarySkillId] || ACTIVE_SKILLS[0];
-    const activeSkills = [{ id: skillDef.id, cd: 0, maxCd: skillDef.cd }];
+    const diffId = isCoop
+      ? (DIFFICULTIES[coopOpts.diffId] ? coopOpts.diffId : 'normal')
+      : (saveData.hardUnlocked && saveData.selectedDiff === 'hard' ? 'hard' : 'normal');
+
+    let players;
+    if (isCoop && Array.isArray(coopOpts.roster) && coopOpts.roster.length > 0) {
+      players = coopOpts.roster.map((entry, idx) => createPlayer(entry.slot ?? idx, {
+        charId: entry.charId,
+        equippedSkills: [entry.skillId],
+        metaUpgrades: entry.metaUpgrades || {},
+        unlockedUpgrades: entry.unlockedUpgrades || createDefaultUnlockedUpgrades(),
+        disabledUpgrades: entry.disabledUpgrades || {},
+        name: entry.name || `P${(entry.slot ?? idx) + 1}`,
+        isCoop: true
+      }));
+    } else {
+      const charId = saveData.unlockedChars[saveData.selectedChar] ? saveData.selectedChar : 'runner';
+      players = [createPlayer(0, {
+        charId,
+        equippedSkills: saveData.equippedSkills,
+        metaUpgrades: saveData.metaUpgrades || {},
+        unlockedUpgrades: saveData.unlockedUpgrades,
+        disabledUpgrades: saveData.disabledUpgrades,
+        name: 'P1',
+        isCoop: false
+      })];
+    }
+
+    const localP = players.find(p => p.id === localPlayerId) || players[0];
+    const coopScale = isCoop
+      ? (CONFIG.COOP_SCALING[clamp(players.length, 1, CONFIG.COOP_MAX_PLAYERS)] || CONFIG.COOP_SCALING[1])
+      : CONFIG.COOP_SCALING[1];
 
     const st = {
       mode: 'playing',
-      charId,
+      isCoop,
+      isHost,
+      roomCode: isCoop ? (coopOpts.roomCode || '') : '',
+      localPlayerId: localP.id,
+      players,
+      player: localP,
+      _boundPlayer: null,
+      nextEntityId: 1,
+
+      charId: localP.charId,
       diffId,
-      metaUpgrades: { ...meta },
+      metaUpgrades: localP.metaUpgrades,
       endless: false,
       victoryAchieved: false,
       victoryPendingTimer: 0,
@@ -777,13 +963,13 @@
       bossesDefeated: 0,
       level: 1,
       xp: 0,
-      xpNext: getXpForNextLevel(1),
+      xpNext: Math.round(getXpForNextLevel(1) * coopScale.xpReq),
       pendingLevelUps: 0,
       kills: 0,
 
-      rerolls: CONFIG.BASE_REROLLS + (meta.meta_reroll || 0) + ((charDef.stats && charDef.stats.rerollAdd) || 0),
-      banishes: CONFIG.BASE_BANISHES + (meta.meta_banish || 0) + ((charDef.stats && charDef.stats.banishAdd) || 0),
-      banishedIds: {},
+      rerolls: localP.rerolls,
+      banishes: localP.banishes,
+      banishedIds: localP.banishedIds,
       banishMode: false,
       kineticDist: 0,
       trailDist: 0,
@@ -803,54 +989,31 @@
       fieldObjTimer: 32,
       biomeGimmickTimer: 4.0,
       orbitalAngle: 0,
-      maxBonuses: {
-        dmgMult: 0,
-        critDmg: 0,
-        reactionDmg: 0,
-        maxHpAdd: 0,
-        moveSpeedMult: 0,
-        cdrAdd: 0,
-        luckAdd: 0
-      },
+      maxBonuses: localP.maxBonuses,
       maxBonusCount: 0,
       goldenSupplyCount: 0,
 
       damageLog: {},
       dpsEvents: [],
+      teamWorldMods: { enemyHpMult: 1.0, enemySpdMult: 1.0, enemyDmgMult: 1.0, spawnMult: (DIFFICULTIES[diffId] || DIFFICULTIES.normal).spawnMult },
 
-      player: {
-        x: half, y: half,
-        vx: 0, vy: 0,
-        r: CONFIG.PLAYER_RADIUS,
-        hp: CONFIG.PLAYER_BASE_HP,
-        maxHp: CONFIG.PLAYER_BASE_HP,
-        color: charDef.color,
-        invuln: 0,
-        facingX: 1, facingY: 0,
-        shieldUnlocked: false,
-        shieldReady: false,
-        shieldCd: 0,
-        shieldMaxCd: 13,
-        revives: meta.meta_revive || 0,
-        trail: [],
-        visualTrail: [],
-        trailTick: 0
-      },
+      coopPick: null,
+      spectatePlayerId: null,
 
       camera: {
-        x: half, y: half,
+        x: localP.x || half, y: localP.y || half,
         w: window.innerWidth, h: window.innerHeight,
         zoom: isMobile ? CONFIG.ZOOM_MOBILE : CONFIG.ZOOM_DESKTOP,
         shake: 0
       },
 
-      activeSkills,
-      upgrades: { ...(charDef.startUpgrades || { pulse: 1 }) },
-      evolutions: {},
-      curses: {},
-      relics: {},
-      stats: {},
-      timers: { pulse: 0.15, chain: 0.25 },
+      activeSkills: localP.activeSkills,
+      upgrades: localP.upgrades,
+      evolutions: localP.evolutions,
+      curses: localP.curses,
+      relics: localP.relics,
+      stats: localP.stats,
+      timers: localP.timers,
 
       enemies: [],
       bullets: [],
@@ -862,16 +1025,16 @@
       biomeHazards: [],
       bossHazards: [],
       bossArena: null,
-      drones: [],
-      wisps: [],
+      drones: localP.drones,
+      wisps: localP.wisps,
       spiders: [],
-      pylons: [],
-      pendingSlams: [],
-      pendingNovas: [],
-      pendingFrosts: [],
+      pylons: localP.pylons,
+      pendingSlams: localP.pendingSlams,
+      pendingNovas: localP.pendingNovas,
+      pendingFrosts: localP.pendingFrosts,
       turrets: [],
-      clones: [],
-      orbitals: [],
+      clones: localP.clones,
+      orbitals: localP.orbitals,
       beams: [],
       mines: [],
       blackholes: [],
@@ -887,12 +1050,19 @@
         onBossPhase2: handleBossPhase2,
         onPlayerDeath: handlePlayerDeath,
         onFeverStart: handleFeverStart,
-        onAltarCleared: handleAltarCleared
+        onAltarCleared: handleAltarCleared,
+        onPlayerDowned: handlePlayerDowned,
+        onPlayerRevived: handlePlayerRevived,
+        onPlayerEliminated: handlePlayerEliminated,
+        onNetEvent: handleHostNetEvent
       }
     };
 
-    Combat.recomputeStats(st);
-    st.player.hp = st.player.maxHp;
+    for (const pl of st.players) {
+      Combat.recomputeStats(st, pl);
+      pl.hp = pl.maxHp;
+    }
+    Combat.bindPlayerContext(st, localP);
     return st;
   }
 
@@ -932,11 +1102,15 @@
     ui.gameoverOverlay.classList.add('hidden');
     ui.shopOverlay.classList.add('hidden');
     ui.codexOverlay.classList.add('hidden');
+    if (ui.netConfigOverlay) ui.netConfigOverlay.classList.add('hidden');
+    if (ui.hostDisconnectOverlay) ui.hostDisconnectOverlay.classList.add('hidden');
   }
 
   function setupSkillBarLabels() {
     if (!state) return;
-    state.activeSkills.forEach((sk, idx) => {
+    const localP = getLocalPlayer(state);
+    const skills = (localP && localP.activeSkills) || state.activeSkills || [];
+    skills.forEach((sk, idx) => {
       const def = SKILL_MAP[sk.id];
       const slotUi = ui.skillBtns[idx];
       if (!def || !slotUi) return;
@@ -945,19 +1119,24 @@
     });
   }
 
-  function startGame() {
+  function startGame(coopOpts = null) {
     Sound.init();
     Sound.startBgm('normal');
 
-    state = createInitialState();
+    state = createInitialState(coopOpts);
     hideAllGameModals();
     ui.hud.classList.remove('hidden');
     ui.feverFrame.classList.add('hidden');
+    if (ui.coopTeamHud) ui.coopTeamHud.classList.toggle('hidden', !state.isCoop);
+    if (ui.coopLevelupStatus) ui.coopLevelupStatus.classList.add('hidden');
+    if (ui.coopRelicStatus) ui.coopRelicStatus.classList.add('hidden');
     setupSkillBarLabels();
 
-    const charDef = CHAR_MAP[state.charId];
+    const localP = getLocalPlayer(state);
+    const charDef = CHAR_MAP[(localP && localP.charId) || state.charId];
     const diffTag = state.diffId === 'hard' ? '[HARD] ' : '';
-    showBanner(`${diffTag}${charDef.icon} ${charDef.name} 출격!`, '');
+    const coopTag = state.isCoop ? `[협동 ${state.players.length}인 · ${localP.tag}] ` : '';
+    showBanner(`${coopTag}${diffTag}${charDef.icon} ${charDef.name} 출격!`, '');
     updateHud();
   }
 
@@ -966,11 +1145,15 @@
       bankRunCores(state);
       updateBestRecord(state);
     }
+    if (Net && Net.getState().connected) {
+      Net.leaveRoom(false);
+    }
     state = null;
     Sound.stopBgm();
     hideAllGameModals();
     ui.hud.classList.add('hidden');
     ui.feverFrame.classList.add('hidden');
+    if (ui.coopTeamHud) ui.coopTeamHud.classList.add('hidden');
     ui.startOverlay.classList.remove('hidden');
     lobbyStep = 'char';
     renderLobby();
@@ -978,6 +1161,28 @@
 
   function togglePause() {
     if (!state) return;
+    if (state.isCoop) {
+      // 3인 협동 중에는 전투를 멈추지 않고 빌드 인스펙터/사운드/방 나가기 오버레이만 토글
+      const opening = ui.pauseOverlay.classList.contains('hidden');
+      if (opening) {
+        Combat.bindPlayerContext(state, getLocalPlayer(state));
+        renderBuildSummary(ui.pauseStats, ui.pauseBuild, ui.pauseDetailBox, ui.pauseSlotInfo);
+        if (ui.pauseModeNote) {
+          ui.pauseModeNote.textContent = '⚡ 협동 실시간 진행 중 (전투는 멈추지 않습니다)';
+          ui.pauseModeNote.classList.remove('hidden');
+        }
+        if (ui.btnRestartPause) ui.btnRestartPause.classList.add('hidden');
+        ui.pauseOverlay.classList.remove('hidden');
+      } else {
+        ui.codexOverlay.classList.add('hidden');
+        ui.pauseOverlay.classList.add('hidden');
+      }
+      return;
+    }
+
+    if (ui.pauseModeNote) ui.pauseModeNote.classList.add('hidden');
+    if (ui.btnRestartPause) ui.btnRestartPause.classList.remove('hidden');
+
     if (state.mode === 'playing') {
       state.mode = 'paused';
       renderBuildSummary(ui.pauseStats, ui.pauseBuild, ui.pauseDetailBox, ui.pauseSlotInfo);
@@ -1000,21 +1205,66 @@
 
   function handleFeverStart() {
     showBanner('⚡ 원소 폭주 OVERDRIVE 발동! (공격력·공속·이속 대폭 상승)', 'evo');
+    if (state && state.isCoop && state.isHost) {
+      handleHostNetEvent({ t: 'banner', msg: '⚡ 원소 폭주 OVERDRIVE 발동! (팀 전체 강화)', kind: 'evo' });
+    }
+  }
+
+  function handlePlayerDowned(p) {
+    showBanner(`🆘 ${p.tag} 다운! 원 안에서 동료가 부활시켜 주세요 (30초)`, 'boss');
+  }
+
+  function handlePlayerRevived(p) {
+    showBanner(`💚 ${p.tag} 부활 완료! (HP 40%)`, 'evo');
+  }
+
+  function handlePlayerEliminated(p) {
+    showBanner(`💀 ${p.tag} 탈락 (관전 전환 · 보스 격파 시 복귀)`, 'boss');
+  }
+
+  function handleHostNetEvent(evt) {
+    if (!state || !state.isCoop || !state.isHost) return;
+    if (window.NetClient && typeof window.NetClient.sendEvent === 'function') {
+      window.NetClient.sendEvent(evt);
+    }
   }
 
   function handleAltarCleared() {
     showBanner('👑 붉은 제단 토벌 완료! 황금 유물 상자가 떨어졌습니다!', 'evo');
+    if (state && state.isCoop && state.isHost) {
+      handleHostNetEvent({ t: 'banner', msg: '👑 붉은 제단 토벌 완료! 황금 유물 상자가 떨어졌습니다!', kind: 'evo' });
+    }
   }
 
   function handleBossPhase2(boss) {
-    showBanner(`⚠ ${boss.name} 2페이즈 각성! 네온 결계 전개!`, 'boss');
+    const msg = state && state.isCoop
+      ? `⚠ ${boss.name} 2페이즈 각성! 결계 전개 · 전원 결계 내부 소환!`
+      : `⚠ ${boss.name} 2페이즈 각성! 네온 결계 전개!`;
+    showBanner(msg, 'boss');
+    if (state && state.isCoop && state.isHost) {
+      handleHostNetEvent({ t: 'boss_p2', name: boss.name, msg });
+    }
   }
 
   function handleBossDefeated(boss) {
     if (!state) return;
     state.bossesDefeated++;
-    const healAmt = Math.round(state.player.maxHp * 0.25);
-    state.player.hp = Math.min(state.player.maxHp, state.player.hp + healAmt);
+    const activePlayers = Combat.getActivePlayers(state);
+    for (const pl of activePlayers) {
+      if (pl.eliminated || pl.downed) {
+        pl.eliminated = false;
+        pl.downed = false;
+        pl.downTimer = 0;
+        pl.reviveProgress = 0;
+        pl.hp = Math.max(1, Math.round(pl.maxHp * CONFIG.COOP_REVIVE_HP_RATIO));
+        pl.invuln = 2.5;
+        pl.x = boss.x + (Math.random() - 0.5) * 80;
+        pl.y = boss.y + (Math.random() - 0.5) * 80;
+      } else {
+        const healAmt = Math.round(pl.maxHp * 0.25);
+        pl.hp = Math.min(pl.maxHp, pl.hp + healAmt);
+      }
+    }
 
     const otherBoss = state.enemies.some(e => e.isBoss && !e.dead && e !== boss);
     if (!otherBoss) {
@@ -1038,10 +1288,16 @@
       state.victoryAchieved = true;
       state.victoryPendingTimer = 1.45;
       showBanner('🏆 ECLIPSE CORE 격파! 미션 완료!', 'evo');
+      if (state.isCoop && state.isHost) {
+        handleHostNetEvent({ t: 'boss_def', stage: bStage, name: boss.name, isFinal: 1 });
+      }
       return;
     }
 
     showBanner(`🏆 ${boss.name} 격파! 떨어진 유물 상자를 주우세요!`, 'evo');
+    if (state.isCoop && state.isHost) {
+      handleHostNetEvent({ t: 'boss_def', stage: bStage, name: boss.name, isFinal: 0 });
+    }
   }
 
   function openVictoryModal() {
@@ -1051,12 +1307,18 @@
     Sound.play('evolution');
     updateBestRecord(state);
 
+    if (state.isCoop && state.isHost) {
+      handleHostNetEvent({ t: 'end_vic', stage: state.stage, elapsed: state.elapsed, kills: state.kills, bosses: state.bossesDefeated });
+    }
+
     const earned = bankRunCores(state);
-    const charDef = CHAR_MAP[state.charId];
+    const localP = getLocalPlayer(state);
+    const charId = (localP && localP.charId) || state.charId;
+    const charDef = CHAR_MAP[charId];
     const newlyUnlockedHard = !saveData.hardUnlocked;
     saveData.hardUnlocked = true;
-    if (!saveData.clearedChars[state.charId]) saveData.clearedChars[state.charId] = {};
-    saveData.clearedChars[state.charId][state.diffId] = true;
+    if (!saveData.clearedChars[charId]) saveData.clearedChars[charId] = {};
+    saveData.clearedChars[charId][state.diffId] = true;
     persistSave();
 
     ui.victorySub.textContent = `${charDef.icon} ${charDef.name} (${DIFFICULTIES[state.diffId].name})로 60스테이지를 돌파했습니다!`;
@@ -1067,7 +1329,9 @@
       ui.victoryUnlockNote.classList.add('hidden');
     }
 
+    if (ui.btnEndless) ui.btnEndless.classList.toggle('hidden', !!state.isCoop);
     ui.victoryCoresEarned.innerHTML = `💠 획득 코어: <strong>+${earned.toLocaleString()}</strong> (보유 ${saveData.cores.toLocaleString()})`;
+    Combat.bindPlayerContext(state, localP);
     renderBuildSummary(ui.victoryStats, ui.victoryBuild, ui.victoryDetailBox);
     renderDamageMeter(ui.victoryDamageMeter);
     ui.victoryOverlay.classList.remove('hidden');
@@ -1091,8 +1355,14 @@
     Sound.play('gameover');
     updateBestRecord(state);
 
+    if (state.isCoop && state.isHost) {
+      handleHostNetEvent({ t: 'end_over', stage: state.stage, elapsed: state.elapsed, kills: state.kills, bosses: state.bossesDefeated });
+    }
+
     const earned = bankRunCores(state);
+    if (ui.btnRestartOver) ui.btnRestartOver.classList.toggle('hidden', !!state.isCoop);
     ui.gameoverCoresEarned.innerHTML = `💠 획득 코어: <strong>+${earned.toLocaleString()}</strong> (보유 ${saveData.cores.toLocaleString()})`;
+    Combat.bindPlayerContext(state, getLocalPlayer(state));
     renderBuildSummary(ui.gameoverStats, ui.gameoverBuild, ui.gameoverDetailBox);
     renderDamageMeter(ui.gameoverDamageMeter);
     ui.gameoverOverlay.classList.remove('hidden');
@@ -1331,7 +1601,10 @@
   function isUpgradeAvailableInPool(u) {
     const curLv = state.upgrades[u.id] || 0;
     if (curLv > 0) return true; // 이미 장착한 무기/패시브(파일럿 시작 무기 포함)는 Lv.5까지 출현 보장
-    return !!saveData.unlockedUpgrades[u.id] && !saveData.disabledUpgrades[u.id];
+    const bp = state._boundPlayer;
+    const unlocked = (bp && bp.unlockedUpgrades) || saveData.unlockedUpgrades;
+    const disabled = (bp && bp.disabledUpgrades) || saveData.disabledUpgrades;
+    return !!unlocked[u.id] && !disabled[u.id];
   }
 
   function isFullBuildMaxed() {
@@ -1404,7 +1677,8 @@
 
   function processPendingLevelUps() {
     if (state.pendingLevelUps > 0) {
-      openLevelUpModal();
+      if (state.isCoop) openCoopLevelUpModal();
+      else openLevelUpModal();
     } else {
       state.mode = 'playing';
     }
@@ -1568,12 +1842,377 @@
 
     Sound.play('levelup');
     ui.levelupTitle.textContent = `LEVEL UP! (LV.${state.level})`;
+    if (ui.coopLevelupStatus) ui.coopLevelupStatus.classList.add('hidden');
     renderLevelUpCards();
     ui.levelupOverlay.classList.remove('hidden');
   }
 
+  // =========================================================
+  // v6.0 3인 협동 동시 레벨업 & 동시 유물 선택 (15초 타임아웃 자동선택)
+  // =========================================================
+  const MAX_BONUS_MAP = Object.fromEntries(MAX_LEVEL_BONUSES.map(b => [b.id, b]));
+
+  function serializeCards(cards) {
+    return (cards || []).map(item => ({ k: item.kind, id: item.data.id }));
+  }
+
+  function deserializeCards(rawList) {
+    const out = [];
+    for (const r of (rawList || [])) {
+      let data = null;
+      if (r.k === 'evolution') data = EVO_MAP[r.id];
+      else if (r.k === 'curse') data = CURSE_MAP[r.id];
+      else if (r.k === 'max_bonus') data = MAX_BONUS_MAP[r.id];
+      else data = UPGRADE_MAP[r.id];
+      if (data) out.push({ kind: r.k, data });
+    }
+    return out;
+  }
+
+  function serializeRelics(relics) {
+    return (relics || []).map(r => r.id);
+  }
+
+  function deserializeRelics(ids) {
+    return (ids || []).map(id => (id === 'relic_golden_supply' ? GOLDEN_SUPPLY_RELIC : RELIC_MAP[id])).filter(Boolean);
+  }
+
+  function updateCoopPickStatusBanner(el, done, total, sec, localDone) {
+    if (!el) return;
+    el.classList.remove('hidden');
+    el.textContent = localDone
+      ? `✓ 선택 완료 (${done}/${total}) · 다른 동료 대기 중 (${Math.max(0, sec)}s)`
+      : `선택 완료 ${done}/${total} · 남은 시간 ${Math.max(0, sec)}s (초과 시 1번 자동 선택)`;
+  }
+
+  function applyCardChoiceForPlayer(pl, item, isLocalViewer) {
+    if (!pl || !item) return;
+    Combat.withPlayerContext(state, pl, () => {
+      if (item.kind === 'evolution') {
+        state.evolutions[item.data.id] = true;
+        if (isLocalViewer) {
+          saveData.discoveredEvos[item.data.id] = true;
+          persistSave();
+          Sound.play('evolution');
+          triggerEvoCutin(item.data);
+          tryUnlockCharacter('arcmage', '최초 무기 진화');
+        }
+        Combat.recomputeStats(state, pl);
+      } else if (item.kind === 'curse') {
+        state.curses[item.data.id] = true;
+        if (isLocalViewer) {
+          Sound.play('curse');
+          showBanner(`☠ 저주 체결: ${item.data.name}`, 'boss');
+        }
+        Combat.recomputeStats(state, pl);
+      } else if (item.kind === 'max_bonus') {
+        applyMaxLevelBonus(item.data);
+      } else {
+        const id = item.data.id;
+        state.upgrades[id] = (state.upgrades[id] || 0) + 1;
+        if (id === 'armor') {
+          pl.hp = Math.min(pl.maxHp + 25, pl.hp + 22);
+        }
+        if (isLocalViewer) Sound.play('pickup');
+        Combat.recomputeStats(state, pl);
+      }
+    });
+  }
+
+  function applyRelicChoiceForPlayer(pl, r, isLocalViewer) {
+    if (!pl || !r) return;
+    Combat.withPlayerContext(state, pl, () => {
+      if (r.id === 'relic_golden_supply') {
+        state.goldenSupplyCount = (state.goldenSupplyCount || 0) + 1;
+        Combat.recomputeStats(state, pl);
+        pl.hp = pl.maxHp;
+        if (pl.activeSkills) {
+          for (const sk of pl.activeSkills) sk.cd = 0;
+        }
+        if (isLocalViewer) {
+          Sound.play('evolution');
+          showBanner('👑 황금 보급! 공격력 +15% · 체력 100% 회복 · 스킬 쿨 초기화!', 'evo');
+        }
+      } else {
+        state.relics[r.id] = (state.relics[r.id] || 0) + 1;
+        if (r.id === 'relic_reroll') {
+          state.rerolls += 3;
+          state.banishes += 2;
+        }
+        Combat.recomputeStats(state, pl);
+        if (r.id === 'relic_vamp_heart') {
+          pl.hp = Math.min(pl.maxHp, pl.hp + 50);
+        }
+        if (isLocalViewer) {
+          Sound.play('pickup');
+          showBanner(`👑 유물 획득: ${r.icon} ${r.name}!`, 'evo');
+        }
+      }
+    });
+  }
+
+  function openCoopLevelUpModal() {
+    if (!state || !state.isHost) return;
+    state.mode = 'coop_levelup';
+    state.pendingLevelUps = Math.max(0, state.pendingLevelUps - 1);
+    const active = Combat.getActivePlayers(state);
+    const cardsByPlayer = {};
+    const wireByPlayer = {};
+
+    for (const pl of active) {
+      Combat.withPlayerContext(state, pl, () => {
+        state.banishMode = false;
+        const cards = buildCardChoices();
+        cardsByPlayer[pl.id] = cards;
+        const { weapons, passives } = getSlotCounts();
+        wireByPlayer[pl.id] = {
+          c: serializeCards(cards),
+          r: pl.rerolls,
+          b: pl.banishes,
+          w: weapons,
+          ws: pl.stats.weaponSlots,
+          pa: passives,
+          ps: pl.stats.passiveSlots,
+          upg: { ...pl.upgrades },
+          evo: { ...pl.evolutions }
+        };
+      });
+    }
+
+    state.coopPick = {
+      kind: 'levelup',
+      timer: CONFIG.COOP_MODAL_TIMEOUT,
+      lastSecSent: Math.ceil(CONFIG.COOP_MODAL_TIMEOUT),
+      doneIds: {},
+      cardsByPlayer
+    };
+
+    handleHostNetEvent({
+      t: 'lu_open',
+      lv: state.level,
+      byP: wireByPlayer,
+      total: active.length,
+      sec: Math.ceil(CONFIG.COOP_MODAL_TIMEOUT)
+    });
+
+    const localP = getLocalPlayer(state);
+    Combat.bindPlayerContext(state, localP);
+    currentCards = cardsByPlayer[localP.id] || [];
+    Sound.play('levelup');
+    ui.levelupTitle.textContent = `LEVEL UP! (LV.${state.level})`;
+    updateCoopPickStatusBanner(ui.coopLevelupStatus, 0, active.length, Math.ceil(CONFIG.COOP_MODAL_TIMEOUT), false);
+    renderLevelUpCards();
+    ui.levelupOverlay.classList.remove('hidden');
+  }
+
+  function openCoopRelicModal() {
+    if (!state || !state.isHost) return;
+    state.mode = 'coop_relic';
+    const diff = DIFFICULTIES[state.diffId] || DIFFICULTIES.normal;
+    const active = Combat.getActivePlayers(state);
+    const relicsByPlayer = {};
+    const wireByPlayer = {};
+
+    for (const pl of active) {
+      const pool = RELICS.filter(r => (pl.relics[r.id] || 0) < (r.maxStack || 1));
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      const list = pool.length > 0 ? pool.slice(0, diff.relicChoices) : [GOLDEN_SUPPLY_RELIC];
+      relicsByPlayer[pl.id] = list;
+      wireByPlayer[pl.id] = { ids: serializeRelics(list), owned: { ...pl.relics } };
+    }
+
+    state.coopPick = {
+      kind: 'relic',
+      timer: CONFIG.COOP_MODAL_TIMEOUT,
+      lastSecSent: Math.ceil(CONFIG.COOP_MODAL_TIMEOUT),
+      doneIds: {},
+      relicsByPlayer
+    };
+
+    handleHostNetEvent({
+      t: 'rel_open',
+      byP: wireByPlayer,
+      total: active.length,
+      sec: Math.ceil(CONFIG.COOP_MODAL_TIMEOUT)
+    });
+
+    const localP = getLocalPlayer(state);
+    Combat.bindPlayerContext(state, localP);
+    currentRelics = relicsByPlayer[localP.id] || [];
+    Sound.play('evolution');
+    updateCoopPickStatusBanner(ui.coopRelicStatus, 0, active.length, Math.ceil(CONFIG.COOP_MODAL_TIMEOUT), false);
+    renderRelicCards();
+    ui.relicOverlay.classList.remove('hidden');
+  }
+
+  function checkAndFinishCoopPick() {
+    if (!state || !state.isHost || !state.coopPick) return;
+    const active = Combat.getActivePlayers(state);
+    const cp = state.coopPick;
+    const doneCount = active.filter(p => cp.doneIds[p.id]).length;
+    const sec = Math.ceil(cp.timer);
+
+    if (cp.kind === 'levelup') {
+      handleHostNetEvent({ t: 'lu_stat', done: doneCount, total: active.length, sec });
+      updateCoopPickStatusBanner(ui.coopLevelupStatus, doneCount, active.length, sec, !!cp.doneIds[state.localPlayerId]);
+    } else {
+      handleHostNetEvent({ t: 'rel_stat', done: doneCount, total: active.length, sec });
+      updateCoopPickStatusBanner(ui.coopRelicStatus, doneCount, active.length, sec, !!cp.doneIds[state.localPlayerId]);
+    }
+
+    if (doneCount >= active.length) {
+      const finishedKind = cp.kind;
+      state.coopPick = null;
+      currentCards = [];
+      currentRelics = [];
+      ui.levelupOverlay.classList.add('hidden');
+      ui.relicOverlay.classList.add('hidden');
+      handleHostNetEvent({ t: finishedKind === 'levelup' ? 'lu_done' : 'rel_done' });
+      Combat.bindPlayerContext(state, getLocalPlayer(state));
+
+      if (state.pendingLevelUps > 0) processPendingLevelUps();
+      else state.mode = 'playing';
+      updateHud();
+    }
+  }
+
+  function handleHostCoopLevelUpAction(playerId, act, idx) {
+    if (!state || !state.isHost || state.mode !== 'coop_levelup' || !state.coopPick) return;
+    const cp = state.coopPick;
+    if (cp.doneIds[playerId]) return;
+    const pl = Combat.getPlayerById(state, playerId);
+    if (!pl || pl.disconnected) return;
+    const isLocal = pl.id === state.localPlayerId;
+
+    if (act === 'reroll') {
+      if (pl.rerolls <= 0) return;
+      Combat.withPlayerContext(state, pl, () => {
+        state.rerolls--;
+        state.banishMode = false;
+        const nextCards = buildCardChoices();
+        cp.cardsByPlayer[pl.id] = nextCards;
+        if (isLocal) {
+          currentCards = nextCards;
+          Sound.play('shoot');
+          renderLevelUpCards();
+        } else {
+          handleHostNetEvent({ t: 'lu_cards', id: pl.id, c: serializeCards(nextCards), r: state.rerolls, b: state.banishes });
+        }
+      });
+      return;
+    }
+
+    if (act === 'banish') {
+      const cards = cp.cardsByPlayer[pl.id] || [];
+      const item = cards[idx];
+      if (!item || pl.banishes <= 0 || (item.kind !== 'upgrade' && item.kind !== 'curse')) return;
+      Combat.withPlayerContext(state, pl, () => {
+        state.banishedIds[item.data.id] = true;
+        state.banishes--;
+        state.banishMode = false;
+        const nextCards = buildCardChoices();
+        cp.cardsByPlayer[pl.id] = nextCards;
+        if (isLocal) {
+          currentCards = nextCards;
+          Sound.play('curse');
+          showBanner(`🚫 제외됨: ${item.data.icon} ${item.data.name} (이번 런 미등장)`, '');
+          renderLevelUpCards();
+        } else {
+          handleHostNetEvent({ t: 'lu_cards', id: pl.id, c: serializeCards(nextCards), r: state.rerolls, b: state.banishes });
+        }
+      });
+      return;
+    }
+
+    if (act === 'pass') {
+      const heal = Math.round(pl.maxHp * 0.10);
+      pl.hp = Math.min(pl.maxHp, pl.hp + heal);
+      if (isLocal) Sound.play('pickup');
+      Combat.addFloatText(state, pl.x, pl.y - 20, `PASS +${heal}`, '#4ade80', 14);
+      cp.doneIds[pl.id] = true;
+      if (isLocal) disableLocalModalWaiting(ui.cardContainer);
+      checkAndFinishCoopPick();
+      return;
+    }
+
+    if (act === 'pick') {
+      const cards = cp.cardsByPlayer[pl.id] || [];
+      const item = cards[idx] || cards[0];
+      if (item) {
+        applyCardChoiceForPlayer(pl, item, isLocal);
+        if (!isLocal && item.kind === 'evolution') {
+          handleHostNetEvent({ t: 'evo_cutin', id: pl.id, evoId: item.data.id });
+        }
+      }
+      cp.doneIds[pl.id] = true;
+      if (isLocal) disableLocalModalWaiting(ui.cardContainer);
+      checkAndFinishCoopPick();
+    }
+  }
+
+  function handleHostCoopRelicPick(playerId, idx) {
+    if (!state || !state.isHost || state.mode !== 'coop_relic' || !state.coopPick) return;
+    const cp = state.coopPick;
+    if (cp.doneIds[playerId]) return;
+    const pl = Combat.getPlayerById(state, playerId);
+    if (!pl || pl.disconnected) return;
+    const list = cp.relicsByPlayer[pl.id] || [];
+    const r = list[idx] || list[0];
+    if (r) applyRelicChoiceForPlayer(pl, r, pl.id === state.localPlayerId);
+    cp.doneIds[pl.id] = true;
+    if (pl.id === state.localPlayerId) disableLocalModalWaiting(ui.relicContainer);
+    checkAndFinishCoopPick();
+  }
+
+  function disableLocalModalWaiting(container) {
+    if (!container) return;
+    container.querySelectorAll('button').forEach(b => { b.disabled = true; b.style.opacity = '0.45'; });
+    if (ui.btnReroll) ui.btnReroll.disabled = true;
+    if (ui.btnBanish) ui.btnBanish.disabled = true;
+    if (ui.btnPass) ui.btnPass.disabled = true;
+  }
+
+  function updateCoopPickTimer(dt) {
+    if (!state || !state.isHost || !state.coopPick) return;
+    const cp = state.coopPick;
+    cp.timer -= dt;
+    const sec = Math.max(0, Math.ceil(cp.timer));
+    const active = Combat.getActivePlayers(state);
+    const doneCount = active.filter(p => cp.doneIds[p.id]).length;
+
+    if (sec !== cp.lastSecSent) {
+      cp.lastSecSent = sec;
+      if (cp.kind === 'levelup') {
+        handleHostNetEvent({ t: 'lu_stat', done: doneCount, total: active.length, sec });
+        updateCoopPickStatusBanner(ui.coopLevelupStatus, doneCount, active.length, sec, !!cp.doneIds[state.localPlayerId]);
+      } else {
+        handleHostNetEvent({ t: 'rel_stat', done: doneCount, total: active.length, sec });
+        updateCoopPickStatusBanner(ui.coopRelicStatus, doneCount, active.length, sec, !!cp.doneIds[state.localPlayerId]);
+      }
+    }
+
+    if (cp.timer <= 0) {
+      for (const pl of active) {
+        if (cp.doneIds[pl.id]) continue;
+        if (cp.kind === 'levelup') handleHostCoopLevelUpAction(pl.id, 'pick', 0);
+        else handleHostCoopRelicPick(pl.id, 0);
+        if (!state.coopPick) break;
+      }
+    }
+  }
+
   function rerollCards() {
-    if (!state || state.mode !== 'levelup' || state.rerolls <= 0) return;
+    if (!state) return;
+    if (state.mode === 'coop_levelup') {
+      if (state.rerolls <= 0) return;
+      if (state.isHost) handleHostCoopLevelUpAction(state.localPlayerId, 'reroll', 0);
+      else if (Net) Net.sendEvent({ t: 'lu_act', id: state.localPlayerId, act: 'reroll', idx: 0 });
+      return;
+    }
+    if (state.mode !== 'levelup' || state.rerolls <= 0) return;
     state.rerolls--;
     state.banishMode = false;
     Sound.play('shoot');
@@ -1582,7 +2221,7 @@
   }
 
   function toggleBanishMode() {
-    if (!state || state.mode !== 'levelup') return;
+    if (!state || (state.mode !== 'levelup' && state.mode !== 'coop_levelup')) return;
     if (!state.banishMode && state.banishes <= 0) return;
     state.banishMode = !state.banishMode;
     Sound.play('pickup');
@@ -1590,9 +2229,16 @@
   }
 
   function banishCard(index) {
-    if (!state || state.mode !== 'levelup' || !state.banishMode || state.banishes <= 0) return;
+    if (!state || !state.banishMode || state.banishes <= 0) return;
     const item = currentCards[index];
     if (!item || (item.kind !== 'upgrade' && item.kind !== 'curse')) return;
+    if (state.mode === 'coop_levelup') {
+      state.banishMode = false;
+      if (state.isHost) handleHostCoopLevelUpAction(state.localPlayerId, 'banish', index);
+      else if (Net) Net.sendEvent({ t: 'lu_act', id: state.localPlayerId, act: 'banish', idx: index });
+      return;
+    }
+    if (state.mode !== 'levelup') return;
 
     state.banishedIds[item.data.id] = true;
     state.banishes--;
@@ -1605,7 +2251,16 @@
   }
 
   function passLevelUp() {
-    if (!state || state.mode !== 'levelup') return;
+    if (!state) return;
+    if (state.mode === 'coop_levelup') {
+      if (state.isHost) handleHostCoopLevelUpAction(state.localPlayerId, 'pass', 0);
+      else if (Net) {
+        Net.sendEvent({ t: 'lu_act', id: state.localPlayerId, act: 'pass', idx: 0 });
+        disableLocalModalWaiting(ui.cardContainer);
+      }
+      return;
+    }
+    if (state.mode !== 'levelup') return;
     const heal = Math.round(state.player.maxHp * 0.10);
     state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
     Sound.play('pickup');
@@ -1619,7 +2274,26 @@
   }
 
   function selectCard(index) {
-    if (!state || state.mode !== 'levelup') return;
+    if (!state) return;
+    if (state.mode === 'coop_levelup') {
+      if (!currentCards[index]) return;
+      if (state.isHost) handleHostCoopLevelUpAction(state.localPlayerId, 'pick', index);
+      else if (Net) {
+        const picked = currentCards[index];
+        if (picked && picked.kind === 'upgrade') {
+          state.upgrades[picked.data.id] = (state.upgrades[picked.data.id] || 0) + 1;
+        } else if (picked && picked.kind === 'evolution') {
+          state.evolutions[picked.data.id] = true;
+        } else if (picked && picked.kind === 'curse') {
+          state.curses[picked.data.id] = true;
+        }
+        Sound.play('pickup');
+        Net.sendEvent({ t: 'lu_act', id: state.localPlayerId, act: 'pick', idx: index });
+        disableLocalModalWaiting(ui.cardContainer);
+      }
+      return;
+    }
+    if (state.mode !== 'levelup') return;
     const item = currentCards[index];
     if (!item) return;
 
@@ -1657,17 +2331,7 @@
     updateHud();
   }
 
-  function openRelicModal() {
-    state.mode = 'relic';
-    const diff = DIFFICULTIES[state.diffId] || DIFFICULTIES.normal;
-    const pool = RELICS.filter(r => (state.relics[r.id] || 0) < (r.maxStack || 1));
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [pool[i], pool[j]] = [pool[j], pool[i]];
-    }
-    currentRelics = pool.length > 0 ? pool.slice(0, diff.relicChoices) : [GOLDEN_SUPPLY_RELIC];
-
-    Sound.play('evolution');
+  function renderRelicCards() {
     ui.relicContainer.innerHTML = '';
     currentRelics.forEach((r, idx) => {
       const isFallback = !!r.isFallback;
@@ -1689,12 +2353,41 @@
       btn.addEventListener('click', () => selectRelic(idx));
       ui.relicContainer.appendChild(btn);
     });
+  }
 
+  function openRelicModal() {
+    state.mode = 'relic';
+    const diff = DIFFICULTIES[state.diffId] || DIFFICULTIES.normal;
+    const pool = RELICS.filter(r => (state.relics[r.id] || 0) < (r.maxStack || 1));
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    currentRelics = pool.length > 0 ? pool.slice(0, diff.relicChoices) : [GOLDEN_SUPPLY_RELIC];
+
+    Sound.play('evolution');
+    if (ui.coopRelicStatus) ui.coopRelicStatus.classList.add('hidden');
+    renderRelicCards();
     ui.relicOverlay.classList.remove('hidden');
   }
 
   function selectRelic(index) {
-    if (!state || state.mode !== 'relic') return;
+    if (!state) return;
+    if (state.mode === 'coop_relic') {
+      if (!currentRelics[index]) return;
+      if (state.isHost) handleHostCoopRelicPick(state.localPlayerId, index);
+      else if (Net) {
+        const picked = currentRelics[index];
+        if (picked && picked.id !== 'relic_golden_supply') {
+          state.relics[picked.id] = (state.relics[picked.id] || 0) + 1;
+        }
+        Sound.play('pickup');
+        Net.sendEvent({ t: 'rel_pick', id: state.localPlayerId, idx: index });
+        disableLocalModalWaiting(ui.relicContainer);
+      }
+      return;
+    }
+    if (state.mode !== 'relic') return;
     const r = currentRelics[index];
     if (!r) return;
 
@@ -1735,7 +2428,8 @@
   // 지수 스폰 · 웨이브 · 6보스 · 필드 포드/제단 · 바이옴 기믹
   // =========================================================
   function pickSpawnPos(minDist = 410, maxDist = 640) {
-    const p = state.player;
+    const alive = Combat.getAlivePlayers(state);
+    const p = alive.length > 0 ? alive[Math.floor(Math.random() * alive.length)] : getLocalPlayer(state);
     const angle = Math.random() * Math.PI * 2;
     const dist = minDist + Math.random() * (maxDist - minDist);
     return {
@@ -1745,20 +2439,24 @@
   }
 
   function spawnEnemy(typeKey, forcePos = null, extraFlags = {}) {
-    if (state.enemies.length >= CONFIG.MAX_ENEMIES) return null;
+    const coopSc = getCoopScale(state);
+    const maxCap = Math.round(CONFIG.MAX_ENEMIES * coopSc.maxEnemies);
+    if (state.enemies.length >= maxCap) return null;
     const def = ENEMIES[typeKey] || ENEMIES.basic;
     const pos = forcePos || pickSpawnPos();
     const scale = getTimeScaling(state.elapsed, state.diffId, state.stage);
+    const worldMods = state.teamWorldMods || state.stats;
 
-    const hp = Math.round(def.hp * scale.hpMult * state.stats.enemyHpMult);
+    const hp = Math.round(def.hp * scale.hpMult * worldMods.enemyHpMult * coopSc.enemyHp);
     const shield = def.shieldRatio ? Math.round(hp * def.shieldRatio) : 0;
 
     const e = {
+      eid: (state.nextEntityId = (state.nextEntityId || 1) + 1),
       type: typeKey,
       x: pos.x, y: pos.y,
       r: def.r, hp, maxHp: hp, shield, maxShield: shield,
-      spd: def.spd * scale.spdMult * state.stats.enemySpdMult,
-      dmg: Math.round(def.dmg * scale.dmgMult * state.stats.enemyDmgMult),
+      spd: def.spd * scale.spdMult * worldMods.enemySpdMult,
+      dmg: Math.round(def.dmg * scale.dmgMult * worldMods.enemyDmgMult),
       xp: def.xp + Math.floor(state.stage * 0.55),
       color: def.color, shape: def.shape, ai: def.ai || null,
       isElite: !!def.isElite,
@@ -1827,7 +2525,7 @@
   }
 
   function updateFieldObjects(dt) {
-    const p = state.player;
+    const alive = Combat.getAlivePlayers(state);
     for (let i = state.fieldObjects.length - 1; i >= 0; i--) {
       const fo = state.fieldObjects[i];
       fo.life -= dt;
@@ -1836,20 +2534,27 @@
         continue;
       }
 
-      const inside = distSq(p.x, p.y, fo.x, fo.y) <= fo.r * fo.r;
-      if (inside) {
-        fo.progress += dt;
+      let insideCount = 0;
+      for (let pi = 0; pi < alive.length; pi++) {
+        if (distSq(alive[pi].x, alive[pi].y, fo.x, fo.y) <= fo.r * fo.r) insideCount++;
+      }
+      if (insideCount > 0) {
+        fo.progress += dt * (insideCount >= 2 ? 1.5 : 1.0);
         if (fo.progress >= fo.required) {
           state.fieldObjects.splice(i, 1);
           if (fo.type === 'supply_pod') {
-            const heal = Math.round(p.maxHp * 0.30);
-            p.hp = Math.min(p.maxHp, p.hp + heal);
+            for (const pl of alive) {
+              const heal = Math.round(pl.maxHp * 0.30);
+              pl.hp = Math.min(pl.maxHp, pl.hp + heal);
+            }
             for (const g of state.gems) g.magnetized = true;
             state.level++;
             state.pendingLevelUps++;
             Sound.play('evolution');
             Combat.addEffect(state, { type: 'shockwave', x: fo.x, y: fo.y, r: 16, maxR: 180, color: '#00f0ff', life: 0.4, maxLife: 0.4 });
-            showBanner('📡 보급 포드 해킹 완료! 체력 회복 + 전체 자석 + 무료 강화!', 'evo');
+            const msg = '📡 보급 포드 해킹 완료! 체력 회복 + 전체 자석 + 무료 강화!';
+            showBanner(msg, 'evo');
+            if (state.isCoop && state.isHost) handleHostNetEvent({ t: 'banner', msg, kind: 'evo' });
           } else {
             Sound.play('boss');
             Combat.addEffect(state, { type: 'shockwave', x: fo.x, y: fo.y, r: 16, maxR: 220, color: '#ff3b5c', life: 0.45, maxLife: 0.45 });
@@ -1861,7 +2566,9 @@
               const a = (Math.PI * 2 * k) / 2 + Math.PI * 0.5;
               spawnEnemy('shielder', { x: clamp(fo.x + Math.cos(a) * 120, 40, CONFIG.WORLD_SIZE - 40), y: clamp(fo.y + Math.sin(a) * 120, 40, CONFIG.WORLD_SIZE - 40) });
             }
-            showBanner('🔴 붉은 제단 각성! 소환된 엘리트를 모두 처치하면 유물 획득!', 'boss');
+            const msg = '🔴 붉은 제단 각성! 소환된 엘리트를 모두 처치하면 유물 획득!';
+            showBanner(msg, 'boss');
+            if (state.isCoop && state.isHost) handleHostNetEvent({ t: 'banner', msg, kind: 'boss' });
           }
         }
       } else if (fo.progress > 0) {
@@ -1873,18 +2580,21 @@
   function updateBiomeGimmick(dt, timeStopped) {
     if (timeStopped) return;
     const g = state.biome.gimmick;
-    const p = state.player;
+    const alive = Combat.getAlivePlayers(state);
+    if (!alive.length) return;
+    const pickTarget = () => alive[Math.floor(Math.random() * alive.length)];
 
     if (g === 'volt_strikes') {
       state.biomeGimmickTimer -= dt;
       if (state.biomeGimmickTimer <= 0) {
         state.biomeGimmickTimer = 3.8;
+        const tp = pickTarget();
         const a = Math.random() * Math.PI * 2;
         const d = 60 + Math.random() * 190;
         state.biomeHazards.push({
           type: 'volt_strike',
-          x: clamp(p.x + Math.cos(a) * d, 50, CONFIG.WORLD_SIZE - 50),
-          y: clamp(p.y + Math.sin(a) * d, 50, CONFIG.WORLD_SIZE - 50),
+          x: clamp(tp.x + Math.cos(a) * d, 50, CONFIG.WORLD_SIZE - 50),
+          y: clamp(tp.y + Math.sin(a) * d, 50, CONFIG.WORLD_SIZE - 50),
           r: 64, telegraph: 1.15, maxTelegraph: 1.15, life: 1.35
         });
       }
@@ -1892,12 +2602,13 @@
       state.biomeGimmickTimer -= dt;
       if (state.biomeGimmickTimer <= 0) {
         state.biomeGimmickTimer = 5.4;
+        const tp = pickTarget();
         const a = Math.random() * Math.PI * 2;
         const d = 100 + Math.random() * 240;
         state.biomeHazards.push({
           type: 'toxic_mist',
-          x: clamp(p.x + Math.cos(a) * d, 70, CONFIG.WORLD_SIZE - 70),
-          y: clamp(p.y + Math.sin(a) * d, 70, CONFIG.WORLD_SIZE - 70),
+          x: clamp(tp.x + Math.cos(a) * d, 70, CONFIG.WORLD_SIZE - 70),
+          y: clamp(tp.y + Math.sin(a) * d, 70, CONFIG.WORLD_SIZE - 70),
           r: 95, tickTimer: 0, life: 7.2, maxLife: 7.2
         });
       }
@@ -1905,12 +2616,13 @@
       state.biomeGimmickTimer -= dt;
       if (state.biomeGimmickTimer <= 0) {
         state.biomeGimmickTimer = 6.5;
+        const tp = pickTarget();
         const a = Math.random() * Math.PI * 2;
         const d = 110 + Math.random() * 150;
         state.biomeHazards.push({
           type: 'grav_ripple',
-          x: clamp(p.x + Math.cos(a) * d, 80, CONFIG.WORLD_SIZE - 80),
-          y: clamp(p.y + Math.sin(a) * d, 80, CONFIG.WORLD_SIZE - 80),
+          x: clamp(tp.x + Math.cos(a) * d, 80, CONFIG.WORLD_SIZE - 80),
+          y: clamp(tp.y + Math.sin(a) * d, 80, CONFIG.WORLD_SIZE - 80),
           r: 170, life: 3.4, maxLife: 3.4
         });
       }
@@ -1928,8 +2640,10 @@
           hz.life = 0.22;
           Sound.play('thunder');
           Combat.addEffect(state, { type: 'thunder', x: hz.x, y: hz.y, r: hz.r, life: 0.28, maxLife: 0.28 });
-          if (distSq(p.x, p.y, hz.x, hz.y) <= (hz.r + p.r) * (hz.r + p.r)) {
-            Combat.damagePlayer(state, 16 + state.stage * 0.4);
+          for (const pl of alive) {
+            if (distSq(pl.x, pl.y, hz.x, hz.y) <= (hz.r + pl.r) * (hz.r + pl.r)) {
+              Combat.damagePlayer(state, 16 + state.stage * 0.4, pl);
+            }
           }
           for (const e of state.enemies) {
             if (!e.dead && distSq(hz.x, hz.y, e.x, e.y) <= hz.r * hz.r) {
@@ -1944,8 +2658,10 @@
         hz.tickTimer -= dt;
         if (hz.tickTimer <= 0) {
           hz.tickTimer = 0.55;
-          if (distSq(p.x, p.y, hz.x, hz.y) <= hz.r * hz.r) {
-            Combat.damagePlayer(state, 6 + state.stage * 0.15);
+          for (const pl of alive) {
+            if (distSq(pl.x, pl.y, hz.x, hz.y) <= hz.r * hz.r) {
+              Combat.damagePlayer(state, 6 + state.stage * 0.15, pl);
+            }
           }
           for (const e of state.enemies) {
             if (!e.dead && distSq(hz.x, hz.y, e.x, e.y) <= hz.r * hz.r) {
@@ -1954,11 +2670,13 @@
           }
         }
       } else if (hz.type === 'grav_ripple') {
-        const d2 = distSq(p.x, p.y, hz.x, hz.y);
-        if (d2 <= hz.r * hz.r) {
-          const d = Math.sqrt(d2) || 1;
-          p.x = clamp(p.x + ((hz.x - p.x) / d) * 62 * dt, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
-          p.y = clamp(p.y + ((hz.y - p.y) / d) * 62 * dt, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
+        for (const pl of alive) {
+          const d2 = distSq(pl.x, pl.y, hz.x, hz.y);
+          if (d2 <= hz.r * hz.r) {
+            const d = Math.sqrt(d2) || 1;
+            pl.x = clamp(pl.x + ((hz.x - pl.x) / d) * 62 * dt, pl.r + 8, CONFIG.WORLD_SIZE - pl.r - 8);
+            pl.y = clamp(pl.y + ((hz.y - pl.y) / d) * 62 * dt, pl.r + 8, CONFIG.WORLD_SIZE - pl.r - 8);
+          }
         }
         for (const e of state.enemies) {
           if (!e.dead && !e.isBoss && distSq(hz.x, hz.y, e.x, e.y) <= hz.r * hz.r) {
@@ -2029,8 +2747,10 @@
 
     state.spawnTimer -= dt;
     if (state.spawnTimer <= 0) {
+      const coopSc = getCoopScale(state);
+      const worldMods = state.teamWorldMods || state.stats;
       const baseInterval = Math.max(0.20, 0.90 - state.stage * 0.025);
-      state.spawnTimer = baseInterval / state.stats.spawnMult;
+      state.spawnTimer = baseInterval / (worldMods.spawnMult * coopSc.spawnRate);
 
       const batch = Math.min(6, 1 + Math.floor(state.stage / 6));
       for (let i = 0; i < batch; i++) {
@@ -2076,7 +2796,9 @@
     const pos = pickSpawnPos(400, 500);
 
     const scale = getTimeScaling(state.elapsed, state.diffId, state.stage);
-    const baseHp = Math.round(def.baseHp * Math.pow(1.42, loopTier - 1) * (0.75 + scale.bossHpMult * 0.45) * state.stats.enemyHpMult);
+    const coopSc = getCoopScale(state);
+    const worldMods = state.teamWorldMods || state.stats;
+    const baseHp = Math.round(def.baseHp * Math.pow(1.42, loopTier - 1) * (0.75 + scale.bossHpMult * 0.45) * worldMods.enemyHpMult * coopSc.enemyHp);
 
     const avgDps = Combat.getAverageDps(state);
     const dpsTargetSec = def.isFinal ? CONFIG.BOSS_TARGET_FIGHT_SEC * 1.45 : CONFIG.BOSS_TARGET_FIGHT_SEC;
@@ -2086,6 +2808,7 @@
     const shield = def.shieldRatio ? Math.round(finalHp * def.shieldRatio) : 0;
 
     const boss = {
+      eid: (state.nextEntityId = (state.nextEntityId || 1) + 1),
       type: 'boss',
       isBoss: true,
       isFinal: !!def.isFinal && stageNum === CONFIG.FINAL_STAGE,
@@ -2096,8 +2819,8 @@
       shieldRegenCount: 0,
       shieldRegenRatio: def.shieldRegenRatio ?? CONFIG.BOSS_SHIELD_REGEN_RATIO,
       maxShieldRegens: def.maxShieldRegens ?? CONFIG.BOSS_SHIELD_REGEN_MAX,
-      spd: def.spd * Math.min(1.5, scale.spdMult) * state.stats.enemySpdMult,
-      dmg: Math.round(def.dmg * (0.75 + scale.dmgMult * 0.35) * state.stats.enemyDmgMult),
+      spd: def.spd * Math.min(1.5, scale.spdMult) * worldMods.enemySpdMult,
+      dmg: Math.round(def.dmg * (0.75 + scale.dmgMult * 0.35) * worldMods.enemyDmgMult),
       xp: 240 + idx * 110,
       color: def.color,
       hasSatellites: !!def.hasSatellites,
@@ -2114,12 +2837,13 @@
     Sound.setBgmMode('boss');
     Sound.play('boss');
     state.camera.shake = boss.isFinal ? 20 : 14;
-    showBanner(
-      boss.isFinal
-        ? `⚠ FINAL BOSS // ${boss.name} 강림! ⚠`
-        : `⚠ STAGE ${stageNum} BOSS // ${boss.name} 출현!`,
-      'boss'
-    );
+    const bossBanner = boss.isFinal
+      ? `⚠ FINAL BOSS // ${boss.name} 강림! ⚠`
+      : `⚠ STAGE ${stageNum} BOSS // ${boss.name} 출현!`;
+    showBanner(bossBanner, 'boss');
+    if (state.isCoop && state.isHost) {
+      handleHostNetEvent({ t: 'boss_spawn', name: boss.name, stage: stageNum, isFinal: boss.isFinal ? 1 : 0, msg: bossBanner });
+    }
   }
 
   // =========================================================
@@ -2172,7 +2896,7 @@
     }
 
     const dt = rawDt * timeScale;
-    const p = state.player;
+    const localP = getLocalPlayer(state);
     state.elapsed += dt;
 
     if (state.combo.count > 0) {
@@ -2181,7 +2905,7 @@
     }
 
     if (state.fever.active > 0) {
-      const feverDur = (state.stats && state.stats.feverDuration) || CONFIG.FEVER_DURATION;
+      const feverDur = (localP && localP.stats && localP.stats.feverDuration) || CONFIG.FEVER_DURATION;
       state.fever.active = Math.max(0, state.fever.active - dt);
       state.fever.gauge = (state.fever.active / feverDur) * CONFIG.FEVER_MAX;
     }
@@ -2199,6 +2923,9 @@
           state.biomeHazards = [];
           state.biomeGimmickTimer = 3.0;
           showBanner(nextBiome.banner, 'biome');
+          if (state.isCoop && state.isHost) {
+            handleHostNetEvent({ t: 'biome', idx: window.GAME_DATA.getBiomeIndexForStage(state.stage), banner: nextBiome.banner });
+          }
         }
 
         if (state.stage % CONFIG.BOSS_INTERVAL === 0 && state.lastBossStage < state.stage) {
@@ -2210,72 +2937,113 @@
       }
     }
 
-    for (const sk of state.activeSkills) {
-      if (sk.cd > 0) sk.cd = Math.max(0, sk.cd - dt);
+    const activePlayers = Combat.getActivePlayers(state);
+    for (let pi = 0; pi < activePlayers.length; pi++) {
+      const pl = activePlayers[pi];
+      if (pl.activeSkills) {
+        for (const sk of pl.activeSkills) {
+          if (sk.cd > 0) sk.cd = Math.max(0, sk.cd - dt);
+        }
+      }
     }
     if (state.timeStopTimer > 0) {
       state.timeStopTimer = Math.max(0, state.timeStopTimer - dt);
     }
     const timeStopped = state.timeStopTimer > 0;
 
-    // 플레이어 이동 & 네온 추진 잔상 기록
-    if (p.invuln > 0) p.invuln -= dt;
-    const { dx, dy } = getMoveInput();
-    if (dx !== 0 || dy !== 0) {
-      const len = Math.hypot(dx, dy) || 1;
-      p.facingX = dx / len;
-      p.facingY = dy / len;
-    }
-
+    // 모든 활성 플레이어 이동 · 원격 입력 처리 · 네온 추진 잔상 기록
     const comboSpd = 1 + Combat.getComboBuffs(state).spdBonus;
     const feverSpd = state.fever.active > 0 ? 1.18 : 1.0;
-    const targetVx = dx * state.stats.moveSpeed * comboSpd * feverSpd;
-    const targetVy = dy * state.stats.moveSpeed * comboSpd * feverSpd;
+    const localMove = getMoveInput();
 
-    if (state.biome.gimmick === 'ice_slide') {
-      const smooth = Math.min(1, dt * 5.2);
-      p.vx += (targetVx - p.vx) * smooth;
-      p.vy += (targetVy - p.vy) * smooth;
-    } else {
-      p.vx = targetVx;
-      p.vy = targetVy;
+    for (let pi = 0; pi < activePlayers.length; pi++) {
+      const pl = activePlayers[pi];
+      if (pl.invuln > 0) pl.invuln -= dt;
+
+      if (pl.downed || pl.eliminated) {
+        pl.vx = 0;
+        pl.vy = 0;
+      } else {
+        let dx = 0, dy = 0;
+        if (pl.id === state.localPlayerId) {
+          dx = localMove.dx;
+          dy = localMove.dy;
+        } else if (pl.input) {
+          dx = clamp(pl.input.dx || 0, -1, 1);
+          dy = clamp(pl.input.dy || 0, -1, 1);
+          if (pl.input.pendingSkill !== null && pl.input.pendingSkill !== undefined) {
+            const skSlot = pl.input.pendingSkill;
+            pl.input.pendingSkill = null;
+            Combat.triggerActiveSkill(state, skSlot, pl);
+          }
+        }
+
+        if (dx !== 0 || dy !== 0) {
+          const len = Math.hypot(dx, dy) || 1;
+          pl.facingX = dx / len;
+          pl.facingY = dy / len;
+        }
+
+        const pMoveSpd = (pl.stats && pl.stats.moveSpeed) || CONFIG.PLAYER_BASE_SPEED;
+        const targetVx = dx * pMoveSpd * comboSpd * feverSpd;
+        const targetVy = dy * pMoveSpd * comboSpd * feverSpd;
+
+        if (state.biome.gimmick === 'ice_slide') {
+          const smooth = Math.min(1, dt * 5.2);
+          pl.vx += (targetVx - pl.vx) * smooth;
+          pl.vy += (targetVy - pl.vy) * smooth;
+        } else {
+          pl.vx = targetVx;
+          pl.vy = targetVy;
+        }
+
+        const prevX = pl.x;
+        const prevY = pl.y;
+        pl.x = clamp(pl.x + pl.vx * dt, pl.r + 8, CONFIG.WORLD_SIZE - pl.r - 8);
+        pl.y = clamp(pl.y + pl.vy * dt, pl.r + 8, CONFIG.WORLD_SIZE - pl.r - 8);
+        const movedDist = Math.hypot(pl.x - prevX, pl.y - prevY);
+        if ((pl.upgrades.coil || 0) > 0) {
+          pl.kineticDist = (pl.kineticDist || 0) + movedDist;
+        }
+        if ((pl.upgrades.trail || 0) > 0) {
+          pl.trailDist = (pl.trailDist || 0) + movedDist;
+        }
+      }
+
+      // 플레이어 시각 추진 잔상 업데이트
+      const speedMag = Math.hypot(pl.vx, pl.vy);
+      pl.trailTick = (pl.trailTick || 0) - dt;
+      if (speedMag > 25 && pl.trailTick <= 0 && !pl.downed && !pl.eliminated) {
+        pl.trailTick = state.fever.active > 0 ? 0.022 : 0.036;
+        pl.visualTrail.push({
+          x: pl.x, y: pl.y,
+          angle: Math.atan2(pl.facingY, pl.facingX),
+          life: state.fever.active > 0 ? 0.34 : 0.22,
+          maxLife: state.fever.active > 0 ? 0.34 : 0.22,
+          fever: state.fever.active > 0
+        });
+        if (pl.visualTrail.length > 14) pl.visualTrail.shift();
+      }
+      for (let i = pl.visualTrail.length - 1; i >= 0; i--) {
+        pl.visualTrail[i].life -= dt;
+        if (pl.visualTrail[i].life <= 0) pl.visualTrail.splice(i, 1);
+      }
     }
 
-    const prevX = p.x;
-    const prevY = p.y;
-    p.x = clamp(p.x + p.vx * dt, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
-    p.y = clamp(p.y + p.vy * dt, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
-    const movedDist = Math.hypot(p.x - prevX, p.y - prevY);
-    if ((state.upgrades.coil || 0) > 0) {
-      state.kineticDist = (state.kineticDist || 0) + movedDist;
+    // 카메라 추적 (탈락 시 생존 동료 자동 관전)
+    let camTarget = localP;
+    if (localP && localP.eliminated) {
+      const aliveForCam = Combat.getAlivePlayers(state);
+      if (aliveForCam.length > 0) {
+        camTarget = aliveForCam.find(a => a.id === state.spectatePlayerId) || aliveForCam[0];
+        state.spectatePlayerId = camTarget.id;
+      }
     }
-    if ((state.upgrades.trail || 0) > 0) {
-      state.trailDist = (state.trailDist || 0) + movedDist;
-    }
-
-    // 플레이어 시각 추진 잔상 업데이트
-    const speedMag = Math.hypot(p.vx, p.vy);
-    p.trailTick = (p.trailTick || 0) - dt;
-    if (speedMag > 25 && p.trailTick <= 0) {
-      p.trailTick = state.fever.active > 0 ? 0.022 : 0.036;
-      p.visualTrail.push({
-        x: p.x, y: p.y,
-        angle: Math.atan2(p.facingY, p.facingX),
-        life: state.fever.active > 0 ? 0.34 : 0.22,
-        maxLife: state.fever.active > 0 ? 0.34 : 0.22,
-        fever: state.fever.active > 0
-      });
-      if (p.visualTrail.length > 14) p.visualTrail.shift();
-    }
-    for (let i = p.visualTrail.length - 1; i >= 0; i--) {
-      p.visualTrail[i].life -= dt;
-      if (p.visualTrail[i].life <= 0) p.visualTrail.splice(i, 1);
-    }
-
-    // 카메라 추적
     const cam = state.camera;
-    cam.x += (p.x - cam.x) * Math.min(1, dt * 10);
-    cam.y += (p.y - cam.y) * Math.min(1, dt * 10);
+    if (camTarget) {
+      cam.x += (camTarget.x - cam.x) * Math.min(1, dt * 10);
+      cam.y += (camTarget.y - cam.y) * Math.min(1, dt * 10);
+    }
     if (cam.shake > 0) cam.shake = Math.max(0, cam.shake - rawDt * 28);
 
     // 바이옴 배경 시차 입자 업데이트
@@ -2307,10 +3075,24 @@
     Combat.updateWeapons(state, dt);
     Combat.updateEntities(state, dt, timeStopped);
     Combat.updateStatuses(state, dt);
+    if (state.isCoop) {
+      Combat.updateDownAndRevive(state, dt);
+    }
 
-    const gravLv = state.upgrades.gravity || 0;
-    const gravR = gravLv > 0 ? (115 + gravLv * 22) * state.stats.areaMult : 0;
-    const gravSlowFactor = gravLv > 0 ? Math.max(0.32, 0.72 - gravLv * 0.08) : 1;
+    const aliveNow = Combat.getAlivePlayers(state);
+    const gravAuras = [];
+    for (let pi = 0; pi < aliveNow.length; pi++) {
+      const pl = aliveNow[pi];
+      const gLv = pl.upgrades.gravity || 0;
+      if (gLv > 0) {
+        gravAuras.push({
+          x: pl.x, y: pl.y,
+          r2: Math.pow((115 + gLv * 22) * (pl.stats.areaMult || 1), 2),
+          factor: Math.max(0.32, 0.72 - gLv * 0.08)
+        });
+      }
+    }
+    const maxCoreSlowLv = aliveNow.reduce((mx, pl) => Math.max(mx, pl.upgrades.st_slow || 0), 0);
 
     for (let i = state.enemies.length - 1; i >= 0; i--) {
       const e = state.enemies[i];
@@ -2339,11 +3121,15 @@
           let spdMult = 1.0;
           if (e.status && e.status.slow > 0) {
             const baseSlowMult = e.status.slowMult || 0.45;
-            const coreSlowMult = 0.45 - (state.upgrades.st_slow || 0) * 0.035;
+            const coreSlowMult = 0.45 - maxCoreSlowLv * 0.035;
             spdMult *= Math.max(0.25, Math.min(baseSlowMult, coreSlowMult));
           }
-          if (gravLv > 0 && distSq(p.x, p.y, e.x, e.y) <= gravR * gravR) {
-            spdMult *= e.isBoss ? (0.7 + gravSlowFactor * 0.3) : gravSlowFactor;
+          for (let gi = 0; gi < gravAuras.length; gi++) {
+            const ga = gravAuras[gi];
+            if (distSq(ga.x, ga.y, e.x, e.y) <= ga.r2) {
+              spdMult *= e.isBoss ? (0.7 + ga.factor * 0.3) : ga.factor;
+              break;
+            }
           }
 
           let handled = false;
@@ -2351,36 +3137,43 @@
           else if (e.ai === 'charger' || e.ai === 'barrage') handled = Combat.updateSpecialEnemyAI(state, e, dt, spdMult);
 
           if (!handled) {
-            const a = Math.atan2(p.y - e.y, p.x - e.x);
-            const distP = Math.hypot(p.x - e.x, p.y - e.y);
+            const tgt = Combat.findNearestAlivePlayer(state, e.x, e.y);
+            if (tgt) {
+              const a = Math.atan2(tgt.y - e.y, tgt.x - e.x);
+              const distP = Math.hypot(tgt.x - e.x, tgt.y - e.y);
 
-            if (e.type === 'shooter') {
-              if (distP > 220) {
+              if (e.type === 'shooter') {
+                if (distP > 220) {
+                  e.x += Math.cos(a) * e.spd * spdMult * dt;
+                  e.y += Math.sin(a) * e.spd * spdMult * dt;
+                }
+                e.shootCd -= dt;
+                if (e.shootCd <= 0 && distP < 490) {
+                  e.shootCd = e.isDecoy ? 1.8 : 2.3;
+                  state.eBullets.push({
+                    x: e.x, y: e.y, vx: Math.cos(a) * 240, vy: Math.sin(a) * 240,
+                    r: 4.5, dmg: e.dmg, life: 3.0, color: e.isDecoy ? '#c084fc' : '#00f5d4'
+                  });
+                }
+              } else {
                 e.x += Math.cos(a) * e.spd * spdMult * dt;
                 e.y += Math.sin(a) * e.spd * spdMult * dt;
               }
-              e.shootCd -= dt;
-              if (e.shootCd <= 0 && distP < 490) {
-                e.shootCd = e.isDecoy ? 1.8 : 2.3;
-                state.eBullets.push({
-                  x: e.x, y: e.y, vx: Math.cos(a) * 240, vy: Math.sin(a) * 240,
-                  r: 4.5, dmg: e.dmg, life: 3.0, color: e.isDecoy ? '#c084fc' : '#00f5d4'
-                });
-              }
-            } else {
-              e.x += Math.cos(a) * e.spd * spdMult * dt;
-              e.y += Math.sin(a) * e.spd * spdMult * dt;
-            }
 
-            e.x = clamp(e.x, e.r + 8, CONFIG.WORLD_SIZE - e.r - 8);
-            e.y = clamp(e.y, e.r + 8, CONFIG.WORLD_SIZE - e.r - 8);
+              e.x = clamp(e.x, e.r + 8, CONFIG.WORLD_SIZE - e.r - 8);
+              e.y = clamp(e.y, e.r + 8, CONFIG.WORLD_SIZE - e.r - 8);
+            }
           }
         }
       }
 
-      const rr = p.r + e.r - 2;
-      if (distSq(p.x, p.y, e.x, e.y) <= rr * rr) {
-        Combat.damagePlayer(state, e.dmg);
+      for (let pi = 0; pi < aliveNow.length; pi++) {
+        const pl = aliveNow[pi];
+        if (pl.downed || pl.eliminated || pl.disconnected) continue;
+        const rr = pl.r + e.r - 2;
+        if (distSq(pl.x, pl.y, e.x, e.y) <= rr * rr) {
+          Combat.damagePlayer(state, e.dmg, pl);
+        }
       }
     }
 
@@ -2402,39 +3195,60 @@
       }
     }
 
-    // 유물 상자 획득
+    // 유물 상자 획득 (협동 모드: 1명 획득 시 전원 유물 모달 오픈)
     for (let i = state.chests.length - 1; i >= 0; i--) {
       const ch = state.chests[i];
       ch.bob = (ch.bob || 0) + dt * 5;
-      const rr = p.r + ch.r + 12;
-      if (distSq(p.x, p.y, ch.x, ch.y) <= rr * rr) {
-        state.chests.splice(i, 1);
-        openRelicModal();
-        break;
+      let picked = false;
+      for (let pi = 0; pi < aliveNow.length; pi++) {
+        const pl = aliveNow[pi];
+        if (pl.downed || pl.eliminated) continue;
+        const rr = pl.r + ch.r + 12;
+        if (distSq(pl.x, pl.y, ch.x, ch.y) <= rr * rr) {
+          state.chests.splice(i, 1);
+          if (state.isCoop) openCoopRelicModal();
+          else openRelicModal();
+          picked = true;
+          break;
+        }
       }
+      if (picked) break;
     }
 
-    // 경험치 보석
-    const pickR = state.stats.pickupRadius;
+    // 경험치 보석 (팀 공유 XP · 가장 가까운 생존 플레이어로 자석 흡인)
     const biomeXpMult = state.biome.gimmick === 'gravity_pulse' ? 1.20 : 1.0;
+    const coopScaleNow = getCoopScale(state);
     for (let i = state.gems.length - 1; i >= 0; i--) {
       const g = state.gems[i];
-      const d2 = distSq(p.x, p.y, g.x, g.y);
-      if (g.magnetized || d2 <= pickR * pickR) {
+      let nearest = null;
+      let nearestD2 = Infinity;
+      for (let pi = 0; pi < aliveNow.length; pi++) {
+        const pl = aliveNow[pi];
+        if (pl.downed || pl.eliminated) continue;
+        const d2 = distSq(pl.x, pl.y, g.x, g.y);
+        if (d2 < nearestD2) {
+          nearestD2 = d2;
+          nearest = pl;
+        }
+      }
+      if (!nearest) continue;
+      const pickR = (nearest.stats && nearest.stats.pickupRadius) || CONFIG.PLAYER_PICKUP_RADIUS;
+      if (g.magnetized || nearestD2 <= pickR * pickR) {
         g.magnetized = true;
-        const a = Math.atan2(p.y - g.y, p.x - g.x);
+        const a = Math.atan2(nearest.y - g.y, nearest.x - g.x);
         g.x += Math.cos(a) * 490 * dt;
         g.y += Math.sin(a) * 490 * dt;
       }
-      if (d2 <= (p.r + g.r + 8) * (p.r + g.r + 8)) {
-        state.xp += g.xp * state.stats.xpMult * biomeXpMult;
+      if (nearestD2 <= (nearest.r + g.r + 8) * (nearest.r + g.r + 8)) {
+        const xpMult = (nearest.stats && nearest.stats.xpMult) || 1.0;
+        state.xp += g.xp * xpMult * biomeXpMult;
         Sound.play('xp');
         state.gems.splice(i, 1);
 
         while (state.xp >= state.xpNext) {
           state.xp -= state.xpNext;
           state.level++;
-          state.xpNext = getXpForNextLevel(state.level);
+          state.xpNext = Math.round(getXpForNextLevel(state.level) * coopScaleNow.xpReq);
           state.pendingLevelUps++;
         }
       }
@@ -2443,25 +3257,40 @@
     // 픽업 아이템
     for (let i = state.pickups.length - 1; i >= 0; i--) {
       const pk = state.pickups[i];
-      const d2 = distSq(p.x, p.y, pk.x, pk.y);
-      if (d2 <= (pickR * 0.72) * (pickR * 0.72)) {
-        const a = Math.atan2(p.y - pk.y, p.x - pk.x);
+      let nearest = null;
+      let nearestD2 = Infinity;
+      for (let pi = 0; pi < aliveNow.length; pi++) {
+        const pl = aliveNow[pi];
+        if (pl.downed || pl.eliminated) continue;
+        const d2 = distSq(pl.x, pl.y, pk.x, pk.y);
+        if (d2 < nearestD2) {
+          nearestD2 = d2;
+          nearest = pl;
+        }
+      }
+      if (!nearest) continue;
+      const pickR = (nearest.stats && nearest.stats.pickupRadius) || CONFIG.PLAYER_PICKUP_RADIUS;
+      if (nearestD2 <= (pickR * 0.72) * (pickR * 0.72)) {
+        const a = Math.atan2(nearest.y - pk.y, nearest.x - pk.x);
         pk.x += Math.cos(a) * 370 * dt;
         pk.y += Math.sin(a) * 370 * dt;
       }
-      if (d2 <= (p.r + pk.r + 6) * (p.r + pk.r + 6)) {
+      if (nearestD2 <= (nearest.r + pk.r + 6) * (nearest.r + pk.r + 6)) {
         Sound.play('pickup');
         if (pk.type === 'heal') {
-          const amt = Math.round(p.maxHp * 0.26);
-          p.hp = Math.min(p.maxHp, p.hp + amt);
-          Combat.addFloatText(state, p.x, p.y - 20, `HP +${amt}`, '#4ade80', 14);
+          const amt = Math.round(nearest.maxHp * 0.26);
+          nearest.hp = Math.min(nearest.maxHp, nearest.hp + amt);
+          Combat.addFloatText(state, nearest.x, nearest.y - 20, `HP +${amt}`, '#4ade80', 14);
         } else if (pk.type === 'magnet') {
           for (const g of state.gems) g.magnetized = true;
-          Combat.addFloatText(state, p.x, p.y - 20, 'MAGNET!', '#38bdf8', 15, true);
+          Combat.addFloatText(state, nearest.x, nearest.y - 20, 'MAGNET!', '#38bdf8', 15, true);
         }
         state.pickups.splice(i, 1);
       }
     }
+
+    // 로컬 플레이어 컨텍스트 복원
+    Combat.bindPlayerContext(state, localP);
 
     // 데칼 · 파티클 · 이펙트 · 텍스트
     for (let i = state.decals.length - 1; i >= 0; i--) {
@@ -2563,17 +3392,36 @@
       ui.bossHud.classList.add('hidden');
     }
 
-    state.activeSkills.forEach((sk, idx) => {
+    const localSkills = (p && p.activeSkills) || state.activeSkills || [];
+    localSkills.forEach((sk, idx) => {
       const slotUi = ui.skillBtns[idx];
       if (!slotUi) return;
       if (sk.cd > 0) {
         slotUi.btn.className = 'skill-btn cooldown';
-        slotUi.cd.style.height = `${Math.min(100, (sk.cd / sk.maxCd) * 100)}%`;
+        slotUi.cd.style.height = `${Math.min(100, (sk.cd / Math.max(0.1, sk.maxCd)) * 100)}%`;
       } else {
         slotUi.btn.className = 'skill-btn ready';
         slotUi.cd.style.height = '0%';
       }
     });
+
+    if (ui.coopTeamHud) {
+      if (state.isCoop) {
+        ui.coopTeamHud.classList.remove('hidden');
+        ui.coopTeamHud.innerHTML = state.players.map(pl => {
+          if (pl.disconnected) {
+            return `<span class="coop-chip offline">${pl.tag} 이탈</span>`;
+          }
+          const pct = Math.round(clamp((pl.hp / Math.max(1, pl.maxHp)) * 100, 0, 100));
+          const stTxt = pl.eliminated ? '💀관전' : (pl.downed ? `🆘${Math.ceil(pl.downTimer || 0)}s` : `${pct}%`);
+          const cls = pl.eliminated ? 'elim' : (pl.downed ? 'down' : '');
+          const meMark = pl.id === state.localPlayerId ? '★' : '';
+          return `<span class="coop-chip ${cls}" style="border-color:${pl.slotColor}"><strong style="color:${pl.slotColor}">${meMark}${pl.tag}</strong> ${stTxt}</span>`;
+        }).join('');
+      } else {
+        ui.coopTeamHud.classList.add('hidden');
+      }
+    }
   }
 
   // =========================================================
@@ -2645,10 +3493,73 @@
   }
 
   function drawPlayerCore(p) {
+    if (!p || p.disconnected || p.eliminated) return;
+    const t = state.elapsed;
+    const pCharId = p.charId || state.charId;
+
+    // 다운 상태: 부활 판정 원(68px) + 30초 카운트다운 + 부활 진행 호
+    if (p.downed) {
+      const revR = CONFIG.COOP_REVIVE_RADIUS;
+      const revRatio = clamp((p.reviveProgress || 0) / CONFIG.COOP_REVIVE_TIME, 0, 1);
+      const downRatio = clamp((p.downTimer || 0) / CONFIG.COOP_DOWN_DURATION, 0, 1);
+      const boost2x = (p.revivingCount || 0) >= 2;
+      const pulse = 0.55 + 0.35 * Math.sin(t * 7);
+
+      ctx.save();
+      ctx.fillStyle = revRatio > 0 ? 'rgba(74, 222, 128, 0.14)' : `rgba(255, 59, 92, ${0.10 * pulse})`;
+      ctx.strokeStyle = boost2x ? '#ffd166' : (revRatio > 0 ? '#4ade80' : '#ff3b5c');
+      ctx.lineWidth = boost2x ? 3 : 2;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, revR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 남은 다운 시간 외곽 링
+      ctx.strokeStyle = 'rgba(255, 59, 92, 0.78)';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r + 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * downRatio);
+      ctx.stroke();
+
+      // 부활 진행 원호
+      if (revRatio > 0) {
+        ctx.strokeStyle = boost2x ? '#ffd166' : '#4ade80';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, revR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * revRatio);
+        ctx.stroke();
+      }
+
+      // 다운 코어 마크
+      ctx.fillStyle = '#2b0914';
+      ctx.strokeStyle = '#ff3b5c';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r + 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText('🆘', p.x, p.y + 0.5);
+
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillStyle = boost2x ? '#ffd166' : (revRatio > 0 ? '#4ade80' : '#ff8fa3');
+      const label = revRatio > 0
+        ? `${p.tag} 부활 ${Math.round(revRatio * 100)}%${boost2x ? ' (2x!)' : ''}`
+        : `${p.tag} DOWN ${Math.ceil(p.downTimer || 0)}s`;
+      ctx.fillText(label, p.x, p.y - p.r - 22);
+      ctx.restore();
+      return;
+    }
+
     const feverOn = state.fever.active > 0;
     const pCol = feverOn ? '#ffd166' : (p.color || '#00f0ff');
     const faceAngle = Math.atan2(p.facingY || 0, p.facingX || 1);
-    const t = state.elapsed;
 
     // 1) 추진 잔상(네온 트레일)
     for (const tr of p.visualTrail) {
@@ -2685,7 +3596,7 @@
     ctx.save();
     ctx.translate(p.x, p.y);
 
-    if (state.charId === 'aegis') {
+    if (pCharId === 'aegis') {
       // 이지스: 두꺼운 육각 장갑 + 주위 회전 아머 아크 3조각
       ctx.strokeStyle = pCol;
       ctx.lineWidth = 2.6;
@@ -2705,7 +3616,7 @@
       ctx.fillStyle = '#ffffff';
       drawPolygon(0, 0, p.r * 0.48, 6, Math.PI / 6);
       ctx.fill();
-    } else if (state.charId === 'arcmage') {
+    } else if (pCharId === 'arcmage') {
       // 아크 메이지: 회전 룬 링 + 3개 부유 오브 + 다이아 코어
       ctx.strokeStyle = `${pCol}99`;
       ctx.lineWidth = 1.4;
@@ -2734,7 +3645,7 @@
       ctx.beginPath();
       ctx.arc(0, 0, p.r * 0.42, 0, Math.PI * 2);
       ctx.fill();
-    } else if (state.charId === 'operator') {
+    } else if (pCharId === 'operator') {
       // 오퍼레이터: 전술 코어 + 양쪽 드론 안테나 + 스캔 펄스
       const scanR = p.r + ((t * 22) % 14);
       const scanA = 1 - ((t * 22) % 14) / 14;
@@ -2807,6 +3718,28 @@
       ctx.arc(p.x, p.y, p.r + 9, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+    }
+
+    // 협동 모드 식별 태그(P1/P2/P3) & 미니 체력바
+    if (state.isCoop) {
+      const slotCol = p.slotColor || CONFIG.COOP_PLAYER_COLORS[p.id] || '#00f0ff';
+      const hpRatio = clamp(p.hp / Math.max(1, p.maxHp), 0, 1);
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.fillStyle = slotCol;
+      ctx.fillText(p.id === state.localPlayerId ? `${p.tag} (나)` : p.tag, p.x, p.y - p.r - 12);
+
+      const bw = 30;
+      const bh = 3.5;
+      const bx = p.x - bw / 2;
+      const by = p.y - p.r - 10;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = hpRatio > 0.35 ? slotCol : '#ff3b5c';
+      ctx.fillRect(bx, by, bw * hpRatio, bh);
+      ctx.restore();
     }
   }
 
@@ -3150,9 +4083,13 @@
       ctx.fillText(isAltar ? '🔴' : '📡', fo.x, fo.y + 1);
     }
 
-    // 4) 바닥 장판 (화염/독/네이팜/네온 트레일/피닉스 웨이크)
+    // 4) 바닥 장판 (화염/독/네이팜/네온 트레일/피닉스 웨이크 · 동료 40% 반투명)
+    const allyAlpha = (ownerId) => (state.isCoop && ownerId !== undefined && ownerId !== state.localPlayerId ? CONFIG.COOP_ALLY_ALPHA : 1.0);
     for (const z of state.zones) {
       const fade = Math.min(1, z.life / 0.8);
+      const aMul = allyAlpha(z.ownerId);
+      ctx.save();
+      ctx.globalAlpha = aMul;
       if (z.type === 'phoenix_wake') {
         const grad = ctx.createRadialGradient(z.x, z.y, 2, z.x, z.y, z.r);
         grad.addColorStop(0, `rgba(224, 242, 254, ${fade * 0.55})`);
@@ -3188,6 +4125,7 @@
         ctx.lineWidth = 2;
         ctx.stroke();
       }
+      ctx.restore();
     }
 
     // 5) 보스 특수 위험 지대
@@ -3273,8 +4211,10 @@
       }
     }
 
-    // 6) 블랙홀 & 중력장 오라
+    // 6) 블랙홀 & 중력장 오라 (동료 40% 반투명)
     for (const bh of state.blackholes) {
+      ctx.save();
+      ctx.globalAlpha = allyAlpha(bh.ownerId);
       const grad = ctx.createRadialGradient(bh.x, bh.y, 4, bh.x, bh.y, bh.pullR);
       grad.addColorStop(0, '#000000');
       grad.addColorStop(0.25, bh.isEvo ? 'rgba(232, 121, 249, 0.55)' : 'rgba(139, 92, 246, 0.45)');
@@ -3291,20 +4231,28 @@
       ctx.arc(bh.x, bh.y, bh.r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
     }
 
-    const gravLv = state.upgrades.gravity || 0;
-    if (gravLv > 0) {
-      const gr = (115 + gravLv * 22) * state.stats.areaMult;
-      ctx.fillStyle = 'rgba(168, 85, 247, 0.08)';
-      ctx.strokeStyle = 'rgba(168, 85, 247, 0.34)';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([8, 6]);
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, gr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.setLineDash([]);
+    const renderPlayers = Combat.getActivePlayers(state);
+    for (const pl of renderPlayers) {
+      if (pl.downed || pl.eliminated) continue;
+      const gravLv = (pl.upgrades && pl.upgrades.gravity) || 0;
+      if (gravLv > 0) {
+        ctx.save();
+        ctx.globalAlpha = allyAlpha(pl.id);
+        const gr = (115 + gravLv * 22) * ((pl.stats && pl.stats.areaMult) || 1);
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.08)';
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.34)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(pl.x, pl.y, gr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
     }
 
     // 7) 경험치 보석(반짝임), 픽업(맥동 링), 유물 상자
@@ -3365,8 +4313,10 @@
       ctx.fillText('👑', ch.x, ch.y + yOff + 1);
     }
 
-    // 8) 지뢰/헌터 마인, 터렛, 테슬라 파일런/요새, 레이저 빔
+    // 8) 지뢰/헌터 마인, 터렛, 테슬라 파일런/요새, 레이저 빔 (동료 40% 반투명)
     for (const m of state.mines) {
+      ctx.save();
+      ctx.globalAlpha = allyAlpha(m.ownerId);
       const pulse = 0.6 + 0.4 * Math.sin(state.elapsed * 10);
       if (m.isEvo) {
         ctx.strokeStyle = `rgba(244, 114, 182, ${pulse * 0.7})`;
@@ -3389,16 +4339,21 @@
         ctx.lineWidth = 1.4;
         ctx.stroke();
       }
+      ctx.restore();
     }
 
-    // 테슬라 파일런 / 테슬라 요새 & 전격 연결선
-    if (state.pylons && state.pylons.length > 0) {
-      const isFortress = !!state.evolutions.evo_fortress;
-      for (let i = 0; i < state.pylons.length; i++) {
-        for (let j = i + 1; j < state.pylons.length; j++) {
-          const a = state.pylons[i];
-          const b = state.pylons[j];
-          const maxR = Math.max(a.linkR, b.linkR);
+    // 테슬라 파일런 / 테슬라 요새 & 전격 연결선 (플레이어별 독립 렌더)
+    for (const pl of renderPlayers) {
+      const pPylons = pl.pylons;
+      if (!pPylons || !pPylons.length) continue;
+      const isFortress = !!(pl.evolutions && pl.evolutions.evo_fortress) || pPylons.some(py => py.isEvo);
+      ctx.save();
+      ctx.globalAlpha = allyAlpha(pl.id);
+      for (let i = 0; i < pPylons.length; i++) {
+        for (let j = i + 1; j < pPylons.length; j++) {
+          const a = pPylons[i];
+          const b = pPylons[j];
+          const maxR = Math.max(a.linkR || 260, b.linkR || 260);
           if (distSq(a.x, a.y, b.x, b.y) <= maxR * maxR) {
             ctx.save();
             ctx.strokeStyle = isFortress ? 'rgba(56, 189, 248, 0.85)' : 'rgba(250, 204, 21, 0.78)';
@@ -3422,7 +4377,7 @@
           }
         }
       }
-      for (const py of state.pylons) {
+      for (const py of pPylons) {
         if (isFortress) {
           ctx.save();
           ctx.strokeStyle = 'rgba(250, 204, 21, 0.14)';
@@ -3436,7 +4391,7 @@
         ctx.fillStyle = isFortress ? '#1e1b4b' : '#1b1605';
         ctx.strokeStyle = isFortress ? '#fde047' : '#facc15';
         ctx.lineWidth = isFortress ? 2.8 : 2.2;
-        drawPolygon(py.x, py.y, py.r, isFortress ? 6 : 4, Math.PI / 4);
+        drawPolygon(py.x, py.y, py.r || 10, isFortress ? 6 : 4, Math.PI / 4);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = isFortress ? '#67e8f9' : '#fef08a';
@@ -3444,9 +4399,12 @@
         ctx.arc(py.x, py.y, isFortress ? 5.2 : 4.2, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.restore();
     }
 
     for (const tr of state.turrets) {
+      ctx.save();
+      ctx.globalAlpha = allyAlpha(tr.ownerId);
       ctx.fillStyle = tr.isEvo ? '#2b1904' : '#10224f';
       ctx.strokeStyle = tr.isEvo ? '#ffd166' : '#60a5fa';
       ctx.lineWidth = tr.isEvo ? 2.6 : 2;
@@ -3457,11 +4415,13 @@
       ctx.beginPath();
       ctx.arc(tr.x, tr.y, tr.isEvo ? 4.8 : 3.8, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
     }
 
     for (const bm of state.beams) {
       const ratio = bm.life / bm.maxLife;
       ctx.save();
+      ctx.globalAlpha = allyAlpha(bm.ownerId);
       ctx.lineCap = 'round';
       ctx.strokeStyle = bm.isEvo ? `rgba(253, 224, 71, ${0.4 + ratio * 0.5})` : `rgba(244, 63, 94, ${0.35 + ratio * 0.5})`;
       ctx.lineWidth = bm.width * (0.7 + ratio * 0.4);
@@ -3484,108 +4444,118 @@
       drawEnemyEntity(e, p);
     }
 
-    // 10) 분신/스킬 미러, 드론, 오비탈(궤도 링 포함), 플레이어 코어
-    const isMirrorEvo = !!state.evolutions.evo_mirror;
-    for (const cl of state.clones) {
-      if (isMirrorEvo) {
-        ctx.strokeStyle = 'rgba(103, 232, 249, 0.75)';
-        ctx.lineWidth = 1.8;
-        drawPolygon(cl.x, cl.y, p.r * 1.25, 4, -state.elapsed * 2.5);
-        ctx.stroke();
-      }
-      ctx.fillStyle = isMirrorEvo ? 'rgba(240, 171, 252, 0.52)' : 'rgba(168, 85, 247, 0.45)';
-      ctx.strokeStyle = isMirrorEvo ? '#67e8f9' : '#d8b4fe';
-      ctx.lineWidth = isMirrorEvo ? 2.1 : 1.6;
-      drawPolygon(cl.x, cl.y, p.r * 0.9, 4, state.elapsed * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    for (const d of state.drones) {
-      const isSwarm = !!state.evolutions.evo_swarm;
-      ctx.fillStyle = '#18102b';
-      ctx.strokeStyle = isSwarm ? '#ffd166' : '#c084fc';
-      ctx.lineWidth = 2;
-      drawPolygon(d.x, d.y, 7, 4, d.angle * 2.5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(d.x, d.y, 2.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // 프로스트 위습 / 블리자드 코어
-    if (state.wisps && state.wisps.length > 0) {
-      const isBliz = !!state.evolutions.evo_blizzard;
-      for (const w of state.wisps) {
-        ctx.fillStyle = isBliz ? 'rgba(165, 243, 252, 0.30)' : 'rgba(103, 232, 249, 0.22)';
-        ctx.strokeStyle = isBliz ? '#ffffff' : '#67e8f9';
-        ctx.lineWidth = 2;
-        drawPolygon(w.x, w.y, isBliz ? 9.5 : 7, 6, state.elapsed * 3.2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(w.x, w.y, 2.8, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    // 스파이더 봇 / 베놈 스웜
+    // 10) 모든 플레이어별 분신/드론/위습/스파이더/오비탈 & 플레이어 코어
     if (state.spiders && state.spiders.length > 0) {
       for (const sp of state.spiders) {
+        ctx.save();
+        ctx.globalAlpha = allyAlpha(sp.ownerId);
         ctx.fillStyle = sp.isEvo ? '#1a2e05' : '#052e16';
         ctx.strokeStyle = sp.isEvo ? '#a3e635' : '#4ade80';
         ctx.lineWidth = sp.isEvo ? 2.4 : 1.8;
-        drawPolygon(sp.x, sp.y, sp.r, 6, state.elapsed * 5);
+        drawPolygon(sp.x, sp.y, sp.r || 8, 6, state.elapsed * 5);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = sp.isEvo ? '#fde047' : '#86efac';
         ctx.beginPath();
-        ctx.arc(sp.x, sp.y, sp.r * 0.42, 0, Math.PI * 2);
+        ctx.arc(sp.x, sp.y, (sp.r || 8) * 0.42, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
       }
     }
 
-    // 오비탈 회전 궤도 희미한 링
-    if (state.orbitals.length > 0) {
-      const orbLv = state.upgrades.orbital || 0;
-      const isEvo = !!state.evolutions.evo_sawstorm;
-      const dist1 = (64 + orbLv * 4) * state.stats.areaMult * (state.stats.meleeAreaMult || 1);
-      ctx.save();
-      ctx.strokeStyle = isEvo ? 'rgba(255, 209, 102, 0.16)' : 'rgba(0, 240, 255, 0.14)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, dist1, 0, Math.PI * 2);
-      ctx.stroke();
-      if (isEvo) {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 102 * state.stats.areaMult * (state.stats.meleeAreaMult || 1), 0, Math.PI * 2);
-        ctx.stroke();
+    for (const pl of renderPlayers) {
+      if (pl.eliminated || pl.disconnected) continue;
+      const aMul = allyAlpha(pl.id);
+      if (!pl.downed) {
+        ctx.save();
+        ctx.globalAlpha = aMul;
+
+        const isMirrorEvo = !!(pl.evolutions && pl.evolutions.evo_mirror);
+        for (const cl of (pl.clones || [])) {
+          if (isMirrorEvo || cl.isEvo) {
+            ctx.strokeStyle = 'rgba(103, 232, 249, 0.75)';
+            ctx.lineWidth = 1.8;
+            drawPolygon(cl.x, cl.y, pl.r * 1.25, 4, -state.elapsed * 2.5);
+            ctx.stroke();
+          }
+          ctx.fillStyle = (isMirrorEvo || cl.isEvo) ? 'rgba(240, 171, 252, 0.52)' : 'rgba(168, 85, 247, 0.45)';
+          ctx.strokeStyle = (isMirrorEvo || cl.isEvo) ? '#67e8f9' : '#d8b4fe';
+          ctx.lineWidth = (isMirrorEvo || cl.isEvo) ? 2.1 : 1.6;
+          drawPolygon(cl.x, cl.y, pl.r * 0.9, 4, state.elapsed * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        const isSwarm = !!(pl.evolutions && pl.evolutions.evo_swarm);
+        for (const d of (pl.drones || [])) {
+          const evoD = isSwarm || d.isEvo;
+          ctx.fillStyle = '#18102b';
+          ctx.strokeStyle = evoD ? '#ffd166' : '#c084fc';
+          ctx.lineWidth = 2;
+          drawPolygon(d.x, d.y, 7, 4, (d.angle || 0) * 2.5);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(d.x, d.y, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const isBliz = !!(pl.evolutions && pl.evolutions.evo_blizzard);
+        for (const w of (pl.wisps || [])) {
+          const evoW = isBliz || w.isEvo;
+          ctx.fillStyle = evoW ? 'rgba(165, 243, 252, 0.30)' : 'rgba(103, 232, 249, 0.22)';
+          ctx.strokeStyle = evoW ? '#ffffff' : '#67e8f9';
+          ctx.lineWidth = 2;
+          drawPolygon(w.x, w.y, evoW ? 9.5 : 7, 6, state.elapsed * 3.2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(w.x, w.y, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const pOrbs = pl.orbitals || [];
+        if (pOrbs.length > 0 && pl.upgrades && (pl.upgrades.orbital || 0) > 0) {
+          const orbLv = pl.upgrades.orbital || 0;
+          const isEvo = !!(pl.evolutions && pl.evolutions.evo_sawstorm);
+          const dist1 = (64 + orbLv * 4) * ((pl.stats && pl.stats.areaMult) || 1) * ((pl.stats && pl.stats.meleeAreaMult) || 1);
+          ctx.strokeStyle = isEvo ? 'rgba(255, 209, 102, 0.16)' : 'rgba(0, 240, 255, 0.14)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(pl.x, pl.y, dist1, 0, Math.PI * 2);
+          ctx.stroke();
+          if (isEvo) {
+            ctx.beginPath();
+            ctx.arc(pl.x, pl.y, 102 * ((pl.stats && pl.stats.areaMult) || 1) * ((pl.stats && pl.stats.meleeAreaMult) || 1), 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        for (const orb of pOrbs) {
+          ctx.fillStyle = orb.isEvo ? '#ffd166' : '#00f0ff';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.6;
+          drawPolygon(orb.x, orb.y, orb.r || 8.5, orb.isEvo ? 6 : 4, (orb.angle || 0) * 5);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
       }
-      ctx.restore();
+
+      drawPlayerCore(pl);
     }
 
-    for (const orb of state.orbitals) {
-      ctx.fillStyle = orb.isEvo ? '#ffd166' : '#00f0ff';
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.6;
-      drawPolygon(orb.x, orb.y, orb.r, orb.isEvo ? 6 : 4, orb.angle * 5);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    drawPlayerCore(p);
-
-    // 11) 탄환 (속도선 꼬리 + 혈창 / 빙창 / 프리즘 / 미니건 + 발광 코어)
+    // 11) 탄환 (속도선 꼬리 + 혈창 / 빙창 / 프리즘 / 미니건 + 발광 코어 · 동료 40% 반투명)
     for (const b of state.bullets) {
       const col = b.color || '#00f0ff';
+      const bAlpha = allyAlpha(b.ownerId);
+      ctx.save();
+      ctx.globalAlpha = bAlpha;
       if (b.kind === 'lance' || b.kind === 'icicle') {
         const ang = Math.atan2(b.vy, b.vx);
         const isIcicle = b.kind === 'icicle';
         const len = isIcicle ? (b.isGlacierShard ? 14 : (b.isEvo ? 32 : 24)) : (b.isEvo ? 36 : 26);
-        ctx.save();
         ctx.translate(b.x, b.y);
         ctx.rotate(ang);
         ctx.fillStyle = col;
@@ -3598,17 +4568,16 @@
         ctx.fill();
         ctx.fillStyle = isIcicle ? '#ffffff' : '#ffe4e6';
         ctx.fillRect(-len * 0.25, -1.6, len * 0.7, 3.2);
-        ctx.restore();
       } else if (b.kind === 'prism') {
         ctx.strokeStyle = col;
-        ctx.globalAlpha = 0.6;
+        ctx.globalAlpha = bAlpha * 0.6;
         ctx.lineWidth = Math.max(2.2, b.r * 1.1);
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(b.x, b.y);
         ctx.lineTo(b.x - b.vx * 0.035, b.y - b.vy * 0.035);
         ctx.stroke();
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = bAlpha;
 
         ctx.fillStyle = col;
         ctx.strokeStyle = '#ffffff';
@@ -3617,17 +4586,16 @@
         ctx.fill();
         ctx.stroke();
       } else {
-        // 속도선 트레일
         const tailScale = b.kind === 'homing' || b.kind === 'cluster' ? 0.042 : (b.kind === 'minigun' ? 0.036 : 0.026);
         ctx.strokeStyle = col;
-        ctx.globalAlpha = 0.55;
+        ctx.globalAlpha = bAlpha * 0.55;
         ctx.lineWidth = Math.max(2, b.r * 1.3);
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(b.x, b.y);
         ctx.lineTo(b.x - b.vx * tailScale, b.y - b.vy * tailScale);
         ctx.stroke();
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = bAlpha;
 
         ctx.fillStyle = col;
         ctx.beginPath();
@@ -3638,6 +4606,7 @@
         ctx.arc(b.x, b.y, b.r * 0.48, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.restore();
     }
 
     for (const eb of state.eBullets) {
@@ -3658,10 +4627,10 @@
       ctx.stroke();
     }
 
-    // 12) 시각 이펙트
+    // 12) 시각 이펙트 (동료 무기 이펙트 40% 반투명)
     for (const ef of state.effects) {
       const progress = 1 - ef.life / ef.maxLife;
-      const alpha = clamp(ef.life / ef.maxLife, 0, 1);
+      const alpha = clamp(ef.life / ef.maxLife, 0, 1) * allyAlpha(ef.ownerId);
 
       if (ef.type === 'lightning' && ef.points) {
         ctx.save();
@@ -3774,6 +4743,8 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const ft of state.floatTexts) {
+      // 협동 모드: 동료의 일반 데미지 숫자는 숨겨 내 탄막 회피 시야 확보
+      if (state.isCoop && ft.isNormalDmg && ft.ownerId !== state.localPlayerId) continue;
       const ratio = clamp(ft.life / ft.maxLife, 0, 1);
       const pop = ft.isCrit ? (1 + Math.sin(ratio * Math.PI) * 0.35) : 1;
       ctx.globalAlpha = ratio;
@@ -3798,6 +4769,59 @@
     }
 
     ctx.restore();
+
+    // 14-b) 협동 모드 화면 밖 동료 가장자리 화살표 (P1/P2/P3 색상 · 체력바 · 다운 경고)
+    if (state.isCoop) {
+      const marginX = Math.max(38, w * 0.06);
+      const marginY = Math.max(58, h * 0.09);
+      const maxDx = w / 2 - marginX;
+      const maxDy = h / 2 - marginY;
+      for (const ally of renderPlayers) {
+        if (ally.id === state.localPlayerId || ally.disconnected || ally.eliminated) continue;
+        const sx = (ally.x - cam.x) * cam.zoom + w / 2;
+        const sy = (ally.y - cam.y) * cam.zoom + h / 2;
+        if (sx >= 24 && sx <= w - 24 && sy >= 24 && sy <= h - 24) continue;
+
+        const vx = sx - w / 2;
+        const vy = sy - h / 2;
+        const ang = Math.atan2(vy, vx);
+        const scaleEdge = Math.min(
+          Math.abs(vx) > 0.001 ? maxDx / Math.abs(vx) : Infinity,
+          Math.abs(vy) > 0.001 ? maxDy / Math.abs(vy) : Infinity
+        );
+        const ex = w / 2 + vx * scaleEdge;
+        const ey = h / 2 + vy * scaleEdge;
+        const col = ally.downed ? '#ff3b5c' : (ally.slotColor || CONFIG.COOP_PLAYER_COLORS[ally.id] || '#4ade80');
+        const blinkDown = ally.downed && Math.floor(state.elapsed * 6) % 2 === 0;
+
+        ctx.save();
+        ctx.globalAlpha = blinkDown ? 0.55 : 0.96;
+        ctx.fillStyle = col;
+        drawPolygon(ex + Math.cos(ang) * 14, ey + Math.sin(ang) * 14, 7.5, 3, ang);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(5, 8, 20, 0.85)';
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(ally.downed ? `🆘${Math.ceil(ally.downTimer || 0)}` : ally.tag, ex, ey - 2);
+
+        const hpPct = clamp(ally.hp / Math.max(1, ally.maxHp), 0, 1);
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        ctx.fillRect(ex - 10, ey + 6, 20, 3);
+        ctx.fillStyle = ally.downed ? '#ff3b5c' : col;
+        ctx.fillRect(ex - 10, ey + 6, 20 * hpPct, 3);
+        ctx.restore();
+      }
+    }
 
     // 시간 정지 & 화면 플래시
     if (state.timeStopTimer > 0) {
@@ -3855,10 +4879,22 @@
       miniCtx.fillRect(ch.x * scale - 2.8, ch.y * scale - 2.8, 5.6, 5.6);
     }
 
-    miniCtx.fillStyle = state.player.color || '#00f0ff';
-    miniCtx.beginPath();
-    miniCtx.arc(state.player.x * scale, state.player.y * scale, 2.6, 0, Math.PI * 2);
-    miniCtx.fill();
+    const activeMini = Combat.getActivePlayers(state);
+    for (const pl of activeMini) {
+      if (pl.eliminated || pl.disconnected) continue;
+      const isMe = pl.id === state.localPlayerId;
+      miniCtx.fillStyle = pl.downed
+        ? (Math.floor(state.elapsed * 6) % 2 === 0 ? '#ff3b5c' : '#ffffff')
+        : (state.isCoop ? (pl.slotColor || CONFIG.COOP_PLAYER_COLORS[pl.id] || '#00f0ff') : (pl.color || '#00f0ff'));
+      miniCtx.beginPath();
+      miniCtx.arc(pl.x * scale, pl.y * scale, isMe ? 3.0 : 2.5, 0, Math.PI * 2);
+      miniCtx.fill();
+      if (isMe && state.isCoop) {
+        miniCtx.strokeStyle = '#ffffff';
+        miniCtx.lineWidth = 1;
+        miniCtx.stroke();
+      }
+    }
 
     const cam = state.camera;
     const vw = (cam.w / cam.zoom) * scale;
@@ -3883,11 +4919,23 @@
   window.addEventListener('resize', handleResize);
   handleResize();
 
+  function triggerLocalSkill(slotIndex = 0) {
+    if (!state || state.mode !== 'playing') return;
+    if (state.isCoop && !state.isHost) {
+      if (Net) {
+        const mv = getMoveInput();
+        Net.sendInput(mv.dx, mv.dy, slotIndex);
+      }
+      return;
+    }
+    Combat.triggerActiveSkill(state, slotIndex, getLocalPlayer(state));
+  }
+
   window.addEventListener('keydown', (e) => {
     keys[e.code] = true;
     if (!state) return;
 
-    if (state.mode === 'levelup') {
+    if (state.mode === 'levelup' || state.mode === 'coop_levelup') {
       if (e.code === 'Digit1') (state.banishMode ? banishCard(0) : selectCard(0));
       else if (e.code === 'Digit2') (state.banishMode ? banishCard(1) : selectCard(1));
       else if (e.code === 'Digit3') (state.banishMode ? banishCard(2) : selectCard(2));
@@ -3896,7 +4944,7 @@
       else if (e.code === 'KeyB') toggleBanishMode();
       return;
     }
-    if (state.mode === 'relic') {
+    if (state.mode === 'relic' || state.mode === 'coop_relic') {
       if (e.code === 'Digit1') selectRelic(0);
       else if (e.code === 'Digit2') selectRelic(1);
       else if (e.code === 'Digit3') selectRelic(2);
@@ -3910,7 +4958,7 @@
 
     if (e.code === 'Space') {
       e.preventDefault();
-      Combat.triggerActiveSkill(state, 0);
+      triggerLocalSkill(0);
     }
   });
 
@@ -4075,12 +5123,662 @@
     primarySkillBtn.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       e.preventDefault();
-      if (state && state.mode === 'playing') Combat.triggerActiveSkill(state, 0);
+      triggerLocalSkill(0);
     });
     primarySkillBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (state && state.mode === 'playing') Combat.triggerActiveSkill(state, 0);
+      triggerLocalSkill(0);
     });
+  }
+
+  // =========================================================
+  // v6.0 3인 협동 로비 대기실 · 네트워크 이벤트 · 클라이언트 보간 루프
+  // =========================================================
+  let coopLobbyView = null;
+  let coopLocalReady = false;
+
+  function buildLocalNetProfile() {
+    const charId = saveData.unlockedChars[saveData.selectedChar] ? saveData.selectedChar : 'runner';
+    const skillId = (saveData.equippedSkills && saveData.equippedSkills[0]) || ACTIVE_SKILLS[0].id;
+    const diffId = saveData.hardUnlocked && saveData.selectedDiff === 'hard' ? 'hard' : 'normal';
+    return {
+      charId,
+      skillId,
+      diffId,
+      metaUpgrades: { ...(saveData.metaUpgrades || {}) },
+      unlockedUpgrades: { ...(saveData.unlockedUpgrades || {}) },
+      disabledUpgrades: { ...(saveData.disabledUpgrades || {}) }
+    };
+  }
+
+  function renderCoopRoom() {
+    if (!ui.lobbyStepCoop || !Net) return;
+    const ns = coopLobbyView || Net.getState();
+    if (!ns || !ns.roomCode) return;
+
+    if (ui.coopRoomCodeText) ui.coopRoomCodeText.textContent = ns.roomCode;
+    if (ui.coopNetBadge) {
+      ui.coopNetBadge.textContent = ns.transport === 'supabase'
+        ? '🌐 Supabase 실시간 (5G/LTE)'
+        : '🧪 로컬 3탭 테스트 모드';
+      ui.coopNetBadge.className = `coop-net-badge ${ns.transport === 'supabase' ? 'supa' : 'local'}`;
+    }
+
+    // 난이도 영역 (방장만 전환 가능)
+    const hardUnlocked = !!saveData.hardUnlocked;
+    if (ui.coopDiffNormal && ui.coopDiffHard && ui.coopDiffReadonly) {
+      ui.coopDiffNormal.classList.toggle('hidden', !ns.isHost);
+      ui.coopDiffHard.classList.toggle('hidden', !ns.isHost);
+      ui.coopDiffReadonly.classList.toggle('hidden', !!ns.isHost);
+      ui.coopDiffNormal.classList.toggle('active', ns.diffId !== 'hard');
+      ui.coopDiffHard.classList.toggle('locked', !hardUnlocked);
+      ui.coopDiffHard.classList.toggle('hard-active', hardUnlocked && ns.diffId === 'hard');
+      ui.coopDiffReadonly.textContent = ns.diffId === 'hard' ? '🔥 난이도: HARD (방장 설정)' : '⚡ 난이도: NORMAL (방장 설정)';
+    }
+
+    // 3칸 플레이어 슬롯 카드
+    if (ui.coopSlotsGrid) {
+      const slots = ns.slots || [null, null, null];
+      ui.coopSlotsGrid.innerHTML = [0, 1, 2].map(idx => {
+        const s = slots[idx];
+        const col = CONFIG.COOP_PLAYER_COLORS[idx] || '#00f0ff';
+        const isMe = s && idx === ns.localSlot;
+        if (!s) {
+          return `
+            <div class="coop-slot empty">
+              <div class="coop-slot-tag" style="color:${col}">P${idx + 1}</div>
+              <div class="coop-slot-empty">빈 슬롯 · 참가 대기 중</div>
+            </div>
+          `;
+        }
+        const ch = CHAR_MAP[s.charId] || CHAR_MAP.runner;
+        const sk = SKILL_MAP[s.skillId] || ACTIVE_SKILLS[0];
+        const readyTag = s.isHost
+          ? '<span class="coop-ready-pill host">👑 방장</span>'
+          : (s.ready ? '<span class="coop-ready-pill ready">✓ READY</span>' : '<span class="coop-ready-pill">대기 중</span>');
+        return `
+          <div class="coop-slot filled ${isMe ? 'is-me' : ''}" style="border-color:${col}">
+            <div class="coop-slot-head">
+              <span class="coop-slot-tag" style="color:${col}">P${idx + 1}${isMe ? ' (나)' : ''}</span>
+              ${readyTag}
+            </div>
+            <div class="coop-slot-pilot">${ch.icon} <strong>${ch.name}</strong></div>
+            <div class="coop-slot-skill">${sk.icon} ${sk.shortName || sk.name}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 내 파일럿 / 액티브 스킬 빠른 선택 스트립
+    const curChar = saveData.unlockedChars[saveData.selectedChar] ? saveData.selectedChar : 'runner';
+    const curSkill = (saveData.equippedSkills && saveData.equippedSkills[0]) || ACTIVE_SKILLS[0].id;
+    if (ui.coopCharStrip) {
+      ui.coopCharStrip.innerHTML = CHARACTERS.map(c => {
+        const unlocked = !!saveData.unlockedChars[c.id];
+        const active = c.id === curChar;
+        return `<button type="button" class="coop-pick-chip ${active ? 'active' : ''} ${unlocked ? '' : 'locked'}" data-coop-char="${c.id}" ${unlocked ? '' : 'disabled'}>${c.icon} ${c.name}</button>`;
+      }).join('');
+    }
+    if (ui.coopSkillStrip) {
+      ui.coopSkillStrip.innerHTML = ACTIVE_SKILLS.map(sk => {
+        const active = sk.id === curSkill;
+        return `<button type="button" class="coop-pick-chip ${active ? 'active' : ''}" data-coop-skill="${sk.id}">${sk.icon} ${sk.shortName || sk.name}</button>`;
+      }).join('');
+    }
+
+    // 버튼 상태
+    const filledSlots = (ns.slots || []).filter(Boolean);
+    const guests = filledSlots.filter(s => !s.isHost);
+    const allGuestsReady = guests.every(s => s.ready);
+    if (ui.btnCoopStart) {
+      ui.btnCoopStart.classList.toggle('hidden', !ns.isHost);
+      ui.btnCoopStart.disabled = !allGuestsReady;
+      ui.btnCoopStart.textContent = filledSlots.length <= 1
+        ? '🚀 1인 테스트 출격 (또는 친구 대기)'
+        : (allGuestsReady ? `🚀 ${filledSlots.length}인 협동 출격!` : '⏳ 참가자 준비 완료 대기 중...');
+    }
+    if (ui.btnCoopReady) {
+      ui.btnCoopReady.classList.toggle('hidden', !!ns.isHost);
+      ui.btnCoopReady.textContent = coopLocalReady ? '✓ 준비 완료 (취소)' : '⚡ 준비 완료';
+      ui.btnCoopReady.classList.toggle('active', coopLocalReady);
+    }
+  }
+
+  function handleCoopNetEvent(evt) {
+    if (!state || !evt || !evt.t) return;
+
+    // 1) 방장이 클라이언트 액션을 수신하는 분기
+    if (state.isHost) {
+      if (evt.t === 'lu_act') {
+        handleHostCoopLevelUpAction(evt.id, evt.act, evt.idx);
+      } else if (evt.t === 'rel_pick') {
+        handleHostCoopRelicPick(evt.id, evt.idx);
+      }
+      return;
+    }
+
+    // 2) 참가자(Client)가 방장의 단발 이벤트를 수신하는 분기
+    if (evt.t === 'fx' && evt.ef) {
+      const ef = { ...evt.ef, _localOnly: true };
+      Combat.addEffect(state, ef);
+      const localP = getLocalPlayer(state);
+      const isNear = !localP || ef.x === undefined || distSq(localP.x, localP.y, ef.x, ef.y) < 520 * 520;
+      if (isNear) {
+        if (ef.type === 'thunder' || ef.type === 'lightning') Sound.play('thunder');
+        else if (ef.type === 'shockwave') Sound.play('shockwave');
+        else if (ef.type === 'explosion') Sound.play('explosion');
+      }
+    } else if (evt.t === 'react') {
+      const rDef = window.GAME_DATA.REACTION_MAP && window.GAME_DATA.REACTION_MAP[evt.id];
+      const col = (rDef && rDef.color) || '#ffd166';
+      Combat.spawnParticles(state, evt.x, evt.y, col, 9, 175);
+      Combat.addFloatText(state, evt.x, evt.y - 16, (rDef && rDef.name) || 'REACTION!', col, 14, true, { ownerId: state.localPlayerId });
+      Sound.play('explosion');
+    } else if (evt.t === 'kill') {
+      spawnDeathVisuals({ x: evt.x, y: evt.y, color: evt.c || '#ff3b7f', r: evt.r || 10, isBoss: !!evt.b, isElite: !!evt.el });
+      if (evt.b) Sound.play('explosion');
+    } else if (evt.t === 'boss_spawn') {
+      Sound.setBgmMode('boss');
+      Sound.play('boss');
+      state.camera.shake = evt.isFinal ? 20 : 14;
+      showBanner(evt.msg || `⚠ BOSS // ${evt.name} 출현!`, 'boss');
+    } else if (evt.t === 'boss_p2') {
+      state.screenFlash = { color: '#ff2a85', alpha: 0.55 };
+      state.camera.shake = 20;
+      Sound.play('boss');
+      showBanner(evt.msg || `⚠ ${evt.name} 2페이즈 결계 전개!`, 'boss');
+    } else if (evt.t === 'boss_def') {
+      state.bossesDefeated++;
+      Sound.setBgmMode('normal');
+      Sound.play('evolution');
+      const bStage = evt.stage || state.stage;
+      if (bStage >= 10) tryUnlockCharacter('aegis', '10스테이지 보스');
+      if (bStage >= 20) tryUnlockCharacter('arcmage', '20스테이지 보스');
+      if (bStage >= 30) {
+        tryUnlockCharacter('operator', '30스테이지 보스');
+        if (!saveData.boss30Cleared) { saveData.boss30Cleared = true; persistSave(); }
+      }
+      showBanner(evt.isFinal ? '🏆 ECLIPSE CORE 격파! 미션 완료!' : `🏆 ${evt.name} 격파! 유물 상자를 주우세요!`, 'evo');
+    } else if (evt.t === 'biome') {
+      const bm = window.GAME_DATA.BIOMES[evt.idx];
+      if (bm) state.biome = bm;
+      showBanner(evt.banner || (bm && bm.banner) || '', 'biome');
+    } else if (evt.t === 'banner') {
+      showBanner(evt.msg || '', evt.kind || '');
+    } else if (evt.t === 'p_down') {
+      Sound.play('hurt');
+      showBanner(`🆘 P${evt.id + 1} 다운! 원 안에서 동료가 부활시켜 주세요!`, 'boss');
+    } else if (evt.t === 'p_rev') {
+      Sound.play('evolution');
+      Combat.addEffect(state, { type: 'shockwave', x: evt.x, y: evt.y, r: 16, maxR: 200, color: '#4ade80', life: 0.42, maxLife: 0.42, _localOnly: true });
+      showBanner(`💚 P${evt.id + 1} 부활 완료!`, 'evo');
+    } else if (evt.t === 'p_elim') {
+      showBanner(`💀 P${evt.id + 1} 탈락 (관전 전환 · 보스 처치 시 복귀)`, 'boss');
+    } else if (evt.t === 'p_left') {
+      showBanner(`⚠ P${evt.id + 1} 이탈 · 남은 ${evt.remain}인 기준으로 난이도 조정!`, 'wave');
+    } else if (evt.t === 'evo_cutin' && evt.id === state.localPlayerId) {
+      const evoDef = EVO_MAP[evt.evoId];
+      if (evoDef) {
+        saveData.discoveredEvos[evoDef.id] = true;
+        persistSave();
+        Sound.play('evolution');
+        triggerEvoCutin(evoDef);
+        tryUnlockCharacter('arcmage', '최초 무기 진화');
+      }
+    } else if (evt.t === 'lu_open') {
+      state.mode = 'coop_levelup';
+      state.level = evt.lv || state.level;
+      const mine = evt.byP && evt.byP[state.localPlayerId];
+      if (mine) {
+        const localP = getLocalPlayer(state);
+        if (localP) {
+          localP.rerolls = mine.r;
+          localP.banishes = mine.b;
+          if (mine.upg) localP.upgrades = { ...mine.upg };
+          if (mine.evo) localP.evolutions = { ...mine.evo };
+          Combat.bindPlayerContext(state, localP);
+        }
+        state.rerolls = mine.r;
+        state.banishes = mine.b;
+        state.banishMode = false;
+        currentCards = deserializeCards(mine.c);
+      }
+      Sound.play('levelup');
+      ui.levelupTitle.textContent = `LEVEL UP! (LV.${state.level})`;
+      updateCoopPickStatusBanner(ui.coopLevelupStatus, 0, evt.total || 2, evt.sec || 15, false);
+      renderLevelUpCards();
+      ui.levelupOverlay.classList.remove('hidden');
+    } else if (evt.t === 'lu_cards' && evt.id === state.localPlayerId) {
+      state.rerolls = evt.r;
+      state.banishes = evt.b;
+      state.banishMode = false;
+      currentCards = deserializeCards(evt.c);
+      Sound.play('shoot');
+      renderLevelUpCards();
+    } else if (evt.t === 'lu_stat') {
+      const localDone = !!(ui.cardContainer && ui.cardContainer.querySelector('button:disabled'));
+      updateCoopPickStatusBanner(ui.coopLevelupStatus, evt.done, evt.total, evt.sec, localDone);
+    } else if (evt.t === 'lu_done') {
+      ui.levelupOverlay.classList.add('hidden');
+      currentCards = [];
+      state.mode = 'playing';
+      updateHud();
+    } else if (evt.t === 'rel_open') {
+      state.mode = 'coop_relic';
+      const mine = evt.byP && evt.byP[state.localPlayerId];
+      if (mine) {
+        const localP = getLocalPlayer(state);
+        if (localP && mine.owned) {
+          localP.relics = { ...mine.owned };
+          Combat.bindPlayerContext(state, localP);
+        }
+        currentRelics = deserializeRelics(mine.ids);
+      }
+      Sound.play('evolution');
+      updateCoopPickStatusBanner(ui.coopRelicStatus, 0, evt.total || 2, evt.sec || 15, false);
+      renderRelicCards();
+      ui.relicOverlay.classList.remove('hidden');
+    } else if (evt.t === 'rel_stat') {
+      const localDone = !!(ui.relicContainer && ui.relicContainer.querySelector('button:disabled'));
+      updateCoopPickStatusBanner(ui.coopRelicStatus, evt.done, evt.total, evt.sec, localDone);
+    } else if (evt.t === 'rel_done') {
+      ui.relicOverlay.classList.add('hidden');
+      currentRelics = [];
+      state.mode = 'playing';
+      updateHud();
+    } else if (evt.t === 'end_vic') {
+      state.stage = evt.stage || state.stage;
+      state.elapsed = evt.elapsed || state.elapsed;
+      state.kills = evt.kills || state.kills;
+      state.bossesDefeated = evt.bosses || state.bossesDefeated;
+      state.victoryAchieved = true;
+      openVictoryModal();
+    } else if (evt.t === 'end_over') {
+      state.stage = evt.stage || state.stage;
+      state.elapsed = evt.elapsed || state.elapsed;
+      state.kills = evt.kills || state.kills;
+      state.bossesDefeated = evt.bosses || state.bossesDefeated;
+      handlePlayerDeath();
+    }
+  }
+
+  function handleHostPeerLeft(leftSlot) {
+    if (!state || !state.isCoop || !state.isHost) return;
+    const pl = Combat.getPlayerById(state, leftSlot);
+    if (!pl || pl.disconnected) return;
+    pl.disconnected = true;
+    pl.downed = false;
+    pl.drones = [];
+    pl.wisps = [];
+    pl.clones = [];
+    pl.orbitals = [];
+    pl.pylons = [];
+    Combat.recomputeTeamWorldMods(state);
+    const remain = Combat.getActivePlayers(state).length;
+    showBanner(`⚠ ${pl.tag} 이탈 · 남은 ${remain}인 기준으로 난이도 하향 조정!`, 'wave');
+    handleHostNetEvent({ t: 'p_left', id: leftSlot, remain });
+
+    if (state.mode === 'coop_levelup' || state.mode === 'coop_relic') {
+      checkAndFinishCoopPick();
+    }
+    if (Combat.getAlivePlayers(state).length === 0) {
+      handlePlayerDeath();
+    }
+  }
+
+  function handleHostDisconnected(reason, wasInMatch) {
+    if (!wasInMatch) {
+      coopLobbyView = null;
+      lobbyStep = 'char';
+      renderLobby();
+      if (ui.joinRoomError) {
+        ui.joinRoomError.textContent = reason || '방장이 방을 종료했습니다.';
+        ui.joinRoomError.classList.remove('hidden');
+      }
+      return;
+    }
+
+    let earned = 0;
+    if (state) {
+      earned = bankRunCores(state);
+      updateBestRecord(state);
+    }
+    state = null;
+    Sound.stopBgm();
+    hideAllGameModals();
+    ui.hud.classList.add('hidden');
+    ui.feverFrame.classList.add('hidden');
+    if (ui.coopTeamHud) ui.coopTeamHud.classList.add('hidden');
+
+    if (ui.hostDisconnectOverlay) {
+      if (ui.hostDiscReason) ui.hostDiscReason.textContent = reason || '방장과의 연결이 끊어졌습니다.';
+      if (ui.hostDiscCores) {
+        ui.hostDiscCores.innerHTML = `💠 현재까지 획득한 코어 <strong>+${earned.toLocaleString()}</strong> 로컬 안전 저장 완료 (보유 ${saveData.cores.toLocaleString()})`;
+      }
+      ui.hostDisconnectOverlay.classList.remove('hidden');
+    } else {
+      returnToLobby();
+    }
+  }
+
+  function updateCoopClient(rawDt, nowMs) {
+    if (!state || !Net) return;
+
+    if (state.mode === 'playing') {
+      const mv = getMoveInput();
+      Net.sendInput(mv.dx, mv.dy, null);
+      Net.applyInterpolatedSnapshot(state, nowMs);
+    }
+
+    if (state.screenFlash) {
+      state.screenFlash.alpha -= rawDt * 1.4;
+      if (state.screenFlash.alpha <= 0) state.screenFlash = null;
+    }
+
+    const localP = getLocalPlayer(state);
+    let camTarget = localP;
+    if (localP && localP.eliminated) {
+      const aliveForCam = Combat.getAlivePlayers(state);
+      if (aliveForCam.length > 0) camTarget = aliveForCam[0];
+    }
+    const cam = state.camera;
+    if (camTarget) {
+      cam.x += (camTarget.x - cam.x) * Math.min(1, rawDt * 12);
+      cam.y += (camTarget.y - cam.y) * Math.min(1, rawDt * 12);
+    }
+    if (cam.shake > 0) cam.shake = Math.max(0, cam.shake - rawDt * 28);
+
+    // 클라이언트 로컬 전용 시각 업데이트 (트레일·배경입자·데칼·파티클·이펙트·텍스트)
+    const dt = rawDt;
+    for (const pl of state.players) {
+      if (!pl || pl.disconnected || pl.eliminated || pl.downed) continue;
+      const spd = Math.hypot(pl.vx, pl.vy);
+      pl.trailTick = (pl.trailTick || 0) - dt;
+      if (spd > 25 && pl.trailTick <= 0) {
+        pl.trailTick = state.fever.active > 0 ? 0.025 : 0.04;
+        pl.visualTrail.push({
+          x: pl.x, y: pl.y,
+          angle: Math.atan2(pl.facingY || 0, pl.facingX || 1),
+          life: 0.22, maxLife: 0.22, fever: state.fever.active > 0
+        });
+        if (pl.visualTrail.length > 10) pl.visualTrail.shift();
+      }
+      for (let i = pl.visualTrail.length - 1; i >= 0; i--) {
+        pl.visualTrail[i].life -= dt;
+        if (pl.visualTrail[i].life <= 0) pl.visualTrail.splice(i, 1);
+      }
+    }
+
+    const gmk = state.biome ? state.biome.gimmick : 'none';
+    for (const ap of state.ambientParticles) {
+      if (gmk === 'ice_slide') { ap.u = (ap.u - dt * 0.08 * ap.speed + 1) % 1; ap.v = (ap.v + dt * 0.14 * ap.speed) % 1; }
+      else if (gmk === 'toxic_mist') { ap.v = (ap.v - dt * 0.06 * ap.speed + 1) % 1; }
+      else if (gmk === 'volt_strikes') { ap.phase += dt * 7 * ap.speed; }
+      else { ap.v = (ap.v + dt * 0.03 * ap.speed) % 1; }
+    }
+    for (let i = state.decals.length - 1; i >= 0; i--) {
+      state.decals[i].life -= dt;
+      if (state.decals[i].life <= 0) state.decals.splice(i, 1);
+    }
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.life -= dt;
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+      pt.vx *= 0.93; pt.vy *= 0.93;
+      if (pt.vrot) pt.rot += pt.vrot * dt;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+    for (let i = state.effects.length - 1; i >= 0; i--) {
+      state.effects[i].life -= dt;
+      if (state.effects[i].life <= 0) state.effects.splice(i, 1);
+    }
+    for (let i = state.floatTexts.length - 1; i >= 0; i--) {
+      const ft = state.floatTexts[i];
+      ft.life -= dt;
+      ft.y -= (ft.isCrit ? 34 : 26) * dt;
+      if (ft.life <= 0) state.floatTexts.splice(i, 1);
+    }
+
+    if (localP) Combat.bindPlayerContext(state, localP);
+    updateHud();
+  }
+
+  if (Net) {
+    Net.setHandlers({
+      onLobbyChange: (view) => {
+        coopLobbyView = view;
+        if (lobbyStep === 'coop') renderCoopRoom();
+      },
+      onGameStart: (payload) => {
+        const ns = Net.getState();
+        startGame({
+          isCoop: true,
+          isHost: false,
+          roomCode: payload.roomCode || ns.roomCode,
+          diffId: payload.diffId || 'normal',
+          localPlayerId: ns.localSlot,
+          roster: payload.roster || []
+        });
+      },
+      onClientInput: (slotId, dx, dy, skillSlot) => {
+        if (!state || !state.isHost) return;
+        const pl = Combat.getPlayerById(state, slotId);
+        if (!pl || pl.disconnected) return;
+        pl.input.dx = dx;
+        pl.input.dy = dy;
+        if (skillSlot !== null && skillSlot !== undefined) {
+          pl.input.pendingSkill = skillSlot;
+        }
+      },
+      onEvent: handleCoopNetEvent,
+      onPeerLeft: handleHostPeerLeft,
+      onHostDisconnected: handleHostDisconnected,
+      onStatusChange: (msg, level) => {
+        if (ui.coopStatusNote) {
+          ui.coopStatusNote.textContent = msg;
+          ui.coopStatusNote.className = `coop-status-note ${level || 'info'}`;
+        }
+      }
+    });
+  }
+
+  // 협동 로비 & 서버 설정 버튼 이벤트 바인딩
+  if (ui.btnModeSolo) {
+    ui.btnModeSolo.addEventListener('click', () => {
+      if (ui.joinRoomBar) ui.joinRoomBar.classList.add('hidden');
+      if (Net && Net.getState().connected) Net.leaveRoom(false);
+      setLobbyStep('char');
+      playUiSfx('pickup');
+    });
+  }
+  if (ui.btnCreateRoom) {
+    ui.btnCreateRoom.addEventListener('click', async () => {
+      if (!Net) return;
+      playUiSfx('pickup');
+      if (ui.joinRoomBar) ui.joinRoomBar.classList.add('hidden');
+      coopLocalReady = true;
+      ui.btnCreateRoom.disabled = true;
+      const res = await Net.createRoom(buildLocalNetProfile());
+      ui.btnCreateRoom.disabled = false;
+      if (res && res.ok) {
+        setLobbyStep('coop');
+      } else if (ui.joinRoomError) {
+        ui.joinRoomError.textContent = '방 생성 실패: Supabase 설정 또는 네트워크를 확인하세요.';
+        ui.joinRoomError.classList.remove('hidden');
+      }
+    });
+  }
+  if (ui.btnJoinRoomToggle) {
+    ui.btnJoinRoomToggle.addEventListener('click', () => {
+      if (!ui.joinRoomBar) return;
+      ui.joinRoomBar.classList.toggle('hidden');
+      if (ui.joinRoomError) ui.joinRoomError.classList.add('hidden');
+      if (!ui.joinRoomBar.classList.contains('hidden') && ui.inputRoomCode) {
+        ui.inputRoomCode.value = '';
+        ui.inputRoomCode.focus();
+      }
+      playUiSfx('pickup');
+    });
+  }
+  if (ui.btnJoinRoomConfirm) {
+    ui.btnJoinRoomConfirm.addEventListener('click', async () => {
+      if (!Net || !ui.inputRoomCode) return;
+      const code = ui.inputRoomCode.value.trim().toUpperCase();
+      if (ui.joinRoomError) ui.joinRoomError.classList.add('hidden');
+      ui.btnJoinRoomConfirm.disabled = true;
+      ui.btnJoinRoomConfirm.textContent = '연결 중...';
+      coopLocalReady = false;
+      const res = await Net.joinRoom(code, buildLocalNetProfile());
+      ui.btnJoinRoomConfirm.disabled = false;
+      ui.btnJoinRoomConfirm.textContent = '입장';
+      if (res && res.ok) {
+        if (ui.joinRoomBar) ui.joinRoomBar.classList.add('hidden');
+        setLobbyStep('coop');
+        playUiSfx('evolution');
+      } else if (ui.joinRoomError) {
+        const msgMap = {
+          INVALID_CODE: '4자리 방 코드를 입력하세요.',
+          ROOM_FULL: '정원이 가득 찼습니다 (최대 3인).',
+          IN_PROGRESS: '이미 게임이 진행 중인 방입니다.',
+          ROOM_NOT_FOUND: '방을 찾을 수 없습니다. 코드와 서버 설정을 확인하세요.',
+          CONNECT_FAILED: 'Supabase 서버 연결에 실패했습니다.'
+        };
+        ui.joinRoomError.textContent = msgMap[res && res.reason] || '방 입장에 실패했습니다.';
+        ui.joinRoomError.classList.remove('hidden');
+        playUiSfx('hurt');
+      }
+    });
+  }
+  if (ui.btnCopyRoomCode) {
+    ui.btnCopyRoomCode.addEventListener('click', () => {
+      const code = ui.coopRoomCodeText ? ui.coopRoomCodeText.textContent.trim() : '';
+      if (!code) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).catch(() => {});
+      }
+      ui.btnCopyRoomCode.textContent = '✓ 복사됨';
+      playUiSfx('pickup');
+      setTimeout(() => { ui.btnCopyRoomCode.textContent = '📋 복사'; }, 1200);
+    });
+  }
+  if (ui.coopDiffNormal) {
+    ui.coopDiffNormal.addEventListener('click', () => {
+      if (!Net) return;
+      saveData.selectedDiff = 'normal';
+      persistSave();
+      Net.updateLocalLobby({ diffId: 'normal' });
+    });
+  }
+  if (ui.coopDiffHard) {
+    ui.coopDiffHard.addEventListener('click', () => {
+      if (!Net || !saveData.hardUnlocked) return;
+      saveData.selectedDiff = 'hard';
+      persistSave();
+      Net.updateLocalLobby({ diffId: 'hard' });
+    });
+  }
+  if (ui.coopCharStrip) {
+    ui.coopCharStrip.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-coop-char]');
+      if (!btn || btn.disabled) return;
+      const cid = btn.dataset.coopChar;
+      if (!saveData.unlockedChars[cid]) return;
+      saveData.selectedChar = cid;
+      persistSave();
+      if (Net) Net.updateLocalLobby({ charId: cid });
+      renderCoopRoom();
+      playUiSfx('pickup');
+    });
+  }
+  if (ui.coopSkillStrip) {
+    ui.coopSkillStrip.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-coop-skill]');
+      if (!btn) return;
+      const sid = btn.dataset.coopSkill;
+      if (!SKILL_MAP[sid]) return;
+      saveData.equippedSkills = [sid];
+      persistSave();
+      if (Net) Net.updateLocalLobby({ skillId: sid });
+      renderCoopRoom();
+      playUiSfx('pickup');
+    });
+  }
+  if (ui.btnCoopReady) {
+    ui.btnCoopReady.addEventListener('click', () => {
+      coopLocalReady = !coopLocalReady;
+      if (Net) Net.updateLocalLobby({ ready: coopLocalReady });
+      renderCoopRoom();
+      playUiSfx('pickup');
+    });
+  }
+  if (ui.btnCoopStart) {
+    ui.btnCoopStart.addEventListener('click', () => {
+      if (!Net) return;
+      const started = Net.startMatchAsHost();
+      if (!started) return;
+      startGame({
+        isCoop: true,
+        isHost: true,
+        roomCode: started.roomCode,
+        diffId: started.diffId,
+        localPlayerId: 0,
+        roster: started.roster
+      });
+    });
+  }
+  if (ui.btnCoopLeave) {
+    ui.btnCoopLeave.addEventListener('click', async () => {
+      if (Net) await Net.leaveRoom(false);
+      coopLobbyView = null;
+      setLobbyStep('char');
+      playUiSfx('pickup');
+    });
+  }
+  if (ui.btnHostDiscLobby) {
+    ui.btnHostDiscLobby.addEventListener('click', returnToLobby);
+  }
+
+  // Supabase 서버 설정 모달
+  if (ui.btnNetConfig && ui.netConfigOverlay) {
+    ui.btnNetConfig.addEventListener('click', () => {
+      if (Net) {
+        const cfg = Net.loadSupabaseConfig();
+        if (ui.inputSupaUrl) ui.inputSupaUrl.value = cfg.url || '';
+        if (ui.inputSupaKey) ui.inputSupaKey.value = cfg.key || '';
+        if (ui.netConfigStatus) {
+          ui.netConfigStatus.textContent = Net.isSupabaseConfigured()
+            ? '✓ 현재 Supabase Realtime 서버 연결 가능 상태입니다.'
+            : '미설정 상태 (미설정 시 같은 브라우저 탭 간 로컬 테스트 모드로 동작합니다)';
+        }
+      }
+      ui.netConfigOverlay.classList.remove('hidden');
+      playUiSfx('pickup');
+    });
+  }
+  if (ui.btnNetConfigSave) {
+    ui.btnNetConfigSave.addEventListener('click', () => {
+      if (!Net) return;
+      Net.saveSupabaseConfig(ui.inputSupaUrl.value, ui.inputSupaKey.value);
+      if (ui.netConfigStatus) {
+        ui.netConfigStatus.textContent = Net.isSupabaseConfigured()
+          ? '✓ 저장 완료! 이제 5G/LTE 원격 3인 협동이 활성화됩니다.'
+          : '⚠ URL(https://...)과 anon key를 모두 확인해 주세요.';
+      }
+      playUiSfx('evolution');
+    });
+  }
+  if (ui.btnNetConfigClear) {
+    ui.btnNetConfigClear.addEventListener('click', () => {
+      if (!Net) return;
+      Net.saveSupabaseConfig('', '');
+      if (ui.inputSupaUrl) ui.inputSupaUrl.value = '';
+      if (ui.inputSupaKey) ui.inputSupaKey.value = '';
+      if (ui.netConfigStatus) ui.netConfigStatus.textContent = '초기화됨 (로컬 멀티탭 테스트 모드)';
+      playUiSfx('pickup');
+    });
+  }
+  if (ui.btnNetConfigClose) {
+    ui.btnNetConfigClose.addEventListener('click', () => ui.netConfigOverlay.classList.add('hidden'));
   }
 
   // =========================================================
@@ -4093,7 +5791,18 @@
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
 
-    update(dt);
+    if (state && state.isCoop && !state.isHost) {
+      updateCoopClient(dt, now);
+    } else {
+      update(dt);
+      if (state && state.isCoop && state.isHost) {
+        if (state.mode === 'playing' && Net) {
+          Net.sendSnapshotIfDue(state);
+        } else if (state.mode === 'coop_levelup' || state.mode === 'coop_relic') {
+          updateCoopPickTimer(dt);
+        }
+      }
+    }
     render();
     requestAnimationFrame(loop);
   }

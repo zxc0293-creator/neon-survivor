@@ -7,9 +7,9 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>네온 코어 서바이버 v5.4</title>
+  <title>네온 코어 서바이버 v6.0</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=5.4" />
+  <link rel="stylesheet" href="style.css?v=6.0" />
 </head>
 <body>
   <!-- 메인 게임 캔버스 -->
@@ -70,6 +70,9 @@
         <span id="comboInline" class="combo-pill hidden">🔥<strong id="comboCount">0</strong></span>
         <span id="curseBadge" class="curse-pill hidden">☠<strong id="curseCount">0</strong></span>
       </div>
+
+      <!-- v6.0 3인 협동 팀원 미니 상태바 -->
+      <div id="coopTeamHud" class="coop-team-hud hidden"></div>
     </div>
 
     <!-- 우측 상단: 일시정지 버튼 1개 + 소형 반투명 미니맵 -->
@@ -112,15 +115,30 @@
   <div id="startOverlay" class="overlay">
     <div class="modal start-modal">
       <div class="lobby-topbar">
-        <div class="title-kicker">MOBILE EDITION // v5.4</div>
+        <div class="title-kicker">CO-OP EDITION // v6.0</div>
         <div class="core-wallet">💠 보유 코어 <strong id="lobbyCoreText">0</strong></div>
       </div>
 
       <h1 class="game-title">NEON CORE <span>SURVIVOR</span></h1>
       <p class="game-desc">
-        <strong>원소 연쇄 반응</strong>과 <strong>장착 스킬</strong>로 5개 바이옴을 돌파하고<br />
+        <strong>원소 연쇄 반응</strong>과 <strong>3인 협동</strong>으로 5개 바이옴을 돌파하고<br />
         60스테이지 최종 보스 <strong>이클립스 코어</strong>를 격파하세요!
       </p>
+
+      <!-- v6.0 모드 분기: [ 1인 출격 | 방 만들기 | 방 참가 | ⚙ ] -->
+      <div id="lobbyModeBar" class="lobby-mode-bar">
+        <button id="btnModeSolo" type="button" class="mode-tab-btn active">🚀 1인 출격</button>
+        <button id="btnCreateRoom" type="button" class="mode-tab-btn coop-create">🏠 방 만들기</button>
+        <button id="btnJoinRoomToggle" type="button" class="mode-tab-btn coop-join">🔗 방 참가</button>
+        <button id="btnNetConfig" type="button" class="mode-gear-btn" title="Supabase 멀티 서버 설정">⚙</button>
+      </div>
+
+      <!-- 4자리 방 코드 참가 바 -->
+      <div id="joinRoomBar" class="join-room-bar hidden">
+        <input id="inputRoomCode" type="text" maxlength="4" placeholder="방 코드 4자리 (예: A7K9)" autocomplete="off" />
+        <button id="btnJoinRoomConfirm" type="button" class="primary-btn join-go-btn">입장</button>
+      </div>
+      <div id="joinRoomError" class="coop-error-note hidden"></div>
 
       <!-- STEP 1: 난이도 & 파일럿 선택 -->
       <div id="lobbyStepChar">
@@ -171,6 +189,43 @@
           <button id="btnBackToChar" class="secondary-btn">← 파일럿 다시 선택</button>
         </div>
       </div>
+
+      <!-- STEP 3 (v6.0): 3인 협동 대기실 -->
+      <div id="lobbyStepCoop" class="hidden">
+        <div class="coop-room-header">
+          <div class="coop-code-wrap">
+            <span class="coop-code-label">방 코드 (최대 3인)</span>
+            <strong id="coopRoomCodeText" class="coop-code-val">----</strong>
+          </div>
+          <div class="coop-head-right">
+            <button id="btnCopyRoomCode" type="button" class="secondary-btn coop-copy-btn">📋 복사</button>
+            <span id="coopNetBadge" class="coop-net-badge">연결 확인 중</span>
+          </div>
+        </div>
+
+        <div class="coop-diff-row">
+          <button id="coopDiffNormal" type="button" class="diff-btn active">⚡ NORMAL</button>
+          <button id="coopDiffHard" type="button" class="diff-btn locked">🔥 HARD</button>
+          <div id="coopDiffReadonly" class="coop-diff-readonly hidden">⚡ 난이도: NORMAL</div>
+        </div>
+
+        <div id="coopSlotsGrid" class="coop-slots-grid"></div>
+
+        <div class="coop-loadout-box">
+          <div class="coop-strip-label">내 파일럿 선택</div>
+          <div id="coopCharStrip" class="coop-pick-strip"></div>
+          <div class="coop-strip-label">내 액티브 스킬 선택 (1개)</div>
+          <div id="coopSkillStrip" class="coop-pick-strip"></div>
+        </div>
+
+        <div id="coopStatusNote" class="coop-status-note info">친구에게 4자리 방 코드를 공유해 입장하세요.</div>
+
+        <div class="lobby-actions">
+          <button id="btnCoopStart" type="button" class="primary-btn">🚀 협동 출격</button>
+          <button id="btnCoopReady" type="button" class="primary-btn coop-ready-btn hidden">⚡ 준비 완료</button>
+          <button id="btnCoopLeave" type="button" class="secondary-btn">← 방 나가기</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -181,6 +236,7 @@
     <div class="modal levelup-modal">
       <div class="modal-header">
         <h2 id="levelupTitle">LEVEL UP!</h2>
+        <div id="coopLevelupStatus" class="coop-pick-status hidden"></div>
         <p id="levelupSub">코어에 장착할 모듈을 선택하세요</p>
         <div id="levelupSlotInfo" class="levelup-slot-info"></div>
       </div>
@@ -201,6 +257,7 @@
       <div class="modal-header">
         <div class="title-kicker relic-kicker">RELIC REWARD // SLOT-FREE</div>
         <h2>특수 유물 획득!</h2>
+        <div id="coopRelicStatus" class="coop-pick-status hidden"></div>
         <p>무기·패시브 슬롯을 차지하지 않는 유물을 하나 선택하세요</p>
       </div>
       <div id="relicContainer" class="card-container"></div>
@@ -213,6 +270,7 @@
   <div id="pauseOverlay" class="overlay hidden">
     <div class="modal pause-modal">
       <h2>PAUSED // 빌드 현황</h2>
+      <div id="pauseModeNote" class="coop-pause-note hidden"></div>
 
       <!-- 인게임에서 옮겨온 사운드 컨트롤 -->
       <div class="pause-sound-row">
@@ -360,10 +418,55 @@
     </div>
   </div>
 
-  <!-- 게임 스크립트 (캐시 무효화 쿼리 적용) -->
-  <script src="data.js?v=5.4"></script>
-  <script src="audio.js?v=5.4"></script>
-  <script src="combat.js?v=5.4"></script>
-  <script src="engine.js?v=5.4"></script>
+  <!-- =========================================================
+       v6.0 Supabase Realtime 서버 설정 모달
+       ========================================================= -->
+  <div id="netConfigOverlay" class="overlay hidden">
+    <div class="modal net-config-modal">
+      <div class="title-kicker">MULTIPLAYER SERVER // SUPABASE REALTIME</div>
+      <h2>⚙ 3인 협동 서버 설정</h2>
+      <p class="game-desc">
+        <strong>Supabase 무료 프로젝트</strong>의 Project URL과 anon key를 입력하면<br />
+        5G/LTE 스마트폰 간 원격 3인 협동이 즉시 활성화됩니다. (미입력 시 같은 브라우저 3탭 테스트 모드)
+      </p>
+      <div class="net-config-form">
+        <label class="net-label">Supabase Project URL
+          <input id="inputSupaUrl" type="url" placeholder="https://xxxxxxxx.supabase.co" autocomplete="off" />
+        </label>
+        <label class="net-label">Supabase Anon Public Key
+          <input id="inputSupaKey" type="text" placeholder="eyJhbGciOi..." autocomplete="off" />
+        </label>
+      </div>
+      <div id="netConfigStatus" class="coop-status-note info"></div>
+      <div class="modal-actions-col">
+        <button id="btnNetConfigSave" type="button" class="primary-btn">💾 저장 및 적용</button>
+        <div class="modal-actions">
+          <button id="btnNetConfigClear" type="button" class="secondary-btn">초기화</button>
+          <button id="btnNetConfigClose" type="button" class="secondary-btn">닫기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       v6.0 방장 이탈 안전 종료 모달 (로컬 코어 저장 완료 안내)
+       ========================================================= -->
+  <div id="hostDisconnectOverlay" class="overlay hidden">
+    <div class="modal host-disc-modal">
+      <div class="gameover-kicker">CONNECTION CLOSED // SAFE EXIT</div>
+      <h2>협동 세션 종료</h2>
+      <p id="hostDiscReason" class="game-desc">방장과의 연결이 끊어졌습니다.</p>
+      <div id="hostDiscCores" class="core-reward-box"></div>
+      <button id="btnHostDiscLobby" type="button" class="primary-btn">로비로 돌아가기</button>
+    </div>
+  </div>
+
+  <!-- Supabase JS v2 CDN + 게임 스크립트 (v6.0 캐시 무효화 쿼리) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="data.js?v=6.0"></script>
+  <script src="audio.js?v=6.0"></script>
+  <script src="net.js?v=6.0"></script>
+  <script src="combat.js?v=6.0"></script>
+  <script src="engine.js?v=6.0"></script>
 </body>
 </html>
