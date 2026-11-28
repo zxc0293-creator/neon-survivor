@@ -4218,8 +4218,9 @@
       }
     }
 
-    // 6) 블랙홀 & 중력장 오라 (동료 40% 반투명)
+    // 6) 블랙홀 & 중력장 오라 (동료 40% 반투명 · 뷰포트 컬링)
     for (const bh of state.blackholes) {
+      if (Math.abs(bh.x - cam.x) > halfW + bh.pullR || Math.abs(bh.y - cam.y) > halfH + bh.pullR) continue;
       ctx.save();
       ctx.globalAlpha = allyAlpha(bh.ownerId);
       const grad = ctx.createRadialGradient(bh.x, bh.y, 4, bh.x, bh.y, bh.pullR);
@@ -4320,8 +4321,9 @@
       ctx.fillText('👑', ch.x, ch.y + yOff + 1);
     }
 
-    // 8) 지뢰/헌터 마인, 터렛, 테슬라 파일런/요새, 레이저 빔 (동료 40% 반투명)
+    // 8) 지뢰/헌터 마인, 터렛, 테슬라 파일런/요새, 레이저 빔 (동료 40% 반투명 · 뷰포트 컬링)
     for (const m of state.mines) {
+      if (Math.abs(m.x - cam.x) > halfW + 40 || Math.abs(m.y - cam.y) > halfH + 40) continue;
       ctx.save();
       ctx.globalAlpha = allyAlpha(m.ownerId);
       const pulse = 0.6 + 0.4 * Math.sin(state.elapsed * 10);
@@ -4410,6 +4412,7 @@
     }
 
     for (const tr of state.turrets) {
+      if (Math.abs(tr.x - cam.x) > halfW + 40 || Math.abs(tr.y - cam.y) > halfH + 40) continue;
       ctx.save();
       ctx.globalAlpha = allyAlpha(tr.ownerId);
       ctx.fillStyle = tr.isEvo ? '#2b1904' : '#10224f';
@@ -4454,6 +4457,7 @@
     // 10) 모든 플레이어별 분신/드론/위습/스파이더/오비탈 & 플레이어 코어
     if (state.spiders && state.spiders.length > 0) {
       for (const sp of state.spiders) {
+        if (Math.abs(sp.x - cam.x) > halfW + 30 || Math.abs(sp.y - cam.y) > halfH + 30) continue;
         ctx.save();
         ctx.globalAlpha = allyAlpha(sp.ownerId);
         ctx.fillStyle = sp.isEvo ? '#1a2e05' : '#052e16';
@@ -4734,8 +4738,9 @@
       }
     }
 
-    // 13) 파티클 (원형 스파크 + 회전 기하학 파편) & 데미지 텍스트
+    // 13) 파티클 (원형 스파크 + 회전 기하학 파편) & 데미지 텍스트 (뷰포트 컬링)
     for (const pt of state.particles) {
+      if (Math.abs(pt.x - cam.x) > halfW + 24 || Math.abs(pt.y - cam.y) > halfH + 24) continue;
       ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
       ctx.fillStyle = pt.color;
       if (pt.shape === 'shard') {
@@ -4754,6 +4759,7 @@
     for (const ft of state.floatTexts) {
       // 협동 모드: 동료의 일반 데미지 숫자는 숨겨 내 탄막 회피 시야 확보
       if (state.isCoop && ft.isNormalDmg && ft.ownerId !== state.localPlayerId) continue;
+      if (Math.abs(ft.x - cam.x) > halfW + 60 || Math.abs(ft.y - cam.y) > halfH + 40) continue;
       const ratio = clamp(ft.life / ft.maxLife, 0, 1);
       const pop = ft.isCrit ? (1 + Math.sin(ratio * Math.PI) * 0.35) : 1;
       ctx.globalAlpha = ratio;
@@ -4860,7 +4866,11 @@
       ctx.restore();
     }
 
-    renderMinimap();
+    // v6.2: 미니맵 15fps 쓰로틀링 (4프레임당 1회 갱신으로 모바일 Canvas 부하 75% 절감)
+    state._miniTick = ((state._miniTick || 0) + 1) & 3;
+    if (state._miniTick === 1 || state.mode !== 'playing') {
+      renderMinimap();
+    }
   }
 
   function renderMinimap() {

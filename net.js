@@ -26,7 +26,8 @@ window.NetClient = (() => {
   const INPUT_INTERVAL_MS = 65;     // ~15Hz 참가자 -> 방장 입력 송신 (양자화 중복 차단)
   const INPUT_KEEPALIVE_MS = 600;   // 입력 미변경 시 하트비트 (메시지 절감)
   const SNAP_INTERVAL_MS = 75;      // ~13.3Hz (66~80ms) 방장 -> 참가자 통합 스냅샷
-  const HOST_TIMEOUT_MS = 6500;     // 방장 무응답 이탈 감지(6.5초)
+  const HOST_TIMEOUT_MS = 8500;     // 방장 무응답 이탈 감지(8.5초 · 모바일 기지국 전환 여유 확보)
+  const EMPTY_STATUS = Object.freeze({});
   const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
   const FX_TYPES = ['explosion', 'shockwave', 'frost', 'slam', 'ring', 'thunder', 'slash', 'flame_cone', 'frost_beam', 'lightning'];
@@ -750,6 +751,7 @@ window.NetClient = (() => {
   }
 
   function decodeStatusMask(mask) {
+    if (!mask) return EMPTY_STATUS;
     const st = {};
     if (mask & 1) st.burn = { time: 1 };
     if (mask & 2) st.poison = { time: 1, stacks: 1 };
@@ -830,10 +832,32 @@ window.NetClient = (() => {
       }
     }
 
+    // v6.2: 플레이어별 균등 탄환 슬롯 보장 (P1 폭딜 시에도 P2/P3 탄환 누락 방지)
     const bl = [];
-    const maxBl = Math.min(state.bullets.length, 100);
-    for (let i = 0; i < maxBl; i++) {
+    const maxBl = 100;
+    const activeCount = Math.max(1, state.players.filter(p => p && !p.disconnected).length);
+    const perOwnerQuota = Math.floor(maxBl / activeCount);
+    const ownerCounts = [0, 0, 0];
+    const overflowBullets = [];
+    for (let i = 0; i < state.bullets.length; i++) {
       const b = state.bullets[i];
+      const oid = (b.ownerId >= 0 && b.ownerId < 3) ? b.ownerId : 0;
+      if (ownerCounts[oid] < perOwnerQuota) {
+        ownerCounts[oid]++;
+        bl.push([
+          Math.round(b.x), Math.round(b.y),
+          Math.round(b.vx), Math.round(b.vy),
+          Math.round(b.r * 10),
+          BULLET_IDX[b.kind] ?? 0,
+          oid,
+          b.isEvo ? 1 : 0
+        ]);
+      } else if (overflowBullets.length < maxBl) {
+        overflowBullets.push(b);
+      }
+    }
+    for (let i = 0; i < overflowBullets.length && bl.length < maxBl; i++) {
+      const b = overflowBullets[i];
       bl.push([
         Math.round(b.x), Math.round(b.y),
         Math.round(b.vx), Math.round(b.vy),

@@ -231,32 +231,42 @@ window.CombatSystem = (() => {
   }
 
   const OWNED_WORLD_ARRAYS = ['bullets', 'zones', 'turrets', 'spiders', 'mines', 'blackholes', 'beams'];
+  const _ctxLensStack = Array.from({ length: 8 }, () => new Int32Array(OWNED_WORLD_ARRAYS.length));
+  let _ctxDepth = 0;
 
   function withPlayerContext(state, p, fn) {
     if (!state || !p) return fn ? fn() : undefined;
     const prev = state._boundPlayer;
-    const lens = {};
+    const samePlayer = prev === p;
+    const lens = _ctxDepth < _ctxLensStack.length
+      ? _ctxLensStack[_ctxDepth++]
+      : new Int32Array(OWNED_WORLD_ARRAYS.length);
+    const usePooled = _ctxDepth <= _ctxLensStack.length;
+
     for (let i = 0; i < OWNED_WORLD_ARRAYS.length; i++) {
-      const k = OWNED_WORLD_ARRAYS[i];
-      lens[k] = state[k] ? state[k].length : 0;
+      const arr = state[OWNED_WORLD_ARRAYS[i]];
+      lens[i] = arr ? arr.length : 0;
     }
-    bindPlayerContext(state, p);
+    if (!samePlayer) bindPlayerContext(state, p);
     try {
       return fn();
     } finally {
       for (let i = 0; i < OWNED_WORLD_ARRAYS.length; i++) {
-        const k = OWNED_WORLD_ARRAYS[i];
-        const arr = state[k];
+        const arr = state[OWNED_WORLD_ARRAYS[i]];
         if (!arr) continue;
-        for (let idx = lens[k]; idx < arr.length; idx++) {
-          if (arr[idx] && arr[idx].ownerId === undefined) {
-            arr[idx].ownerId = p.id;
+        const startIdx = lens[i];
+        if (arr.length > startIdx) {
+          for (let idx = startIdx; idx < arr.length; idx++) {
+            if (arr[idx] && arr[idx].ownerId === undefined) {
+              arr[idx].ownerId = p.id;
+            }
           }
         }
       }
-      flushPlayerContext(state);
-      if (prev && prev !== p) {
-        bindPlayerContext(state, prev);
+      if (usePooled && _ctxDepth > 0) _ctxDepth--;
+      if (!samePlayer) {
+        flushPlayerContext(state);
+        if (prev) bindPlayerContext(state, prev);
       }
     }
   }
