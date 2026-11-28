@@ -1054,7 +1054,9 @@
         onPlayerDowned: handlePlayerDowned,
         onPlayerRevived: handlePlayerRevived,
         onPlayerEliminated: handlePlayerEliminated,
-        onNetEvent: handleHostNetEvent
+        onNetEvent: handleHostNetEvent,
+        onNetFx: (eff) => { if (Net && Net.queueFx) Net.queueFx(eff); },
+        onNetReaction: (x, y, id) => { if (Net && Net.queueReaction) Net.queueReaction(x, y, id); }
       }
     };
 
@@ -3408,7 +3410,7 @@
     if (ui.coopTeamHud) {
       if (state.isCoop) {
         ui.coopTeamHud.classList.remove('hidden');
-        ui.coopTeamHud.innerHTML = state.players.map(pl => {
+        const nextHtml = state.players.map(pl => {
           if (pl.disconnected) {
             return `<span class="coop-chip offline">${pl.tag} 이탈</span>`;
           }
@@ -3418,6 +3420,10 @@
           const meMark = pl.id === state.localPlayerId ? '★' : '';
           return `<span class="coop-chip ${cls}" style="border-color:${pl.slotColor}"><strong style="color:${pl.slotColor}">${meMark}${pl.tag}</strong> ${stTxt}</span>`;
         }).join('');
+        if (state._lastCoopHudHtml !== nextHtml) {
+          state._lastCoopHudHtml = nextHtml;
+          ui.coopTeamHud.innerHTML = nextHtml;
+        }
       } else {
         ui.coopTeamHud.classList.add('hidden');
       }
@@ -4083,9 +4089,10 @@
       ctx.fillText(isAltar ? '🔴' : '📡', fo.x, fo.y + 1);
     }
 
-    // 4) 바닥 장판 (화염/독/네이팜/네온 트레일/피닉스 웨이크 · 동료 40% 반투명)
+    // 4) 바닥 장판 (화염/독/네이팜/네온 트레일/피닉스 웨이크 · 동료 40% 반투명 · 뷰포트 컬링)
     const allyAlpha = (ownerId) => (state.isCoop && ownerId !== undefined && ownerId !== state.localPlayerId ? CONFIG.COOP_ALLY_ALPHA : 1.0);
     for (const z of state.zones) {
+      if (Math.abs(z.x - cam.x) > halfW + z.r || Math.abs(z.y - cam.y) > halfH + z.r) continue;
       const fade = Math.min(1, z.life / 0.8);
       const aMul = allyAlpha(z.ownerId);
       ctx.save();
@@ -4546,8 +4553,9 @@
       drawPlayerCore(pl);
     }
 
-    // 11) 탄환 (속도선 꼬리 + 혈창 / 빙창 / 프리즘 / 미니건 + 발광 코어 · 동료 40% 반투명)
+    // 11) 탄환 (속도선 꼬리 + 혈창 / 빙창 / 프리즘 / 미니건 + 발광 코어 · 동료 40% 반투명 · 뷰포트 컬링)
     for (const b of state.bullets) {
+      if (Math.abs(b.x - cam.x) > halfW + 40 || Math.abs(b.y - cam.y) > halfH + 40) continue;
       const col = b.color || '#00f0ff';
       const bAlpha = allyAlpha(b.ownerId);
       ctx.save();
@@ -4610,6 +4618,7 @@
     }
 
     for (const eb of state.eBullets) {
+      if (Math.abs(eb.x - cam.x) > halfW + 30 || Math.abs(eb.y - cam.y) > halfH + 30) continue;
       const col = eb.color || '#ff2a85';
       ctx.fillStyle = col;
       ctx.globalAlpha = 0.32;
@@ -5467,7 +5476,7 @@
     if (state.mode === 'playing') {
       const mv = getMoveInput();
       Net.sendInput(mv.dx, mv.dy, null);
-      Net.applyInterpolatedSnapshot(state, nowMs);
+      Net.stepClientInterpolation(state, rawDt, mv);
     }
 
     if (state.screenFlash) {
@@ -5573,6 +5582,34 @@
       onEvent: handleCoopNetEvent,
       onPeerLeft: handleHostPeerLeft,
       onHostDisconnected: handleHostDisconnected,
+      onLocalEnemyRemoved: (deadEnemy) => {
+        if (!state || !deadEnemy) return;
+        const localP = getLocalPlayer(state);
+        if (!localP || distSq(localP.x, localP.y, deadEnemy.x, deadEnemy.y) <= 720 * 720) {
+          spawnDeathVisuals(deadEnemy);
+          if (deadEnemy.isBoss) Sound.play('explosion');
+        }
+      },
+      onSnapshotFx: (ef) => {
+        if (!state || !ef) return;
+        Combat.addEffect(state, ef);
+        const localP = getLocalPlayer(state);
+        const isNear = !localP || ef.x === undefined || distSq(localP.x, localP.y, ef.x, ef.y) < 520 * 520;
+        if (isNear) {
+          if (ef.type === 'thunder' || ef.type === 'lightning') Sound.play('thunder');
+          else if (ef.type === 'shockwave') Sound.play('shockwave');
+          else if (ef.type === 'explosion') Sound.play('explosion');
+        }
+      },
+      onSnapshotReaction: (x, y, reactId) => {
+        if (!state) return;
+        const rDef = window.GAME_DATA.REACTION_MAP && window.GAME_DATA.REACTION_MAP[reactId];
+        const col = (rDef && rDef.color) || '#ffd166';
+        Combat.spawnParticles(state, x, y, col, 8, 170);
+        Combat.addFloatText(state, x, y - 16, (rDef && rDef.name) || 'REACTION!', col, 14, true, { ownerId: state.localPlayerId });
+        const localP = getLocalPlayer(state);
+        if (!localP || distSq(localP.x, localP.y, x, y) < 560 * 560) Sound.play('explosion');
+      },
       onStatusChange: (msg, level) => {
         if (ui.coopStatusNote) {
           ui.coopStatusNote.textContent = msg;

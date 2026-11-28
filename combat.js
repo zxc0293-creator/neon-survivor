@@ -98,8 +98,8 @@ window.CombatSystem = (() => {
       eff.ownerId = state._boundPlayer ? state._boundPlayer.id : (state.localPlayerId || 0);
     }
     state.effects.push(eff);
-    if (state.isCoop && state.isHost && !eff._localOnly && state.callbacks && state.callbacks.onNetEvent) {
-      state.callbacks.onNetEvent({ t: 'fx', ef: eff });
+    if (state.isCoop && state.isHost && !eff._localOnly && state.callbacks && state.callbacks.onNetFx) {
+      state.callbacks.onNetFx(eff);
     }
   }
 
@@ -674,8 +674,8 @@ window.CombatSystem = (() => {
     // 피버 게이지 충전
     addFever(state, CONFIG.FEVER_REACTION_GAIN);
 
-    if (state.isCoop && state.isHost && state.callbacks && state.callbacks.onNetEvent) {
-      state.callbacks.onNetEvent({ t: 'react', x: Math.round(enemy.x), y: Math.round(enemy.y), id: reactId });
+    if (state.isCoop && state.isHost && state.callbacks && state.callbacks.onNetReaction) {
+      state.callbacks.onNetReaction(Math.round(enemy.x), Math.round(enemy.y), reactId);
     }
 
     if (reactId === 'react_overload') {
@@ -1129,12 +1129,7 @@ window.CombatSystem = (() => {
 
     spawnParticles(state, enemy.x, enemy.y, enemy.color, enemy.isBoss ? 34 : 8, enemy.isBoss ? 270 : 140);
     window.SoundEngine.play(enemy.isBoss ? 'explosion' : 'kill');
-    if (state.isCoop && state.isHost && state.callbacks && state.callbacks.onNetEvent) {
-      state.callbacks.onNetEvent({
-        t: 'kill', x: Math.round(enemy.x), y: Math.round(enemy.y),
-        c: enemy.color, r: Math.round(enemy.r), b: enemy.isBoss ? 1 : 0, el: enemy.isElite ? 1 : 0
-      });
-    }
+    // v6.1 최적화: 개별 kill Broadcast 제거 (참가자 클라이언트가 스냅샷에서 사라진 eid로 로컬 사망 이펙트 직접 생성)
 
     // 분열탄(Shrapnel) / 연쇄 파편(evo_nova_frag)
     const shrapLv = state.upgrades.shrapnel || 0;
