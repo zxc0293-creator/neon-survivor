@@ -133,38 +133,43 @@ window.SoundEngine = (() => {
   }
 
   function init() {
-    if (!ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      ctx = new AudioCtx();
+    try {
+      if (!ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        ctx = new AudioCtx();
 
-      // 마스터 컴프레서 (모바일 스피커 클리핑·찢어짐 방지)
-      const compressor = ctx.createDynamicsCompressor();
-      compressor.threshold.setValueAtTime(-16, ctx.currentTime);
-      compressor.knee.setValueAtTime(18, ctx.currentTime);
-      compressor.ratio.setValueAtTime(6, ctx.currentTime);
-      compressor.attack.setValueAtTime(0.005, ctx.currentTime);
-      compressor.release.setValueAtTime(0.12, ctx.currentTime);
+        // 마스터 컴프레서 (모바일 스피커 클리핑·찢어짐 방지)
+        const compressor = ctx.createDynamicsCompressor();
+        compressor.threshold.setValueAtTime(-16, ctx.currentTime);
+        compressor.knee.setValueAtTime(18, ctx.currentTime);
+        compressor.ratio.setValueAtTime(6, ctx.currentTime);
+        compressor.attack.setValueAtTime(0.005, ctx.currentTime);
+        compressor.release.setValueAtTime(0.12, ctx.currentTime);
 
-      masterGain = ctx.createGain();
-      masterGain.gain.setValueAtTime(0.85, ctx.currentTime);
+        masterGain = ctx.createGain();
+        masterGain.gain.setValueAtTime(0.85, ctx.currentTime);
 
-      bgmGain = ctx.createGain();
-      bgmGain.gain.setValueAtTime(bgmEnabled ? 0.24 : 0, ctx.currentTime);
+        bgmGain = ctx.createGain();
+        bgmGain.gain.setValueAtTime(bgmEnabled ? 0.24 : 0, ctx.currentTime);
 
-      sfxGain = ctx.createGain();
-      sfxGain.gain.setValueAtTime(sfxEnabled ? 0.52 : 0, ctx.currentTime);
+        sfxGain = ctx.createGain();
+        sfxGain.gain.setValueAtTime(sfxEnabled ? 0.52 : 0, ctx.currentTime);
 
-      bgmGain.connect(compressor);
-      sfxGain.connect(compressor);
-      compressor.connect(masterGain);
-      masterGain.connect(ctx.destination);
+        bgmGain.connect(compressor);
+        sfxGain.connect(compressor);
+        compressor.connect(masterGain);
+        masterGain.connect(ctx.destination);
 
-      noiseBuffer = createNoiseBuffer(ctx);
-    }
+        noiseBuffer = createNoiseBuffer(ctx);
+      }
 
-    if (ctx && ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
+      if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+        const res = ctx.resume();
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      }
+    } catch {
+      // 오디오 초기화 실패 시 UI/게임 진행을 막지 않도록 무시
     }
   }
 
@@ -399,17 +404,25 @@ window.SoundEngine = (() => {
 
   function play(name) {
     if (!sfxEnabled) return;
-    if (!ctx) init();
-    if (!ctx || ctx.state !== 'running') return;
+    try {
+      if (!ctx) init();
+      if (!ctx || ctx.state !== 'running') return;
 
-    const nowMs = performance.now();
-    const minGap = THROTTLE_MS[name] || 0;
-    if (minGap > 0 && nowMs - (lastPlayed[name] || 0) < minGap) return;
-    lastPlayed[name] = nowMs;
+      const nowMs = performance.now();
+      const minGap = THROTTLE_MS[name] || 0;
+      if (minGap > 0 && nowMs - (lastPlayed[name] || 0) < minGap) return;
+      lastPlayed[name] = nowMs;
 
-    const t = ctx.currentTime;
-    const jitter = 0.90 + Math.random() * 0.20; // ±10% 미세 피치 흔들림
+      const t = ctx.currentTime;
+      const jitter = 0.90 + Math.random() * 0.20; // ±10% 미세 피치 흔들림
 
+      playEffect(name, t, nowMs, jitter);
+    } catch {
+      // 효과음 재생 오류가 UI/전투 로직을 중단시키지 않도록 보호
+    }
+  }
+
+  function playEffect(name, t, nowMs, jitter) {
     switch (name) {
       case 'shoot': {
         playTone(680 * jitter, 'square', t, 0.065, 0.13, sfxGain, {

@@ -37,7 +37,7 @@ html, body {
   background: var(--bg);
   color: var(--text);
   font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  touch-action: none;
+  touch-action: manipulation;
 }
 
 #gameCanvas {
@@ -45,6 +45,7 @@ html, body {
   width: 100vw;
   height: 100vh;
   background: var(--bg);
+  touch-action: none;
 }
 
 .hidden {
@@ -503,6 +504,7 @@ html, body {
   transition: transform 0.1s ease, border-color 0.14s ease;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
   backdrop-filter: blur(4px);
+  touch-action: none;
 }
 
 .skill-btn:active {
@@ -553,6 +555,7 @@ html, body {
   justify-content: center;
   padding: calc(10px + var(--safe-top)) 10px calc(10px + var(--safe-bottom));
   z-index: 30;
+  touch-action: pan-y;
 }
 
 .modal {
@@ -560,6 +563,8 @@ html, body {
   max-width: 680px;
   max-height: calc(100vh - 20px - var(--safe-top) - var(--safe-bottom));
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   background: linear-gradient(160deg, rgba(14, 21, 46, 0.97), rgba(7, 11, 26, 0.99));
   border: 1px solid rgba(0, 240, 255, 0.34);
   border-radius: 18px;
@@ -761,12 +766,17 @@ html, body {
 }
 
 .char-card {
+  display: block;
+  width: 100%;
+  font: inherit;
+  color: inherit;
   text-align: left;
   padding: 10px 11px;
   border-radius: 12px;
   background: rgba(15, 23, 48, 0.85);
   border: 1.5px solid rgba(255, 255, 255, 0.12);
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .char-card.selected {
@@ -839,7 +849,7 @@ html, body {
   cursor: pointer;
 }
 
-/* 로비 액티브 스킬 2슬롯 장착 그리드 */
+/* 로비 액티브 스킬 1슬롯 장착 그리드 */
 .skill-loadout-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -849,12 +859,17 @@ html, body {
 
 .loadout-card {
   position: relative;
+  display: block;
+  width: 100%;
+  font: inherit;
+  color: inherit;
   text-align: left;
   padding: 9px 10px;
   border-radius: 11px;
   background: rgba(14, 20, 42, 0.88);
   border: 1.5px solid rgba(255, 255, 255, 0.12);
   cursor: pointer;
+  touch-action: manipulation;
   transition: border-color 0.14s ease, background 0.14s ease;
 }
 

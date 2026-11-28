@@ -1,16 +1,16 @@
 /* =========================================================
-   NEON CORE SURVIVOR v5.3 - Service Worker (sw.js)
+   NEON CORE SURVIVOR v5.31 - Service Worker (sw.js)
    네트워크 우선(최신 업데이트 즉시 반영) + 오프라인 캐시 폴백
    ========================================================= */
-const CACHE_NAME = 'neon-survivor-v5.3';
+const CACHE_NAME = 'neon-survivor-v5.31';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './style.css',
-  './data.js',
-  './audio.js',
-  './combat.js',
-  './engine.js',
+  './style.css?v=5.31',
+  './data.js?v=5.31',
+  './audio.js?v=5.31',
+  './combat.js?v=5.31',
+  './engine.js?v=5.31',
   './manifest.json'
 ];
 
@@ -40,7 +40,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((response) => {
         if (response && response.status === 200) {
           const clone = response.clone();
