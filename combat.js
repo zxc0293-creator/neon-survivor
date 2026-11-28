@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.61 - Combat & Reaction Engine (combat.js)
+   NEON CORE SURVIVOR v6.70 - Combat & Reaction Engine (combat.js)
    원소 연쇄 반응 8종 / 장착형 액티브 스킬 6종 / 원소 폭주(피버) /
-   그레이즈 보너스 / 무기 30종 & 올 진화 30종 / 특수 적 4종 / 6보스 AI
+   그레이즈 보너스 / 무기 31종 & 올 진화 31종 / 특수 적 4종 / 6보스 AI
    ========================================================= */
 
 window.CombatSystem = (() => {
@@ -185,6 +185,7 @@ window.CombatSystem = (() => {
     p.pendingSlams = state.pendingSlams;
     p.pendingNovas = state.pendingNovas;
     p.pendingFrosts = state.pendingFrosts;
+    p.pendingMeteors = state.pendingMeteors;
     p.orbitalAngle = state.orbitalAngle;
     p.kineticDist = state.kineticDist;
     p.trailDist = state.trailDist;
@@ -222,6 +223,7 @@ window.CombatSystem = (() => {
     state.pendingSlams = p.pendingSlams;
     state.pendingNovas = p.pendingNovas;
     state.pendingFrosts = p.pendingFrosts;
+    state.pendingMeteors = p.pendingMeteors || (p.pendingMeteors = []);
     state.orbitalAngle = p.orbitalAngle || 0;
     state.kineticDist = p.kineticDist || 0;
     state.trailDist = p.trailDist || 0;
@@ -403,21 +405,23 @@ window.CombatSystem = (() => {
     const mbCdr = Math.min(caps.cdrAdd ?? 0.10, mb.cdrAdd || 0);
     const mbLuck = Math.min(caps.luckAdd ?? 0.30, mb.luckAdd || 0);
 
-    // v6.5 단일 직관 패시브 32종 반영 (중복 잡스탯 분리)
+    // v6.7 단일 직관 패시브 32종 반영 (재생 혼합식 / 행운 치명타+3% / 경험치 Lv.3·5 선택지+1)
     let dmgMult = 1.0 + mlv('meta_dmg') * 0.06 + lv('power_core') * 0.12 + mbDmg + (state.goldenSupplyCount || 0) * 0.08;
     let cdrAdd = (cs.cdrAdd || 0) + lv('cd_accel') * 0.09 + mbCdr;
     let moveSpeedMult = 1.0 + (cs.moveSpeedMult || 0) + mlv('meta_spd') * 0.05 + lv('booster') * 0.14 + mbMoveSpd;
     let maxHp = CONFIG.PLAYER_BASE_HP + (cs.maxHpAdd || 0) + mlv('meta_hp') * 15 + lv('vitality') * 35 + mbMaxHp;
     let armorDr = (cs.armorDrAdd || 0) + lv('armor') * 0.10;
-    let regen = lv('regen') * 1.8;
+    const regenFlat = lv('regen') * 0.8;
+    const regenPct = lv('regen') * 0.004;
     let regenMult = 1.0;
-    let critChance = 0.06 + (cs.critAdd || 0) + lv('crit') * 0.10;
+    let critChance = 0.06 + (cs.critAdd || 0) + lv('crit') * 0.10 + lv('luck') * 0.03;
     let critMult = 1.65 + lv('crit_dmg') * 0.35 + mbCritDmg;
     let areaMult = 1.0 + (cs.areaMult || 0) + lv('tag_aoe') * 0.18;
     let statusMult = 1.0 + (cs.statusMult || 0);
     let reactionDmgMult = 1.0 + (cs.statusMult || 0) + lv('tag_elemental') * 0.24 + mbReaction;
     let pickupMult = 1.0 + lv('magnet') * 0.35;
     let xpMult = 1.0 + (cs.xpMult || 0) + mlv('meta_xp') * 0.08 + lv('xpamp') * 0.18;
+    const extraLevelChoices = lv('xpamp') >= 5 ? 2 : (lv('xpamp') >= 3 ? 1 : 0);
     let luck = (cs.luckAdd || 0) + lv('luck') * 0.22 + mbLuck;
     let bossDmgMult = 1.0;
     let shieldDmgMult = 1.0;
@@ -538,8 +542,8 @@ window.CombatSystem = (() => {
     const cdrMult = Math.max(0.26, 1 - cdrAdd);
     const moveSpeed = CONFIG.PLAYER_BASE_SPEED * Math.max(0.65, moveSpeedMult);
     const pickupRadius = CONFIG.PLAYER_PICKUP_RADIUS * Math.max(0.5, pickupMult);
-    regen = Math.max(0, regen * Math.max(0, regenMult));
     maxHp = Math.max(45, Math.round(maxHp * Math.max(0.4, maxHpMult)));
+    const regen = Math.max(0, (regenFlat + maxHp * regenPct) * Math.max(0, regenMult));
 
     state.stats = {
       dmgMult,
@@ -555,6 +559,7 @@ window.CombatSystem = (() => {
       reactionDmgMult,
       pickupRadius,
       xpMult,
+      extraLevelChoices,
       luck,
       bossDmgMult,
       shieldDmgMult,
@@ -1162,6 +1167,27 @@ window.CombatSystem = (() => {
       }
     }
 
+    // 🎇 분열탄(Shrapnel) / 연쇄 파편(evo_nova_frag) 보스·엘리트 타격 카운터 보조 발동
+    if (!opts.isDot && (enemy.isBoss || enemy.isElite) && !opts.isShrapnelProc && opts.source !== 'shrapnel' && opts.source !== 'evo_nova_frag') {
+      const shrapLv = state.upgrades.shrapnel || 0;
+      if (shrapLv > 0) {
+        const isEvoFrag = !!state.evolutions.evo_nova_frag;
+        const reqHits = isEvoFrag ? 5 : 8;
+        enemy._shrapHits = (enemy._shrapHits || 0) + 1;
+        if (enemy._shrapHits >= reqHits) {
+          enemy._shrapHits = 0;
+          spawnShrapnelBurst(state, enemy, shrapLv, isEvoFrag, -1);
+          const procDmg = isEvoFrag ? 74 : Math.round((14 + shrapLv * 7) * 1.5);
+          damageEnemy(state, enemy, procDmg, {
+            source: isEvoFrag ? 'evo_nova_frag' : 'shrapnel',
+            color: '#fb923c',
+            isShrapnelProc: true
+          });
+          if (enemy.dead) return true;
+        }
+      }
+    }
+
     if (enemy.hp <= 0) {
       if (opts.source === 'lance' || opts.source === 'evo_blood_reaper') {
         const heal = opts.source === 'evo_blood_reaper' ? 4 : (2.2 + (state.upgrades.lance || 1) * 0.8);
@@ -1179,6 +1205,62 @@ window.CombatSystem = (() => {
       return true;
     }
     return false;
+  }
+
+  function spawnShrapnelBurst(state, enemy, shrapLv, isEvoFrag, depth = -1) {
+    if (shrapLv <= 0 || state.bullets.length >= 240) return;
+    const pierceBonus = state.upgrades.pierce || 0;
+    const pSpeed = state.stats.projSpeedMult || 1;
+    const pSize = state.stats.projSizeMult || 1;
+    const baseAngle = Math.random() * Math.PI * 2;
+
+    if (isEvoFrag) {
+      if (depth < 0) {
+        // 1차 대형 관통 파편 8발 (fragDepth: 0)
+        for (let i = 0; i < 8; i++) {
+          const a = baseAngle + (Math.PI * 2 * i) / 8;
+          state.bullets.push({
+            kind: 'shrapnel',
+            source: 'evo_nova_frag',
+            fragDepth: 0,
+            x: enemy.x, y: enemy.y,
+            vx: Math.cos(a) * 435 * pSpeed, vy: Math.sin(a) * 435 * pSpeed,
+            r: 5.0 * pSize, dmg: 46,
+            pierce: 3 + Math.floor(pierceBonus / 2),
+            life: 0.56, color: '#fb923c', hitSet: new Set([enemy])
+          });
+        }
+      } else if (depth === 0) {
+        // 2차 소형 파편 4발 (fragDepth: 1 — 3차 분열 차단)
+        for (let i = 0; i < 4; i++) {
+          const a = baseAngle + (Math.PI * 2 * i) / 4;
+          state.bullets.push({
+            kind: 'shrapnel',
+            source: 'evo_nova_frag',
+            fragDepth: 1,
+            x: enemy.x, y: enemy.y,
+            vx: Math.cos(a) * 380 * pSpeed, vy: Math.sin(a) * 380 * pSpeed,
+            r: 3.4 * pSize, dmg: 26,
+            pierce: 1 + Math.floor(pierceBonus / 2),
+            life: 0.38, color: '#fde047', hitSet: new Set([enemy])
+          });
+        }
+      }
+    } else {
+      const count = 3 + shrapLv;
+      for (let i = 0; i < count; i++) {
+        const a = baseAngle + (Math.PI * 2 * i) / count;
+        state.bullets.push({
+          kind: 'shrapnel',
+          source: 'shrapnel',
+          x: enemy.x, y: enemy.y,
+          vx: Math.cos(a) * 395 * pSpeed, vy: Math.sin(a) * 395 * pSpeed,
+          r: 3.5 * pSize, dmg: 14 + shrapLv * 7,
+          pierce: 1 + Math.floor(shrapLv / 2) + Math.floor(pierceBonus / 2),
+          life: 0.48, color: '#fb923c', hitSet: new Set([enemy])
+        });
+      }
+    }
   }
 
   function handleEnemyDeath(state, enemy, killOpts = {}) {
@@ -1203,61 +1285,9 @@ window.CombatSystem = (() => {
 
     // 분열탄(Shrapnel) / 연쇄 파편(evo_nova_frag)
     const shrapLv = state.upgrades.shrapnel || 0;
-    if (shrapLv > 0 && state.bullets.length < 240) {
-      const isEvoFrag = !!state.evolutions.evo_nova_frag;
-      const pierceBonus = state.upgrades.pierce || 0;
-      const pSpeed = state.stats.projSpeedMult || 1;
-      const pSize = state.stats.projSizeMult || 1;
-      const baseAngle = Math.random() * Math.PI * 2;
-
-      if (isEvoFrag) {
-        const depth = killOpts && killOpts.fragDepth !== undefined ? killOpts.fragDepth : -1;
-        if (depth < 0) {
-          // 1차 대형 관통 파편 8발 (fragDepth: 0)
-          for (let i = 0; i < 8; i++) {
-            const a = baseAngle + (Math.PI * 2 * i) / 8;
-            state.bullets.push({
-              kind: 'shrapnel',
-              source: 'evo_nova_frag',
-              fragDepth: 0,
-              x: enemy.x, y: enemy.y,
-              vx: Math.cos(a) * 435 * pSpeed, vy: Math.sin(a) * 435 * pSpeed,
-              r: 5.0 * pSize, dmg: 46,
-              pierce: 3 + Math.floor(pierceBonus / 2),
-              life: 0.56, color: '#fb923c', hitSet: new Set([enemy])
-            });
-          }
-        } else if (depth === 0) {
-          // 2차 소형 파편 4발 (fragDepth: 1 — 3차 분열 차단)
-          for (let i = 0; i < 4; i++) {
-            const a = baseAngle + (Math.PI * 2 * i) / 4;
-            state.bullets.push({
-              kind: 'shrapnel',
-              source: 'evo_nova_frag',
-              fragDepth: 1,
-              x: enemy.x, y: enemy.y,
-              vx: Math.cos(a) * 380 * pSpeed, vy: Math.sin(a) * 380 * pSpeed,
-              r: 3.4 * pSize, dmg: 26,
-              pierce: 1 + Math.floor(pierceBonus / 2),
-              life: 0.38, color: '#fde047', hitSet: new Set([enemy])
-            });
-          }
-        }
-      } else {
-        const count = 3 + shrapLv;
-        for (let i = 0; i < count; i++) {
-          const a = baseAngle + (Math.PI * 2 * i) / count;
-          state.bullets.push({
-            kind: 'shrapnel',
-            source: 'shrapnel',
-            x: enemy.x, y: enemy.y,
-            vx: Math.cos(a) * 395 * pSpeed, vy: Math.sin(a) * 395 * pSpeed,
-            r: 3.5 * pSize, dmg: 14 + shrapLv * 7,
-            pierce: 1 + Math.floor(shrapLv / 2) + Math.floor(pierceBonus / 2),
-            life: 0.48, color: '#fb923c', hitSet: new Set([enemy])
-          });
-        }
-      }
+    if (shrapLv > 0) {
+      const depth = killOpts && killOpts.fragDepth !== undefined ? killOpts.fragDepth : -1;
+      spawnShrapnelBurst(state, enemy, shrapLv, !!state.evolutions.evo_nova_frag, depth);
     }
 
     // 피닉스 웨이크 청백색 불꽃 장판 위 적 처치 시 확률 회복
@@ -1450,6 +1480,41 @@ window.CombatSystem = (() => {
   // =========================================================
   // 4. 플레이어 피격 · 자동 부활 · v6.0 협동 다운/부활
   // =========================================================
+  function triggerRetaliationEffects(state) {
+    const p = state.player;
+    const thornsLv = state.upgrades.thorns || 0;
+    if (thornsLv > 0) {
+      const r = (108 + thornsLv * 22) * state.stats.areaMult;
+      const tdmg = 30 + thornsLv * 22;
+      addEffect(state, { type: 'ring', x: p.x, y: p.y, r: 14, maxR: r, color: '#a3e635', life: 0.26, maxLife: 0.26 });
+      for (const e of state.enemies) {
+        if (!e.dead && distSq(p.x, p.y, e.x, e.y) <= r * r) {
+          damageEnemy(state, e, tdmg, { source: 'thorns', color: '#bef264', knockback: 26 });
+        }
+      }
+    }
+
+    // 🏰 테슬라 요새(evo_fortress): 파일런 반경 180px 내 피격/실드 방어 시 모든 파일런에서 반사 전격 충격파
+    if (state.evolutions.evo_fortress && state.pylons && state.pylons.length > 0) {
+      const insideFortress = state.pylons.some(py => distSq(p.x, p.y, py.x, py.y) <= 180 * 180);
+      if (insideFortress) {
+        const pulseR = 165 * state.stats.areaMult * (state.stats.aoeAreaMult || 1);
+        window.SoundEngine.play('thunder');
+        for (const py of state.pylons) {
+          addEffect(state, { type: 'shockwave', x: py.x, y: py.y, r: 12, maxR: pulseR, color: '#fde047', life: 0.30, maxLife: 0.30 });
+          for (const e of state.enemies) {
+            if (!e.dead && distSq(py.x, py.y, e.x, e.y) <= pulseR * pulseR) {
+              damageEnemy(state, e, 120, {
+                source: 'evo_fortress', color: '#fde047', knockback: 32,
+                forceStatus: 'shock', statusExtra: { dmg: 24 * state.stats.dmgMult }
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+
   function damagePlayer(state, rawDmg, targetPlayer = null) {
     const target = targetPlayer || state._boundPlayer || state.player;
     if (!target || target.invuln > 0 || target.downed || target.eliminated || target.disconnected) return;
@@ -1474,6 +1539,8 @@ window.CombatSystem = (() => {
           e.y = clamp(e.y + Math.sin(a) * 55, 20, CONFIG.WORLD_SIZE - 20);
         }
       }
+      // v6.7: 실드 방어 시에도 가시 장갑 / 테슬라 요새 반사 효과 정상 발동
+      triggerRetaliationEffects(state);
       return;
     }
 
@@ -1485,37 +1552,7 @@ window.CombatSystem = (() => {
     addFloatText(state, p.x, p.y - 18, `-${dmg}`, '#ff3b5c', 15);
     spawnParticles(state, p.x, p.y, '#ff3b5c', 8, 150);
 
-    const thornsLv = state.upgrades.thorns || 0;
-    if (thornsLv > 0) {
-      const r = (108 + thornsLv * 22) * state.stats.areaMult;
-      const tdmg = 30 + thornsLv * 22;
-      addEffect(state, { type: 'ring', x: p.x, y: p.y, r: 14, maxR: r, color: '#a3e635', life: 0.26, maxLife: 0.26 });
-      for (const e of state.enemies) {
-        if (!e.dead && distSq(p.x, p.y, e.x, e.y) <= r * r) {
-          damageEnemy(state, e, tdmg, { source: 'thorns', color: '#bef264', knockback: 26 });
-        }
-      }
-    }
-
-    // 🏰 테슬라 요새(evo_fortress): 파일런 반경 180px 내 피격 시 모든 파일런에서 반사 전격 충격파(120 피해)
-    if (state.evolutions.evo_fortress && state.pylons && state.pylons.length > 0) {
-      const insideFortress = state.pylons.some(py => distSq(p.x, p.y, py.x, py.y) <= 180 * 180);
-      if (insideFortress) {
-        const pulseR = 165 * state.stats.areaMult * (state.stats.aoeAreaMult || 1);
-        window.SoundEngine.play('thunder');
-        for (const py of state.pylons) {
-          addEffect(state, { type: 'shockwave', x: py.x, y: py.y, r: 12, maxR: pulseR, color: '#fde047', life: 0.30, maxLife: 0.30 });
-          for (const e of state.enemies) {
-            if (!e.dead && distSq(py.x, py.y, e.x, e.y) <= pulseR * pulseR) {
-              damageEnemy(state, e, 120, {
-                source: 'evo_fortress', color: '#fde047', knockback: 32,
-                forceStatus: 'shock', statusExtra: { dmg: 24 * state.stats.dmgMult }
-              });
-            }
-          }
-        }
-      }
-    }
+    triggerRetaliationEffects(state);
 
     if (p.hp <= 0) {
       if ((p.revives || 0) > 0) {
@@ -1915,44 +1952,115 @@ window.CombatSystem = (() => {
     }
   }
 
-  function triggerHammerSlam(state, r, dmg, isEvo, strikeLightning = false) {
+  function triggerHammerQuake(state, angle, len, width, dmg, isEvo, strikeLightning = false) {
     const p = state.player;
+    const x1 = p.x;
+    const y1 = p.y;
+    const x2 = clamp(p.x + Math.cos(angle) * len, 16, CONFIG.WORLD_SIZE - 16);
+    const y2 = clamp(p.y + Math.sin(angle) * len, 16, CONFIG.WORLD_SIZE - 16);
+    const halfW = width * 0.5;
+
     addEffect(state, {
-      type: 'slam', x: p.x, y: p.y, r: 16, maxR: r,
-      color: isEvo ? '#fde047' : '#38bdf8', life: 0.34, maxLife: 0.34
+      type: 'quake_line',
+      x1, y1, x2, y2, r: halfW,
+      color: isEvo ? '#fde047' : '#38bdf8',
+      isEvo, life: 0.38, maxLife: 0.38
     });
-    state.camera.shake = Math.max(state.camera.shake, isEvo ? 9 : 5);
+    state.camera.shake = Math.max(state.camera.shake, isEvo ? 8 : 5);
     window.SoundEngine.play(isEvo ? 'thunder' : 'shockwave');
 
     const src = isEvo ? 'evo_mjolnir' : 'hammer';
+    const hitTargets = [];
     for (const e of state.enemies) {
-      if (!e.dead && distSq(p.x, p.y, e.x, e.y) <= r * r) {
+      if (e.dead) continue;
+      const rad = halfW + e.r;
+      if (pointToSegDistSq(e.x, e.y, x1, y1, x2, y2) <= rad * rad) {
+        hitTargets.push(e);
         damageEnemy(state, e, dmg, {
-          source: src, color: isEvo ? '#fde047' : '#7dd3fc', knockback: isEvo ? 56 : 42
+          source: src, color: isEvo ? '#fde047' : '#7dd3fc', knockback: isEvo ? 48 : 36
         });
         if (!e.dead) {
-          applyStatus(state, e, 'stun', isEvo ? 1.1 : 0.75);
+          applyStatus(state, e, 'stun', isEvo ? 1.05 : 0.75);
           applyStatus(state, e, 'shock', 3.2, { dmg: (isEvo ? 26 : 14) * state.stats.dmgMult });
         }
       }
     }
 
     if (strikeLightning) {
-      const candidates = state.enemies.filter(e => !e.dead && distSq(p.x, p.y, e.x, e.y) <= (r * 1.45) * (r * 1.45));
-      const bolts = Math.min(4, candidates.length);
-      for (let i = 0; i < bolts; i++) {
-        const pick = candidates[Math.floor(Math.random() * candidates.length)];
-        const boltR = 64 * state.stats.areaMult * (state.stats.aoeAreaMult || 1);
+      const boltR = 64 * state.stats.areaMult * (state.stats.aoeAreaMult || 1);
+      const aliveHits = hitTargets.filter(e => !e.dead);
+      const picks = aliveHits.length > 0
+        ? aliveHits.slice(0, 2)
+        : [{ x: x1 + (x2 - x1) * 0.65, y: y1 + (y2 - y1) * 0.65 }];
+      for (const pick of picks) {
         addEffect(state, { type: 'thunder', x: pick.x, y: pick.y, r: boltR, life: 0.28, maxLife: 0.28 });
         for (const e of state.enemies) {
           if (!e.dead && distSq(pick.x, pick.y, e.x, e.y) <= boltR * boltR) {
-            damageEnemy(state, e, dmg * 0.72, {
+            damageEnemy(state, e, dmg * 0.65, {
               source: 'evo_mjolnir', color: '#fef08a',
               forceStatus: 'shock', statusExtra: { dmg: 24 * state.stats.dmgMult }
             });
           }
         }
       }
+    }
+  }
+
+  function spawnIgnisPool(state, x, y, r, dmg, burnDps, life, source) {
+    const ownerId = state._boundPlayer ? state._boundPlayer.id : (state.localPlayerId || 0);
+    let ownedPools = 0;
+    let oldestIdx = -1;
+    for (let i = 0; i < state.zones.length; i++) {
+      const z = state.zones[i];
+      if (z.type === 'ignis_pool' && (z.ownerId ?? 0) === ownerId) {
+        ownedPools++;
+        if (oldestIdx === -1) oldestIdx = i;
+      }
+    }
+    if (ownedPools >= 14 && oldestIdx !== -1) {
+      state.zones.splice(oldestIdx, 1);
+    }
+    state.zones.push({
+      source,
+      ownerId,
+      x: clamp(x, 24, CONFIG.WORLD_SIZE - 24),
+      y: clamp(y, 24, CONFIG.WORLD_SIZE - 24),
+      r,
+      dmg,
+      burnDps,
+      tickTimer: 0,
+      life,
+      maxLife: life,
+      type: 'ignis_pool'
+    });
+  }
+
+  function triggerMeteorImpact(state, x, y, blastR, dmg, isEvo) {
+    const src = isEvo ? 'evo_armageddon' : 'meteor_strike';
+    const burnDps = (isEvo ? 36 : 16) * state.stats.dmgMult * (isEvo ? 2.0 : 1.0);
+    window.SoundEngine.play('explosion');
+    state.camera.shake = Math.max(state.camera.shake, isEvo ? 7 : 4);
+    addEffect(state, {
+      type: 'explosion', x, y, r: 12, maxR: blastR,
+      color: isEvo ? '#fde047' : '#fb923c', life: 0.32, maxLife: 0.32
+    });
+    spawnParticles(state, x, y, isEvo ? '#fde047' : '#fb923c', isEvo ? 12 : 8, 195);
+
+    for (const e of state.enemies) {
+      if (!e.dead && distSq(x, y, e.x, e.y) <= blastR * blastR) {
+        damageEnemy(state, e, dmg, {
+          source: src,
+          color: isEvo ? '#fde047' : '#fb923c',
+          knockback: isEvo ? 36 : 24,
+          forceStatus: 'burn',
+          statusDur: isEvo ? 4.5 : 3.5,
+          statusExtra: { dps: burnDps }
+        });
+      }
+    }
+
+    if (isEvo) {
+      spawnIgnisPool(state, x, y, blastR * 0.72, 26, burnDps, 3.2, 'evo_armageddon');
     }
   }
 
@@ -2147,26 +2255,38 @@ window.CombatSystem = (() => {
       }
     }
 
-    // 5) 프로스트 웨이브 / 절대영도 (확정 냉기)
+    // 5) 프로스트 웨이브(전방 150° 부채꼴) / 절대영도(전방위 2중 파동)
     const frostLv = u.frost || 0;
     if (frostLv > 0) {
       t.frost = (t.frost || 0) - dt;
       if (t.frost <= 0) {
         const isEvo = !!evo.evo_absolute_zero;
-        t.frost = (isEvo ? 1.95 : Math.max(1.85, 4.0 - frostLv * 0.38)) * cdr;
-        const r = (isEvo ? 310 : (158 + frostLv * 26)) * area * aoeArea;
-        const dmg = isEvo ? 68 : (16 + frostLv * 8);
+        t.frost = (isEvo ? 1.95 : Math.max(1.70, 3.65 - frostLv * 0.36)) * cdr;
+        const dmg = isEvo ? 68 : (18 + frostLv * 9);
         if (isEvo) {
+          const r = 310 * area * aoeArea;
           triggerAbsoluteZeroWave(state, r, dmg);
           if (!state.pendingFrosts) state.pendingFrosts = [];
           state.pendingFrosts.push({ delay: 0.24, r, dmg });
         } else {
-          addEffect(state, { type: 'frost', x: p.x, y: p.y, r: 16, maxR: r, color: '#67e8f9', life: 0.40, maxLife: 0.40 });
+          const r = (195 + frostLv * 28) * area * aoeArea;
+          const halfArc = 1.31; // 전방 약 150도 광폭 부채꼴
+          const target = findNearestEnemy(state, p.x, p.y, r * 1.4);
+          const dirA = target ? Math.atan2(target.y - p.y, target.x - p.x) : Math.atan2(p.facingY || 0, p.facingX || 1);
+          addEffect(state, {
+            type: 'frost_cone', x: p.x, y: p.y, angle: dirA, r, arc: halfArc,
+            color: '#67e8f9', life: 0.40, maxLife: 0.40
+          });
           for (const e of state.enemies) {
-            if (!e.dead && distSq(p.x, p.y, e.x, e.y) <= r * r) {
+            if (e.dead) continue;
+            if (distSq(p.x, p.y, e.x, e.y) > (r + e.r) * (r + e.r)) continue;
+            let diff = Math.atan2(e.y - p.y, e.x - p.x) - dirA;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            if (Math.abs(diff) <= halfArc) {
               damageEnemy(state, e, dmg, {
                 source: 'frost', color: '#67e8f9',
-                forceStatus: 'slow', statusDur: 2.8 + frostLv * 0.4
+                forceStatus: 'slow', statusDur: 2.9 + frostLv * 0.4
               });
             }
           }
@@ -2234,42 +2354,72 @@ window.CombatSystem = (() => {
       }
     }
 
-    // 8) 반사탄 / 프리즘 캐스케이드
-    const ricoLv = u.ricochet || 0;
-    if (ricoLv > 0) {
-      t.ricochet = (t.ricochet || 0) - dt;
-      if (t.ricochet <= 0) {
-        const isEvo = !!evo.evo_prism;
-        const target = findNearestEnemy(state, p.x, p.y, isEvo ? 620 : 560);
+    // 8) 🔥 이그니스 캐논 / ☀️ 솔라 플레어 (화염 투사체 · 관통 폭발 + 불장판)
+    const ignisLv = u.ignis || 0;
+    if (ignisLv > 0) {
+      t.ignis = (t.ignis || 0) - dt;
+      if (t.ignis <= 0) {
+        const isEvo = !!evo.evo_solar_flare;
+        const target = findNearestEnemy(state, p.x, p.y, isEvo ? 660 : 580);
         if (target) {
-          t.ricochet = (isEvo ? 0.95 : Math.max(0.85, 1.95 - ricoLv * 0.2)) * cdr;
+          t.ignis = (isEvo ? 0.80 : Math.max(0.68, 1.48 - ignisLv * 0.14)) * cdr;
           const count = isEvo
-            ? (3 + Math.floor(multiLv / 2))
-            : (1 + Math.floor(ricoLv / 2) + Math.floor(multiLv / 2));
+            ? (2 + Math.floor(multiLv / 2))
+            : (1 + Math.floor(ignisLv / 3) + Math.floor(multiLv / 2));
           const baseA = Math.atan2(target.y - p.y, target.x - p.x);
-          const spd = (isEvo ? 500 : 445) * (1 + pierceLv * 0.08) * pSpeed;
+          const spd = (isEvo ? 520 : 465) * pSpeed;
+          const blastR = (isEvo ? 86 : (48 + ignisLv * 6)) * area * aoeArea;
+          const burnDps = (isEvo ? 32 : (10 + ignisLv * 4)) * state.stats.dmgMult * (isEvo ? 2.0 : 1.0);
+
           for (let i = 0; i < count; i++) {
-            const a = baseA + (i - (count - 1) / 2) * (isEvo ? 0.20 : 0.24);
-            if (isEvo) {
-              state.bullets.push({
-                kind: 'prism', source: 'evo_prism',
-                x: p.x, y: p.y,
-                vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-                r: 6.2 * pSize, dmg: 58,
-                pierce: 8 + pierceLv, bounces: 4, splitGen: 0,
-                life: 3.6, color: '#67e8f9', hitSet: new Set()
-              });
-            } else {
-              state.bullets.push({
-                kind: 'ricochet', source: 'ricochet',
-                x: p.x, y: p.y,
-                vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-                r: 5.5 * pSize, dmg: 23 + ricoLv * 10,
-                bounces: 3 + ricoLv, life: 3.4, color: '#34d399', lastHit: null
+            const a = baseA + (i - (count - 1) / 2) * (isEvo ? 0.20 : 0.16);
+            state.bullets.push({
+              kind: isEvo ? 'solar_flare' : 'ignis',
+              source: isEvo ? 'evo_solar_flare' : 'ignis',
+              x: p.x, y: p.y,
+              vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+              r: (isEvo ? 8.5 : 6.0) * pSize,
+              dmg: isEvo ? 66 : (26 + ignisLv * 12),
+              blastR,
+              burnDps,
+              pierce: isEvo ? (5 + pierceLv) : pierceLv,
+              isEvo,
+              life: isEvo ? 2.2 : 1.8,
+              color: isEvo ? '#fde047' : '#fb923c',
+              hitSet: new Set()
+            });
+          }
+          window.SoundEngine.play('shoot');
+        }
+      }
+    }
+
+    // 8-b) ☄️ 메테오 스트라이크 / ☄️ 아마겟돈 폴 (화염 범위 유성 폭격)
+    const mtLv = u.meteor_strike || 0;
+    if (mtLv > 0) {
+      t.meteor_strike = (t.meteor_strike || 0) - dt;
+      if (t.meteor_strike <= 0) {
+        const isEvo = !!evo.evo_armageddon;
+        const visible = state.enemies.filter(e => !e.dead && distSq(p.x, p.y, e.x, e.y) < (isEvo ? 600 * 600 : 540 * 540));
+        if (visible.length > 0) {
+          t.meteor_strike = (isEvo ? 1.85 : Math.max(1.55, 3.10 - mtLv * 0.30)) * cdr;
+          const drops = isEvo ? 4 : (1 + Math.floor(mtLv / 2));
+          const blastR = (isEvo ? 132 : (76 + mtLv * 12)) * area * aoeArea;
+          const dmg = isEvo ? 148 : (44 + mtLv * 20);
+          if (!state.pendingMeteors) state.pendingMeteors = [];
+          for (let i = 0; i < drops; i++) {
+            const pick = visible[Math.floor(Math.random() * visible.length)];
+            const tx = clamp(pick.x + (Math.random() - 0.5) * 32, 32, CONFIG.WORLD_SIZE - 32);
+            const ty = clamp(pick.y + (Math.random() - 0.5) * 32, 32, CONFIG.WORLD_SIZE - 32);
+            const delay = 0.28 + i * 0.10;
+            state.pendingMeteors.push({ delay, x: tx, y: ty, r: blastR, dmg, isEvo, visualStarted: i === 0 });
+            if (i === 0) {
+              addEffect(state, {
+                type: 'meteor_drop', x: tx, y: ty, r: blastR,
+                color: isEvo ? '#fde047' : '#fb923c', isEvo, life: 0.28, maxLife: 0.28
               });
             }
           }
-          window.SoundEngine.play('shoot');
         }
       }
     }
@@ -2465,20 +2615,24 @@ window.CombatSystem = (() => {
       }
     }
 
-    // 14) 썬더 해머 / 묠니르 스매시 (⚔️ 근접 💥 범위 ⚡ 전격)
+    // 14) 썬더 해머(전방 직선 지진 균열) / 묠니르 스매시(3갈래 초대형 지진 균열 + 낙뢰)
     const hamLv = u.hammer || 0;
     if (hamLv > 0) {
       t.hammer = (t.hammer || 0) - dt;
       if (t.hammer <= 0) {
         const isEvo = !!evo.evo_mjolnir;
-        t.hammer = (isEvo ? 2.15 : Math.max(1.65, 3.25 - hamLv * 0.30)) * cdr;
-        const baseR = (isEvo ? 175 : (115 + hamLv * 16)) * area * meleeArea * aoeArea;
-        const dmg = isEvo ? 82 : (38 + hamLv * 17);
-        triggerHammerSlam(state, baseR, dmg, isEvo, isEvo);
+        t.hammer = (isEvo ? 2.05 : Math.max(1.55, 3.10 - hamLv * 0.28)) * cdr;
+        const len = (isEvo ? 390 : (230 + hamLv * 32)) * area * meleeArea * aoeArea;
+        const width = (isEvo ? 82 : (48 + hamLv * 6)) * area * meleeArea;
+        const dmg = isEvo ? 96 : (42 + hamLv * 18);
+        const target = findNearestEnemy(state, p.x, p.y, len * 1.25);
+        const baseA = target ? Math.atan2(target.y - p.y, target.x - p.x) : Math.atan2(p.facingY || 0, p.facingX || 1);
+
+        triggerHammerQuake(state, baseA, len, width, dmg, isEvo, isEvo);
         if (isEvo) {
           if (!state.pendingSlams) state.pendingSlams = [];
-          state.pendingSlams.push({ delay: 0.22, r: baseR * 1.22, dmg: dmg * 1.05, isEvo: true, strikeLightning: true });
-          state.pendingSlams.push({ delay: 0.44, r: baseR * 1.44, dmg: dmg * 1.15, isEvo: true, strikeLightning: true });
+          state.pendingSlams.push({ delay: 0.14, angle: baseA - 0.38, len, width, dmg: dmg * 0.95, isEvo: true, strikeLightning: true });
+          state.pendingSlams.push({ delay: 0.14, angle: baseA + 0.38, len, width, dmg: dmg * 0.95, isEvo: true, strikeLightning: true });
         }
       }
     }
@@ -3000,14 +3154,33 @@ window.CombatSystem = (() => {
       }
     }
 
-    // 묠니르 스매시 3연타 대기열 처리
+    // 묠니르 스매시 3갈래 지진 균열 대기열 처리
     if (state.pendingSlams && state.pendingSlams.length > 0) {
       for (let i = state.pendingSlams.length - 1; i >= 0; i--) {
         const sl = state.pendingSlams[i];
         sl.delay -= dt;
         if (sl.delay <= 0) {
-          triggerHammerSlam(state, sl.r, sl.dmg, sl.isEvo, sl.strikeLightning);
+          triggerHammerQuake(state, sl.angle, sl.len, sl.width, sl.dmg, sl.isEvo, sl.strikeLightning);
           state.pendingSlams.splice(i, 1);
+        }
+      }
+    }
+
+    // 메테오 스트라이크 / 아마겟돈 폴 낙하 대기열 처리
+    if (state.pendingMeteors && state.pendingMeteors.length > 0) {
+      for (let i = state.pendingMeteors.length - 1; i >= 0; i--) {
+        const mt = state.pendingMeteors[i];
+        mt.delay -= dt;
+        if (!mt.visualStarted && mt.delay <= 0.28) {
+          mt.visualStarted = true;
+          addEffect(state, {
+            type: 'meteor_drop', x: mt.x, y: mt.y, r: mt.r,
+            color: mt.isEvo ? '#fde047' : '#fb923c', isEvo: mt.isEvo, life: 0.28, maxLife: 0.28
+          });
+        }
+        if (mt.delay <= 0) {
+          triggerMeteorImpact(state, mt.x, mt.y, mt.r, mt.dmg, mt.isEvo);
+          state.pendingMeteors.splice(i, 1);
         }
       }
     }
@@ -3551,7 +3724,7 @@ window.CombatSystem = (() => {
           for (const e of state.enemies) {
             if (!e.dead && distSq(z.x, z.y, e.x, e.y) <= (z.r + e.r) * (z.r + e.r)) {
               const isPhoenix = z.type === 'phoenix_wake';
-              const isFire = z.type === 'hellfire' || z.type === 'napalm' || z.type === 'fire_trail' || isPhoenix;
+              const isFire = z.type === 'hellfire' || z.type === 'napalm' || z.type === 'fire_trail' || z.type === 'ignis_pool' || isPhoenix;
               const burnDps = z.burnDps || (z.dmg * 0.8 * state.stats.dmgMult);
               damageEnemy(state, e, z.dmg, {
                 source: z.source,
@@ -3668,44 +3841,6 @@ window.CombatSystem = (() => {
         b.x += b.vx * dt;
         b.y += b.vy * dt;
 
-        if (b.kind === 'ricochet' || b.kind === 'prism') {
-          const cx = owner ? owner.x : cam.x;
-          const cy = owner ? owner.y : cam.y;
-          const minX = cx - viewHalfW + 10;
-          const maxX = cx + viewHalfW - 10;
-          const minY = cy - viewHalfH + 10;
-          const maxY = cy + viewHalfH - 10;
-          let bounced = false;
-          if (b.x < minX) { b.x = minX; b.vx = Math.abs(b.vx); bounced = true; }
-          else if (b.x > maxX) { b.x = maxX; b.vx = -Math.abs(b.vx); bounced = true; }
-          if (b.y < minY) { b.y = minY; b.vy = Math.abs(b.vy); bounced = true; }
-          else if (b.y > maxY) { b.y = maxY; b.vy = -Math.abs(b.vy); bounced = true; }
-          if (bounced) {
-            b.bounces--;
-            b.lastHit = null;
-            if (b.kind === 'prism') {
-              if (b.hitSet) b.hitSet.clear();
-              if ((b.splitGen || 0) === 0 && state.bullets.length < 240) {
-                const spd = Math.hypot(b.vx, b.vy);
-                const baseA = Math.atan2(b.vy, b.vx);
-                const offsets = [-0.28, 0.28];
-                for (const off of offsets) {
-                  const sa = baseA + off;
-                  state.bullets.push({
-                    kind: 'prism', source: 'evo_prism',
-                    x: b.x, y: b.y,
-                    vx: Math.cos(sa) * spd * 1.04, vy: Math.sin(sa) * spd * 1.04,
-                    r: 4.2 * (state.stats.projSizeMult || 1),
-                    dmg: 34, pierce: 4 + pierceLv, bounces: 2, splitGen: 1,
-                    life: 1.6, color: '#f0abfc', hitSet: new Set()
-                  });
-                }
-              }
-            }
-            if (b.bounces < 0) { state.bullets.splice(i, 1); return; }
-          }
-        }
-
         if (b.x < 0 || b.x > CONFIG.WORLD_SIZE || b.y < 0 || b.y > CONFIG.WORLD_SIZE) {
           state.bullets.splice(i, 1);
           return;
@@ -3715,7 +3850,6 @@ window.CombatSystem = (() => {
           const e = state.enemies[j];
           if (e.dead || (e.invulnTimer || 0) > 0) continue;
           if (b.hitSet && b.hitSet.has(e)) continue;
-          if (b.kind === 'ricochet' && b.lastHit === e) continue;
 
           const rr = b.r + e.r;
           if (distSq(b.x, b.y, e.x, e.y) <= rr * rr) {
@@ -3741,24 +3875,31 @@ window.CombatSystem = (() => {
               }
               state.bullets.splice(i, 1);
               return;
-            } else if (b.kind === 'ricochet') {
-              damageEnemy(state, e, b.dmg, { source: b.source, color: b.color });
-              b.lastHit = e;
-              b.bounces--;
-              if (b.bounces < 0) { state.bullets.splice(i, 1); return; }
-              const nextTarget = findNearestEnemy(state, b.x, b.y, 330, new Set([e]));
-              if (nextTarget) {
-                const na = Math.atan2(nextTarget.y - b.y, nextTarget.x - b.x);
-                const spd = Math.hypot(b.vx, b.vy);
-                b.vx = Math.cos(na) * spd;
-                b.vy = Math.sin(na) * spd;
-              } else {
-                b.vx = -b.vx;
-              }
-              return;
-            } else if (b.kind === 'prism') {
+            } else if (b.kind === 'ignis' || b.kind === 'solar_flare') {
               b.hitSet.add(e);
-              damageEnemy(state, e, b.dmg, { source: b.source, color: b.color });
+              const isEvo = b.kind === 'solar_flare';
+              const blastR = b.blastR || (isEvo ? 86 : 56);
+              const burnDps = b.burnDps || ((isEvo ? 32 : 16) * state.stats.dmgMult);
+              window.SoundEngine.play('explosion');
+              addEffect(state, {
+                type: 'explosion', x: b.x, y: b.y, r: 8, maxR: blastR,
+                color: isEvo ? '#fde047' : '#fb923c', life: 0.24, maxLife: 0.24
+              });
+              spawnParticles(state, b.x, b.y, isEvo ? '#fde047' : '#fb923c', isEvo ? 8 : 5, 160);
+              for (const other of state.enemies) {
+                if (!other.dead && distSq(b.x, b.y, other.x, other.y) <= blastR * blastR) {
+                  damageEnemy(state, other, other === e ? b.dmg : b.dmg * 0.72, {
+                    source: b.source,
+                    color: b.color,
+                    forceStatus: 'burn',
+                    statusDur: isEvo ? 4.5 : 3.5,
+                    statusExtra: { dps: burnDps }
+                  });
+                }
+              }
+              if (isEvo) {
+                spawnIgnisPool(state, b.x, b.y, blastR * 0.68, 22, burnDps, 2.6, 'evo_solar_flare');
+              }
               if ((b.pierce || 0) > 0) {
                 b.pierce--;
               } else {

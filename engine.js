@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.61 - Visual Polish & Co-op Engine (engine.js)
-   5+5 슬롯 / 상점 3탭 4티어 해금·봉인 / 만렙 3택 보너스 /
-   무기 30종·올 진화 30종·스킨 5종 전용 연출 / 3인 협동 & 모바일 PWA
+   NEON CORE SURVIVOR v6.70 - Visual Polish & Co-op Engine (engine.js)
+   5+5 슬롯 / 무기 31종·패시브 32종 전체 기본 해금 & 드롭 풀 관리 /
+   올 진화 31종·스킨 5종 전용 연출 / 3인 협동 & 모바일 PWA
    ========================================================= */
 
 (() => {
@@ -12,7 +12,7 @@
     UPGRADES, UPGRADE_MAP, REACTIONS,
     EVOLUTIONS, EVO_MAP, CURSES, CURSE_MAP,
     RELICS, RELIC_MAP, GOLDEN_SUPPLY_RELIC,
-    MAX_LEVEL_BONUSES, SHOP_TIERS, META_UPGRADES,
+    MAX_LEVEL_BONUSES, SHOP_TIERS, SHOP_GROUPS, LEGACY_UNLOCK_COSTS, META_UPGRADES,
     ENEMIES, WAVE_EVENTS, BOSSES, NET_TABLES,
     getSourceTags, getDamageSourceLabel, getEvolutionHint,
     getEvolutionPartnerLabel, isEvolutionPartnerForOwned
@@ -242,7 +242,7 @@
   function createDefaultUnlockedUpgrades() {
     const map = {};
     for (const u of UPGRADES) {
-      if ((u.tier || 0) === 0) map[u.id] = true;
+      map[u.id] = true;
     }
     return map;
   }
@@ -255,6 +255,7 @@
       clearedChars: {},
       hardUnlocked: false,
       boss30Cleared: false,
+      v67UnlockRefunded: true,
       discoveredEvos: {},
       unlockedUpgrades: createDefaultUnlockedUpgrades(),
       disabledUpgrades: {},
@@ -267,6 +268,8 @@
     };
   }
 
+  let v67RefundNotice = 0;
+
   function loadSave() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
@@ -278,34 +281,63 @@
         : base.equippedSkills;
       if (eq.length === 0) eq = ['sk_shockwave'];
 
-      const defaultUnlocked = createDefaultUnlockedUpgrades();
-      const mergedUnlocked = { ...defaultUnlocked, ...(parsed.unlockedUpgrades || {}) };
+      // v6.7: 전 무기/패시브 기본 해금 전환 — 기존 유료 해금 코어 1회 자동 전액 환불
+      let refundedCores = 0;
+      if (!parsed.v67UnlockRefunded && parsed.unlockedUpgrades && typeof parsed.unlockedUpgrades === 'object' && LEGACY_UNLOCK_COSTS) {
+        for (const [uid, isOn] of Object.entries(parsed.unlockedUpgrades)) {
+          if (isOn && LEGACY_UNLOCK_COSTS[uid]) {
+            refundedCores += LEGACY_UNLOCK_COSTS[uid];
+          }
+        }
+      }
+      if (refundedCores > 0) v67RefundNotice = refundedCores;
+
+      const mergedUnlocked = createDefaultUnlockedUpgrades();
+
+      // v6.7: 구 반사탄(ricochet / evo_prism) -> 이그니스 캐논(ignis / evo_solar_flare) 세이브 자동 승계
       const cleanDisabled = {};
       if (parsed.disabledUpgrades && typeof parsed.disabledUpgrades === 'object') {
         for (const [uid, off] of Object.entries(parsed.disabledUpgrades)) {
-          if (off && UPGRADE_MAP[uid]) cleanDisabled[uid] = true;
+          if (!off) continue;
+          const mappedId = uid === 'ricochet' ? 'ignis' : uid;
+          if (UPGRADE_MAP[mappedId]) cleanDisabled[mappedId] = true;
         }
       }
+      const cleanEvos = {};
+      if (parsed.discoveredEvos && typeof parsed.discoveredEvos === 'object') {
+        for (const [eid, known] of Object.entries(parsed.discoveredEvos)) {
+          if (!known) continue;
+          const mappedEid = eid === 'evo_prism' ? 'evo_solar_flare' : eid;
+          if (EVO_MAP[mappedEid]) cleanEvos[mappedEid] = true;
+        }
+      }
+
       const boss30Cleared = !!(
         parsed.boss30Cleared ||
         parsed.hardUnlocked ||
         (parsed.bestRecord && parsed.bestRecord.stage >= 31)
       );
 
-      return {
+      const nextSave = {
         ...base,
         ...parsed,
+        cores: (parsed.cores || 0) + refundedCores,
+        v67UnlockRefunded: true,
         unlockedChars: { runner: true, ...(parsed.unlockedChars || {}) },
         metaUpgrades: parsed.metaUpgrades || {},
         clearedChars: parsed.clearedChars || {},
         boss30Cleared,
-        discoveredEvos: parsed.discoveredEvos || {},
+        discoveredEvos: cleanEvos,
         unlockedUpgrades: mergedUnlocked,
         disabledUpgrades: cleanDisabled,
         selectedSkin: (parsed.selectedSkin && SKIN_MAP && SKIN_MAP[parsed.selectedSkin]) ? parsed.selectedSkin : 'default',
         equippedSkills: eq.slice(0, CONFIG.ACTIVE_SKILL_SLOTS),
         ambientEnabled: parsed.ambientEnabled !== false
       };
+      if (refundedCores > 0 || !parsed.v67UnlockRefunded) {
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify(nextSave)); } catch { /* ignore */ }
+      }
+      return nextSave;
     } catch {
       return createDefaultSave();
     }
@@ -735,41 +767,32 @@
     const slotLabel = slotType === 'weapon' ? '무기' : '패시브';
     const items = UPGRADES.filter(u => u.slotType === slotType);
     const activeCount = countActiveBySlot(slotType);
-    const unlockedCount = items.filter(u => saveData.unlockedUpgrades[u.id]).length;
-    const lockedCount = items.length - unlockedCount;
-    const disabledCount = items.filter(u => saveData.unlockedUpgrades[u.id] && saveData.disabledUpgrades[u.id]).length;
-    const shopUnlockedTotal = countShopUnlockedUpgrades();
-    const tier4Open = isTier4Unlocked();
+    const disabledCount = items.filter(u => !!saveData.disabledUpgrades[u.id]).length;
 
     if (ui.shopDesc) {
-      ui.shopDesc.textContent = `네온 코어로 새 ${slotLabel}을 해금하고, 해금된 항목은 출현 ON/OFF로 드롭 풀을 커스터마이즈하세요.`;
+      ui.shopDesc.textContent = v67RefundNotice > 0
+        ? `전체 ${slotLabel}이 기본 해금되었습니다! (구 해금 코어 💠 +${v67RefundNotice.toLocaleString()} 자동 환불 완료) 출현 ON/OFF로 드롭 풀을 관리하세요.`
+        : `모든 ${slotLabel}은 처음부터 전체 해금됩니다. 출현 ON/OFF로 원하는 빌드 드롭 풀만 남겨 커스터마이즈하세요.`;
     }
     if (ui.btnShopReset) ui.btnShopReset.classList.add('hidden');
     if (ui.shopSubBar) {
       ui.shopSubBar.classList.remove('hidden');
       ui.shopSubBar.innerHTML = `
         <div class="shop-subbar-top">
-          <span>활성 ${slotLabel}: <strong>${activeCount} / ${unlockedCount}</strong> (총 ${items.length}종 · 최소 ${minActive}종 유지)</span>
-          <span class="shop-t4-pill ${tier4Open ? '' : 'locked'}">
-            ${tier4Open
-              ? '👑 Tier 4 개방됨'
-              : `🔒 Tier 4: 상점 ${shopUnlockedTotal}/${CONFIG.TIER4_SHOP_UNLOCK_REQ}종 해금 또는 30ST 보스 격파`}
-          </span>
+          <span>출현 ${slotLabel}: <strong>${activeCount} / ${items.length}</strong> (최소 ${minActive}종 유지)</span>
+          <span class="shop-t4-pill">🔓 전체 기본 해금</span>
         </div>
         <div class="shop-filter-bar">
           <button type="button" class="filter-chip ${shopFilter === 'all' ? 'active' : ''}" data-shop-filter="all">전체 (${items.length})</button>
-          <button type="button" class="filter-chip ${shopFilter === 'unlocked' ? 'active' : ''}" data-shop-filter="unlocked">해금됨 (${unlockedCount})</button>
-          <button type="button" class="filter-chip ${shopFilter === 'locked' ? 'active' : ''}" data-shop-filter="locked">미해금 (${lockedCount})</button>
-          <button type="button" class="filter-chip ${shopFilter === 'disabled' ? 'active' : ''}" data-shop-filter="disabled">봉인 (${disabledCount})</button>
+          <button type="button" class="filter-chip ${shopFilter === 'active' ? 'active' : ''}" data-shop-filter="active">출현 ON (${activeCount})</button>
+          <button type="button" class="filter-chip ${shopFilter === 'disabled' ? 'active' : ''}" data-shop-filter="disabled">봉인 OFF (${disabledCount})</button>
         </div>
       `;
     }
 
     const filteredItems = items.filter(u => {
-      const unlocked = !!saveData.unlockedUpgrades[u.id];
-      const disabled = unlocked && !!saveData.disabledUpgrades[u.id];
-      if (shopFilter === 'unlocked') return unlocked;
-      if (shopFilter === 'locked') return !unlocked;
+      const disabled = !!saveData.disabledUpgrades[u.id];
+      if (shopFilter === 'active') return !disabled;
       if (shopFilter === 'disabled') return disabled;
       return true;
     });
@@ -782,48 +805,35 @@
       return;
     }
 
-    for (const tierMeta of SHOP_TIERS) {
-      const tierItems = filteredItems.filter(u => (u.tier || 0) === tierMeta.tier);
-      if (!tierItems.length) continue;
+    const groups = (SHOP_GROUPS && SHOP_GROUPS[slotType]) || [{ id: 'all', label: `전체 ${slotLabel}`, match: () => true }];
+    for (const grp of groups) {
+      const grpItems = filteredItems.filter(grp.match);
+      if (!grpItems.length) continue;
 
-      const tierLocked = tierMeta.isTier4 && !tier4Open;
       const section = document.createElement('div');
       section.className = 'shop-tier-section';
 
       const head = document.createElement('div');
-      head.className = `shop-tier-head ${tierMeta.isTier4 ? 'tier-4' : ''}`;
-      head.innerHTML = `
-        <span>${tierMeta.label}</span>
-        ${tierLocked ? `<span class="shop-tier-lock-note">🔒 상점 ${shopUnlockedTotal}/${CONFIG.TIER4_SHOP_UNLOCK_REQ} 해금 또는 30ST 보스 격파 필요</span>` : ''}
-      `;
+      head.className = 'shop-tier-head';
+      head.innerHTML = `<span>${grp.label} (${grpItems.length})</span>`;
       section.appendChild(head);
 
       const grid = document.createElement('div');
       grid.className = 'shop-tier-grid';
 
-      for (const u of tierItems) {
-        const unlocked = !!saveData.unlockedUpgrades[u.id];
-        const disabled = unlocked && !!saveData.disabledUpgrades[u.id];
-        const cost = u.unlockCost || 0;
-        const canBuy = !unlocked && !tierLocked && saveData.cores >= cost;
+      for (const u of grpItems) {
+        const disabled = !!saveData.disabledUpgrades[u.id];
         const partnerLabel = getEvolutionPartnerLabel(u.id);
         const tagsHtml = renderTagPillsHtml(u.tags);
 
         const el = document.createElement('div');
-        el.className = `shop-item${tierMeta.isTier4 ? ' tier-4' : ''}${disabled ? ' is-disabled' : ''}${tierLocked && !unlocked ? ' is-locked-tier' : ''}`;
+        el.className = `shop-item${disabled ? ' is-disabled' : ''}`;
 
-        let statusBadge = unlocked
-          ? (disabled ? '<span class="shop-item-lv" style="color:#94a3b8;">봉인 OFF</span>' : '<span class="shop-item-lv" style="color:#86efac;">출현 ON</span>')
-          : (tierLocked ? '<span class="shop-item-lv" style="color:#fda4af;">🔒 잠김</span>' : `<span class="shop-item-lv">💠 ${cost}</span>`);
+        const statusBadge = disabled
+          ? '<span class="shop-item-lv" style="color:#94a3b8;">봉인 OFF</span>'
+          : '<span class="shop-item-lv" style="color:#86efac;">출현 ON</span>';
 
-        let actionHtml = '';
-        if (unlocked) {
-          actionHtml = `<button type="button" class="shop-toggle-btn ${disabled ? 'off' : 'on'}">${disabled ? '🚫 출현 봉인됨 (탭하여 ON)' : '✅ 인게임 출현 ON (탭하여 봉인)'}</button>`;
-        } else if (tierLocked) {
-          actionHtml = `<button type="button" class="shop-buy-btn tier-4-btn" disabled>🔒 Tier 4 잠김 (💠 ${cost})</button>`;
-        } else {
-          actionHtml = `<button type="button" class="shop-buy-btn ${tierMeta.isTier4 ? 'tier-4-btn' : ''}" ${canBuy ? '' : 'disabled'}>💠 ${cost} 코어로 해금</button>`;
-        }
+        const actionHtml = `<button type="button" class="shop-toggle-btn ${disabled ? 'off' : 'on'}">${disabled ? '🚫 출현 봉인됨 (탭하여 ON)' : '✅ 인게임 출현 ON (탭하여 봉인)'}</button>`;
 
         el.innerHTML = `
           <div>
@@ -838,34 +848,21 @@
           ${actionHtml}
         `;
 
-        if (unlocked) {
-          el.querySelector('.shop-toggle-btn').addEventListener('click', () => {
-            if (!disabled) {
-              if (countActiveBySlot(slotType) <= minActive) {
-                playUiSfx('curse');
-                showShopWarn(`⚠ ${slotLabel}은(는) 최소 ${minActive}종 이상 활성 상태를 유지해야 합니다!`);
-                return;
-              }
-              saveData.disabledUpgrades[u.id] = true;
-            } else {
-              delete saveData.disabledUpgrades[u.id];
+        el.querySelector('.shop-toggle-btn').addEventListener('click', () => {
+          if (!disabled) {
+            if (countActiveBySlot(slotType) <= minActive) {
+              playUiSfx('curse');
+              showShopWarn(`⚠ ${slotLabel}은(는) 최소 ${minActive}종 이상 활성 상태를 유지해야 합니다!`);
+              return;
             }
-            persistSave();
-            playUiSfx('pickup');
-            renderShop();
-          });
-        } else if (!tierLocked) {
-          el.querySelector('.shop-buy-btn').addEventListener('click', () => {
-            if (saveData.cores < cost) return;
-            saveData.cores -= cost;
-            saveData.unlockedUpgrades[u.id] = true;
+            saveData.disabledUpgrades[u.id] = true;
+          } else {
             delete saveData.disabledUpgrades[u.id];
-            persistSave();
-            playUiSfx('evolution');
-            renderShop();
-            renderLobby();
-          });
-        }
+          }
+          persistSave();
+          playUiSfx('pickup');
+          renderShop();
+        });
 
         grid.appendChild(el);
       }
@@ -1064,6 +1061,7 @@
       pendingSlams: [],
       pendingNovas: [],
       pendingFrosts: [],
+      pendingMeteors: [],
       damageLog: {},
       kills: 0,
       revivesDone: 0,
@@ -1209,6 +1207,7 @@
       pendingSlams: localP.pendingSlams,
       pendingNovas: localP.pendingNovas,
       pendingFrosts: localP.pendingFrosts,
+      pendingMeteors: localP.pendingMeteors,
       turrets: [],
       clones: localP.clones,
       orbitals: localP.orbitals,
@@ -2016,13 +2015,14 @@
 
   function buildCardChoices() {
     const choices = [];
+    const baseSlots = 3 + ((state.stats && state.stats.extraLevelChoices) || 0);
     const { weapons, passives } = getSlotCounts();
     const wFull = weapons >= state.stats.weaponSlots;
     const pFull = passives >= state.stats.passiveSlots;
 
     const readyEvos = getAvailableEvolutions();
     for (const e of readyEvos) {
-      if (choices.length >= 3) break;
+      if (choices.length >= baseSlots) break;
       choices.push({ kind: 'evolution', data: e });
     }
 
@@ -2055,18 +2055,18 @@
     });
 
     for (const u of pool) {
-      if (choices.length >= 3) break;
+      if (choices.length >= baseSlots) break;
       choices.push({ kind: 'upgrade', data: u });
     }
 
-    // 만렙 도달 시 MAX_LEVEL_BONUSES 4종 중 랜덤 3택 출력
+    // 만렙 도달 시 MAX_LEVEL_BONUSES 4종 중 랜덤 선택지 출력 (경험치 증폭기 보너스 반영)
     if (choices.length === 0) {
       const bonusPool = [...MAX_LEVEL_BONUSES];
       for (let i = bonusPool.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [bonusPool[i], bonusPool[j]] = [bonusPool[j], bonusPool[i]];
       }
-      for (const b of bonusPool.slice(0, 3)) {
+      for (const b of bonusPool.slice(0, Math.min(bonusPool.length, baseSlots))) {
         choices.push({ kind: 'max_bonus', data: b });
       }
     }
@@ -2128,7 +2128,7 @@
     } else if (currentCards.some(c => c.kind === 'evolution')) {
       ui.levelupSub.textContent = '★ 무기 진화 조건 달성! 황금 카드를 선택하세요!';
     } else if (currentCards.some(c => c.kind === 'max_bonus')) {
-      ui.levelupSub.textContent = '★ 만렙 달성! 영구 강화 보너스 3종 중 하나를 선택하세요';
+      ui.levelupSub.textContent = '★ 만렙 달성! 영구 강화 보너스를 선택하세요';
     } else {
       ui.levelupSub.textContent = '장착할 모듈을 탭하세요';
     }
@@ -4675,17 +4675,18 @@
         ctx.beginPath();
         ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
         ctx.stroke();
-      } else if (z.type === 'fire_trail') {
-        ctx.fillStyle = `rgba(249, 115, 22, ${fade * 0.28})`;
+      } else if (z.type === 'fire_trail' || z.type === 'ignis_pool') {
+        const isPool = z.type === 'ignis_pool';
+        ctx.fillStyle = isPool ? `rgba(255, 107, 53, ${fade * 0.34})` : `rgba(249, 115, 22, ${fade * 0.28})`;
         ctx.beginPath();
         ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = `rgba(254, 215, 170, ${fade * 0.40})`;
+        ctx.fillStyle = isPool ? `rgba(254, 240, 138, ${fade * 0.46})` : `rgba(254, 215, 170, ${fade * 0.40})`;
         ctx.beginPath();
         ctx.arc(z.x, z.y, z.r * 0.50, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = `rgba(251, 146, 60, ${fade * 0.62})`;
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = isPool ? `rgba(253, 224, 71, ${fade * 0.72})` : `rgba(251, 146, 60, ${fade * 0.62})`;
+        ctx.lineWidth = isPool ? 2.0 : 1.6;
         ctx.beginPath();
         ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
         ctx.stroke();
@@ -5238,23 +5239,33 @@
         ctx.moveTo(-20, 0);
         ctx.lineTo(14, 0);
         ctx.stroke();
-      } else if (b.kind === 'prism') {
-        ctx.strokeStyle = col;
-        ctx.globalAlpha = bAlpha * 0.6;
-        ctx.lineWidth = Math.max(2.2, b.r * 1.1);
+      } else if (b.kind === 'ignis' || b.kind === 'solar_flare') {
+        const isSolar = b.kind === 'solar_flare';
+        ctx.strokeStyle = isSolar ? '#fb923c' : '#f97316';
+        ctx.globalAlpha = bAlpha * 0.68;
+        ctx.lineWidth = Math.max(3, b.r * (isSolar ? 1.65 : 1.35));
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(b.x, b.y);
-        ctx.lineTo(b.x - b.vx * 0.035, b.y - b.vy * 0.035);
+        ctx.lineTo(b.x - b.vx * (isSolar ? 0.050 : 0.036), b.y - b.vy * (isSolar ? 0.050 : 0.036));
         ctx.stroke();
         ctx.globalAlpha = bAlpha;
 
-        ctx.fillStyle = col;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.6;
-        drawPolygon(b.x, b.y, b.r * 1.25, 4, state.elapsed * 6);
+        if (isSolar) {
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.r * 1.38, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = isSolar ? '#fde047' : '#fb923c';
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
         ctx.fill();
-        ctx.stroke();
+        ctx.fillStyle = '#fffbeb';
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r * 0.55, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         const tailScale = b.kind === 'homing' || b.kind === 'cluster' ? 0.042 : (b.kind === 'minigun' ? 0.036 : 0.026);
         ctx.strokeStyle = col;
@@ -5369,6 +5380,90 @@
         ctx.strokeStyle = ef.isEvo ? '#bae6fd' : '#fde047';
         ctx.lineWidth = 2;
         ctx.stroke();
+        ctx.restore();
+      } else if (ef.type === 'frost_cone') {
+        const waveR = ef.r * (0.25 + progress * 0.75);
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.34;
+        ctx.fillStyle = ef.color || '#67e8f9';
+        ctx.beginPath();
+        ctx.moveTo(ef.x, ef.y);
+        ctx.arc(ef.x, ef.y, waveR, ef.angle - ef.arc, ef.angle + ef.arc);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = alpha * 0.90;
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 4.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, waveR, ef.angle - ef.arc, ef.angle + ef.arc);
+        ctx.stroke();
+        ctx.restore();
+      } else if (ef.type === 'quake_line') {
+        const dx = ef.x2 - ef.x1;
+        const dy = ef.y2 - ef.y1;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        const curFrac = Math.min(1, 0.35 + progress * 1.15);
+        const ex = ef.x1 + dx * curFrac;
+        const ey = ef.y1 + dy * curFrac;
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.28;
+        ctx.strokeStyle = ef.color || '#38bdf8';
+        ctx.lineWidth = Math.max(18, (ef.r || 26) * 2);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(ef.x1, ef.y1);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = ef.isEvo ? '#fde047' : '#7dd3fc';
+        ctx.lineWidth = ef.isEvo ? 7.5 : 5.0;
+        ctx.beginPath();
+        ctx.moveTo(ef.x1, ef.y1);
+        const segs = 7;
+        for (let s = 1; s < segs; s++) {
+          const f = (s / segs) * curFrac;
+          const jag = (s % 2 === 0 ? 1 : -1) * (ef.isEvo ? 11 : 7);
+          ctx.lineTo(ef.x1 + dx * f + nx * jag, ef.y1 + dy * f + ny * jag);
+        }
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = ef.isEvo ? 2.8 : 1.8;
+        ctx.stroke();
+        ctx.restore();
+      } else if (ef.type === 'meteor_drop') {
+        const dropFrac = clamp(progress, 0, 1);
+        const startX = ef.x + 155;
+        const startY = ef.y - 285;
+        const curX = startX + (ef.x - startX) * dropFrac;
+        const curY = startY + (ef.y - startY) * dropFrac;
+        ctx.save();
+        // 착탄 예정 지점 화염 링
+        ctx.globalAlpha = (0.35 + dropFrac * 0.55) * allyAlpha(ef.ownerId);
+        ctx.strokeStyle = ef.isEvo ? '#fde047' : '#fb923c';
+        ctx.lineWidth = ef.isEvo ? 2.6 : 1.8;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, ef.r * (0.45 + dropFrac * 0.55), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // 사선 유성 꼬리 + 본체
+        ctx.globalAlpha = allyAlpha(ef.ownerId);
+        ctx.strokeStyle = ef.isEvo ? '#fde047' : '#fb923c';
+        ctx.lineWidth = ef.isEvo ? 13 : 8.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(curX, curY);
+        ctx.lineTo(curX + 46, curY - 84);
+        ctx.stroke();
+        ctx.fillStyle = '#fffbeb';
+        ctx.beginPath();
+        ctx.arc(curX, curY, ef.isEvo ? 11 : 7.5, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       } else if (ef.type === 'frost_beam') {
         ctx.save();
@@ -5797,6 +5892,8 @@
       else if (e.code === 'Digit2') (state.banishMode ? banishCard(1) : selectCard(1));
       else if (e.code === 'Digit3') (state.banishMode ? banishCard(2) : selectCard(2));
       else if (e.code === 'Digit4') (state.banishMode ? banishCard(3) : selectCard(3));
+      else if (e.code === 'Digit5') (state.banishMode ? banishCard(4) : selectCard(4));
+      else if (e.code === 'Digit6') (state.banishMode ? banishCard(5) : selectCard(5));
       else if (e.code === 'KeyR') rerollCards();
       else if (e.code === 'KeyB') toggleBanishMode();
       return;

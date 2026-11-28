@@ -31,7 +31,7 @@ window.NetClient = (() => {
   const EMPTY_STATUS = Object.freeze({});
   const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-  const FX_TYPES = ['explosion', 'shockwave', 'frost', 'slam', 'ring', 'thunder', 'slash', 'flame_cone', 'frost_beam', 'lightning', 'nova'];
+  const FX_TYPES = ['explosion', 'shockwave', 'frost', 'slam', 'ring', 'thunder', 'slash', 'flame_cone', 'frost_beam', 'lightning', 'nova', 'frost_cone', 'quake_line', 'meteor_drop'];
   const FX_IDX = Object.fromEntries(FX_TYPES.map((k, i) => [k, i]));
   const FX_COLORS = ['#00f0ff', '#ffd166', '#ff9f1c', '#fb923c', '#ff2a85', '#67e8f9', '#a5f3fc', '#38bdf8', '#4ade80', '#a3e635', '#c084fc', '#f0abfc', '#fde047', '#f472b6', '#ff3b5c', '#e879f9', '#ff6ba9', '#fef08a', '#facc15', '#7dd3fc', '#84cc16', '#34d399'];
   const FX_COL_IDX = Object.fromEntries(FX_COLORS.map((k, i) => [k, i]));
@@ -714,10 +714,12 @@ window.NetClient = (() => {
     const ownerId = eff.ownerId ?? 0;
     const colIdx = FX_COL_IDX[eff.color] ?? 0;
 
-    if (eff.type === 'slash' || eff.type === 'flame_cone') {
+    if (eff.type === 'slash' || eff.type === 'flame_cone' || eff.type === 'frost_cone') {
       pendingFxQueue.push([tIdx, Math.round(eff.x), Math.round(eff.y), Math.round(eff.r || 80), Math.round((eff.angle || 0) * 100), Math.round((eff.arc || 0.7) * 100), ownerId, colIdx, eff.isEvo ? 1 : 0]);
-    } else if (eff.type === 'frost_beam') {
-      pendingFxQueue.push([tIdx, Math.round(eff.x1), Math.round(eff.y1), Math.round(eff.x2), Math.round(eff.y2), ownerId, colIdx, eff.isEvo ? 1 : 0]);
+    } else if (eff.type === 'frost_beam' || eff.type === 'quake_line') {
+      pendingFxQueue.push([tIdx, Math.round(eff.x1), Math.round(eff.y1), Math.round(eff.x2), Math.round(eff.y2), ownerId, colIdx, eff.isEvo ? 1 : 0, Math.round(eff.r || 26)]);
+    } else if (eff.type === 'meteor_drop') {
+      pendingFxQueue.push([tIdx, Math.round(eff.x || 0), Math.round(eff.y || 0), Math.round(eff.r || 80), ownerId, colIdx, eff.isEvo ? 1 : 0]);
     } else if (eff.type === 'lightning' && Array.isArray(eff.points) && eff.points.length >= 2) {
       const flat = [];
       const maxPts = Math.min(eff.points.length, 6);
@@ -742,18 +744,28 @@ window.NetClient = (() => {
     if (!Array.isArray(row) || row.length < 5) return null;
     const type = FX_TYPES[row[0]];
     if (!type) return null;
-    if (type === 'slash' || type === 'flame_cone') {
+    if (type === 'slash' || type === 'flame_cone' || type === 'frost_cone') {
+      const life = type === 'frost_cone' ? 0.40 : 0.24;
       return {
         type, x: row[1], y: row[2], r: row[3], angle: row[4] / 100, arc: row[5] / 100,
         ownerId: row[6], color: FX_COLORS[row[7]] || '#00f0ff', isEvo: !!row[8],
-        life: 0.24, maxLife: 0.24, _localOnly: true
+        life, maxLife: life, _localOnly: true
       };
     }
-    if (type === 'frost_beam') {
+    if (type === 'frost_beam' || type === 'quake_line') {
+      const life = type === 'quake_line' ? 0.38 : 0.18;
       return {
         type, x1: row[1], y1: row[2], x2: row[3], y2: row[4],
         ownerId: row[5], color: FX_COLORS[row[6]] || '#67e8f9', isEvo: !!row[7],
-        life: 0.18, maxLife: 0.18, _localOnly: true
+        r: row[8] || 26,
+        life, maxLife: life, _localOnly: true
+      };
+    }
+    if (type === 'meteor_drop') {
+      return {
+        type, x: row[1], y: row[2], r: row[3] || 80,
+        ownerId: row[4], color: FX_COLORS[row[5]] || '#fb923c', isEvo: !!row[6],
+        life: 0.28, maxLife: 0.28, _localOnly: true
       };
     }
     if (type === 'lightning') {
@@ -1039,8 +1051,8 @@ window.NetClient = (() => {
   // =========================================================
   const BULLET_COLOR_MAP = {
     pulse: '#00f0ff', minigun: '#ffd166', homing: '#ff6b8b', cluster: '#ffd166',
-    shrapnel: '#fb923c', lance: '#f43f5e', icicle: '#67e8f9', prism: '#f0abfc',
-    plague_needle: '#4ade80', turret: '#60a5fa', ricochet: '#38bdf8',
+    shrapnel: '#fb923c', lance: '#f43f5e', icicle: '#67e8f9', solar_flare: '#fde047',
+    plague_needle: '#4ade80', turret: '#60a5fa', ignis: '#fb923c',
     boomerang: '#38bdf8', rail: '#fde047'
   };
 
