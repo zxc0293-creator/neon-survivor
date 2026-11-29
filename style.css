@@ -48,6 +48,7 @@ html, body {
   display: block;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   background: var(--bg);
   touch-action: none;
 }
@@ -70,49 +71,39 @@ html, body {
 }
 
 /* =========================================================
-   원소 폭주 (OVERDRIVE / 피버) 화면 테두리 네온 연출
+   원소 폭주 (OVERDRIVE / 피버) 화면 테두리 네온 연출 (GPU opacity 전용)
    ========================================================= */
 .fever-frame {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 8;
-  box-shadow: inset 0 0 38px rgba(255, 209, 102, 0.75), inset 0 0 80px rgba(255, 42, 133, 0.45);
-  border: 2.5px solid rgba(255, 209, 102, 0.82);
+  box-shadow: inset 0 0 42px rgba(255, 209, 102, 0.78), inset 0 0 84px rgba(255, 42, 133, 0.48);
+  border: 2.5px solid rgba(255, 209, 102, 0.86);
+  will-change: opacity;
   animation: feverPulse 0.65s ease-in-out infinite alternate;
 }
 
 @keyframes feverPulse {
-  from {
-    box-shadow: inset 0 0 28px rgba(255, 209, 102, 0.6), inset 0 0 65px rgba(255, 42, 133, 0.32);
-    border-color: rgba(255, 209, 102, 0.72);
-  }
-  to {
-    box-shadow: inset 0 0 46px rgba(0, 240, 255, 0.75), inset 0 0 90px rgba(255, 42, 133, 0.55);
-    border-color: rgba(0, 240, 255, 0.92);
-  }
+  from { opacity: 0.52; }
+  to { opacity: 1; }
 }
 
-/* 저체력(28% 이하) 위험 경고 붉은 비네팅 */
+/* 저체력(28% 이하) 위험 경고 붉은 비네팅 (GPU opacity 전용) */
 .low-hp-frame {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 7;
-  box-shadow: inset 0 0 55px rgba(255, 36, 76, 0.62), inset 0 0 115px rgba(185, 28, 28, 0.34);
-  border: 2px solid rgba(255, 59, 92, 0.52);
+  box-shadow: inset 0 0 58px rgba(255, 36, 76, 0.72), inset 0 0 115px rgba(185, 28, 28, 0.42);
+  border: 2px solid rgba(255, 59, 92, 0.62);
+  will-change: opacity;
   animation: lowHpPulse 0.95s ease-in-out infinite alternate;
 }
 
 @keyframes lowHpPulse {
-  from {
-    opacity: 0.45;
-    box-shadow: inset 0 0 42px rgba(255, 36, 76, 0.48), inset 0 0 90px rgba(185, 28, 28, 0.25);
-  }
-  to {
-    opacity: 0.92;
-    box-shadow: inset 0 0 68px rgba(255, 42, 95, 0.78), inset 0 0 130px rgba(185, 28, 28, 0.44);
-  }
+  from { opacity: 0.40; }
+  to { opacity: 0.94; }
 }
 
 /* =========================================================
@@ -287,10 +278,9 @@ html, body {
   gap: 5px;
   padding: 3px 9px;
   border-radius: 999px;
-  background: rgba(6, 12, 28, 0.82);
+  background: rgba(6, 12, 28, 0.90);
   border: 1px solid rgba(0, 240, 255, 0.34);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(6px);
   white-space: nowrap;
 }
 
@@ -590,12 +580,11 @@ html, body {
   left: 50%;
   transform: translateX(-50%);
   width: min(360px, calc(100vw - 24px));
-  background: linear-gradient(180deg, rgba(28, 7, 24, 0.9), rgba(14, 5, 16, 0.92));
+  background: linear-gradient(180deg, rgba(28, 7, 24, 0.94), rgba(14, 5, 16, 0.96));
   border: 1.5px solid rgba(255, 42, 133, 0.65);
   border-radius: 11px;
   padding: 6px 10px 7px;
   box-shadow: 0 0 22px rgba(255, 42, 133, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(5px);
 }
 
 .boss-hud.phase2 {
@@ -744,7 +733,6 @@ html, body {
   overflow: hidden;
   transition: transform 0.1s ease, border-color 0.16s ease, box-shadow 0.16s ease;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(6px);
   touch-action: none;
 }
 
@@ -787,8 +775,8 @@ html, body {
 }
 
 @keyframes sosBtnPulse {
-  from { transform: scale(1); box-shadow: 0 0 14px rgba(255, 59, 92, 0.55); border-color: #ff3b5c; }
-  to { transform: scale(1.05); box-shadow: 0 0 26px rgba(255, 209, 102, 0.85); border-color: #ffd166; }
+  from { transform: scale(1); opacity: 0.82; }
+  to { transform: scale(1.05); opacity: 1; }
 }
 
 .skill-cd-overlay {
@@ -878,6 +866,7 @@ html, body {
   width: 100%;
   max-width: 680px;
   max-height: calc(100vh - 20px - var(--safe-top) - var(--safe-bottom));
+  max-height: calc(100dvh - 20px - var(--safe-top) - var(--safe-bottom));
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
@@ -1338,28 +1327,6 @@ html, body {
 
 .char-weapon { font-size: 11px; font-weight: 700; color: #fde68a; margin-bottom: 3px; }
 .char-trait { font-size: 10.5px; line-height: 1.38; color: #b7c6e0; }
-
-.char-lock-box {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px dashed rgba(255, 255, 255, 0.14);
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.char-lock-note { font-size: 10px; color: #fda4af; font-weight: 700; }
-
-.char-unlock-btn {
-  padding: 4px 8px;
-  border-radius: 7px;
-  border: 1px solid rgba(0, 240, 255, 0.5);
-  background: rgba(0, 240, 255, 0.16);
-  color: #fff;
-  font-size: 10.5px;
-  font-weight: 800;
-  cursor: pointer;
-}
 
 /* 스킨 선택 그리드 (모바일 가로 스냅 스트립 · PC 5열 그리드) */
 .skin-grid {
@@ -1915,40 +1882,13 @@ html, body {
 }
 .card-evolution .card-type { background: rgba(255, 209, 102, 0.24); color: #ffe58f; }
 .card-evolution .card-title { color: #ffe58f; }
-
-/* v6.995 진화 3택 오버클럭 카드 (A 광역 / B 극딜 / 원소 주입) */
-.card-oc-a {
-  background: linear-gradient(160deg, rgba(10, 44, 68, 0.96), rgba(6, 18, 36, 0.98));
-  border: 2px solid #00f0ff;
-  border-left: 4px solid #a5f3fc;
-  box-shadow: 0 0 22px rgba(0, 240, 255, 0.30);
+.card-evo-ready {
+  box-shadow: 0 0 24px rgba(255, 209, 102, 0.36);
 }
-.card-oc-a .card-type { background: rgba(0, 240, 255, 0.22); color: #67e8f9; }
-.card-oc-a .card-title { color: #a5f3fc; }
-.card-oc-a .card-desc .stat-num { color: #67e8f9; }
-
-.card-oc-b {
-  background: linear-gradient(160deg, rgba(66, 14, 34, 0.96), rgba(24, 6, 16, 0.98));
-  border: 2px solid #fb7185;
-  border-left: 4px solid #fecdd3;
-  box-shadow: 0 0 22px rgba(244, 63, 94, 0.32);
+.card-evo-ready .card-lvl {
+  color: #ffe58f;
+  font-weight: 900;
 }
-.card-oc-b .card-type { background: rgba(244, 63, 94, 0.24); color: #fda4af; }
-.card-oc-b .card-title { color: #ffe4e6; }
-.card-oc-b .card-desc .stat-num { color: #fda4af; }
-
-.card-oc-elem {
-  background: linear-gradient(160deg, rgba(24, 42, 34, 0.96), rgba(14, 14, 34, 0.98));
-  border: 2px solid var(--oc-accent, #c084fc);
-  border-left: 4px solid var(--oc-accent, #e9d5ff);
-  box-shadow: 0 0 24px color-mix(in srgb, var(--oc-accent, #c084fc) 36%, transparent);
-}
-.card-oc-elem .card-type {
-  background: color-mix(in srgb, var(--oc-accent, #c084fc) 22%, transparent);
-  color: var(--oc-accent, #e9d5ff);
-}
-.card-oc-elem .card-title { color: #ffffff; }
-.card-oc-elem .card-desc .stat-num { color: var(--oc-accent, #fde047); }
 
 .card-curse {
   background: linear-gradient(160deg, rgba(60, 10, 22, 0.96), rgba(22, 5, 12, 0.98));
@@ -2511,7 +2451,7 @@ html, body {
   #hud.has-boss .alert-banner { top: calc(114px + var(--safe-top)); }
   .card-container { grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); }
   .stats-grid { grid-template-columns: repeat(3, 1fr); }
-  .shop-grid, .shop-tier-grid, .codex-grid { grid-template-columns: repeat(2, 1fr); }
+  .codex-grid { grid-template-columns: repeat(2, 1fr); }
   .skill-loadout-grid { grid-template-columns: repeat(3, 1fr); }
   .skin-grid {
     display: grid;
@@ -2565,7 +2505,6 @@ html, body {
   }
   .filter-chip:hover,
   .stepper-item:hover,
-  .shop-tab-btn:hover,
   .codex-tab-btn:hover,
   .build-chip:hover {
     border-color: rgba(0, 240, 255, 0.55);
@@ -2975,4 +2914,16 @@ html, body {
   background: rgba(6, 12, 28, 0.9);
   color: #fff;
   font-size: 12px;
+}
+
+/* HUD / 모달 z-index 계층화 & 협동 반응형 오버라이드 (기본 선언 뒤에 위치) */
+.hud-right { z-index: 13; }
+#levelupOverlay, #relicOverlay { z-index: 35; }
+#victoryOverlay, #gameoverOverlay, #hostDisconnectOverlay { z-index: 40; }
+
+@media (max-width: 380px) {
+  .mode-tab-btn { font-size: 11px; padding: 8px 4px; }
+}
+@media (min-width: 721px) {
+  .coop-slots-grid { grid-template-columns: repeat(3, 1fr); }
 }

@@ -1,7 +1,7 @@
 /* =========================================================
    NEON CORE SURVIVOR v6.995 - Visual Polish & Co-op Engine (engine.js)
-   「진화 3택 오버클럭」(패시브 조건 삭제 · 광역 A / 극딜 B / 원소 주입) /
-   6인 파일럿 × 6슬롯 컨셉 대개편 (신규 5무기·2패시브 + 리워크 진화)
+   무기 Lv.5 자동 진화(촉매 시 Lv.4 즉시 MAX) · 자유 패시브 /
+   6인 파일럿 × 6슬롯 & 렌더링·멀티플레이 최적화
    ========================================================= */
 
 (() => {
@@ -10,7 +10,6 @@
     CHARACTERS, CHAR_MAP, SKINS, SKIN_MAP, ACTIVE_SKILLS, SKILL_MAP,
     getBiomeForStage, CATEGORY_META, TAG_META,
     UPGRADES, UPGRADE_MAP, REACTIONS,
-    OVERCLOCK_DEFS, ELEMENT_INFUSE_META,
     EVOLUTIONS, EVO_MAP, CURSES, CURSE_MAP,
     RELICS, RELIC_MAP, GOLDEN_SUPPLY_RELIC,
     MAX_LEVEL_BONUSES,
@@ -44,6 +43,30 @@
   const ctx = canvas.getContext('2d');
   const miniCanvas = document.getElementById('minimapCanvas');
   const miniCtx = miniCanvas.getContext('2d');
+
+  // 오프스크린 사전 렌더 화염 글로우 스프라이트 (프레임당 createRadialGradient 제거) & Zero-GC 버퍼
+  function makeRadialGlowSprite(stops) {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const gctx = c.getContext('2d');
+    const grd = gctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+    for (const [off, col] of stops) grd.addColorStop(off, col);
+    gctx.fillStyle = grd;
+    gctx.fillRect(0, 0, 64, 64);
+    return c;
+  }
+  const _flamePuffNormal = makeRadialGlowSprite([
+    [0.0, 'rgba(254, 249, 195, 0.94)'],
+    [0.42, 'rgba(249, 115, 22, 0.62)'],
+    [1.0, 'rgba(220, 38, 38, 0.0)']
+  ]);
+  const _flamePuffEvo = makeRadialGlowSprite([
+    [0.0, 'rgba(240, 249, 255, 0.92)'],
+    [0.42, 'rgba(56, 189, 248, 0.58)'],
+    [1.0, 'rgba(99, 102, 241, 0.0)']
+  ]);
+  const _statusDotBuf = new Array(6);
 
   const ui = {
     feverFrame: document.getElementById('feverFrame'),
@@ -410,7 +433,8 @@
   function calcRunScore(st) {
     if (!st) return 0;
     const diff = DIFFICULTIES[st.diffId] || DIFFICULTIES.normal;
-    const biomeBonus = st.biome && st.biome.gimmick === 'gravity_pulse' ? 1.20 : 1.0;
+    // 49스테이지(심연의 일식) 이상 도달 시 영구 1.20x 보너스 유지 (무한모드 전환 시 점수 하락 방지)
+    const biomeBonus = ((st.stage || 1) >= 49 || (st.biome && st.biome.gimmick === 'gravity_pulse')) ? 1.20 : 1.0;
     const raw = (st.kills || 0) * 10
       + Math.max(0, (st.stage || 1) - 1) * 300
       + (st.bossesDefeated || 0) * 2500
@@ -991,7 +1015,6 @@
       wisps: localP.wisps,
       sentinels: localP.sentinels,
       bats: localP.bats,
-      spiders: [],
       pylons: localP.pylons,
       pendingSlams: localP.pendingSlams,
       pendingNovas: localP.pendingNovas,
@@ -1002,7 +1025,6 @@
       clones: localP.clones,
       orbitals: localP.orbitals,
       beams: [],
-      mines: [],
       blackholes: [],
       zones: [],
       particles: [],
@@ -1049,20 +1071,13 @@
     }, 2800);
   }
 
-  function formatOverclockBadge(oc) {
-    if (!oc) return '';
-    if (oc.route === 'A') return '⚙️ 광역';
-    if (oc.route === 'B') return '🎯 극딜';
-    if (oc.route === 'elem' && oc.elem && ELEMENT_INFUSE_META && ELEMENT_INFUSE_META[oc.elem]) {
-      return ELEMENT_INFUSE_META[oc.elem].shortTag;
-    }
+  function formatOverclockBadge() {
     return '';
   }
 
-  function triggerEvoCutin(evoDef, pauseUntilClick = false, oc = null) {
-    const ocBadge = formatOverclockBadge(oc);
+  function triggerEvoCutin(evoDef, pauseUntilClick = false) {
     ui.evoCutinIcon.textContent = evoDef.icon;
-    ui.evoCutinName.textContent = ocBadge ? `${evoDef.name} [${ocBadge}]` : evoDef.name;
+    ui.evoCutinName.textContent = evoDef.name;
     ui.evoCutinDesc.textContent = evoDef.desc;
     if (ui.evoCutinCta) {
       ui.evoCutinCta.classList.toggle('hidden', !pauseUntilClick);
@@ -1134,11 +1149,31 @@
     });
   }
 
+  let localModalLocked = false;
+
+  function resetAllPlayerInputsOnHost() {
+    if (!state || !state.isHost || !Array.isArray(state.players)) return;
+    for (const pl of state.players) {
+      if (pl && pl.input) { pl.input.dx = 0; pl.input.dy = 0; }
+    }
+  }
+
+  function closePauseIfOpen() {
+    if (ui.pauseOverlay) ui.pauseOverlay.classList.add('hidden');
+    if (ui.codexOverlay) ui.codexOverlay.classList.add('hidden');
+  }
+
   function startGame(coopOpts = null) {
     Sound.init();
     Sound.startBgm('normal');
+    clearActiveInputs();
+    currentCards = [];
+    currentRelics = [];
+    localModalLocked = false;
 
     state = createInitialState(coopOpts);
+    Sound.setBiome(state.biome.id);
+    Sound.setFever(false);
     hideAllGameModals();
     ui.hud.classList.remove('hidden', 'has-boss');
     ui.feverFrame.classList.add('hidden');
@@ -1165,8 +1200,15 @@
     if (Net && Net.getState().connected) {
       Net.leaveRoom(false);
     }
+    clearActiveInputs();
+    currentCards = [];
+    currentRelics = [];
+    localModalLocked = false;
+    if (bannerTimer) { clearTimeout(bannerTimer); bannerTimer = null; }
+    if (ui.alertBanner) ui.alertBanner.classList.add('hidden');
     state = null;
     Sound.stopBgm();
+    Sound.setFever(false);
     hideAllGameModals();
     ui.hud.classList.add('hidden');
     ui.hud.classList.remove('has-boss');
@@ -1206,6 +1248,7 @@
     if (ui.btnRestartPause) ui.btnRestartPause.classList.remove('hidden');
 
     if (state.mode === 'playing') {
+      clearActiveInputs();
       state.mode = 'paused';
       renderBuildSummary(ui.pauseStats, ui.pauseBuild, ui.pauseDetailBox, ui.pauseSlotInfo);
       ui.pauseOverlay.classList.remove('hidden');
@@ -1214,15 +1257,6 @@
       state.mode = 'playing';
       ui.pauseOverlay.classList.add('hidden');
     }
-  }
-
-  function tryUnlockCharacter(charId, reasonText) {
-    if (saveData.unlockedChars[charId]) return false;
-    saveData.unlockedChars[charId] = true;
-    persistSave();
-    const c = CHAR_MAP[charId];
-    showBanner(`🔓 파일럿 해금: ${c.icon} ${c.name} (${reasonText})!`, 'evo');
-    return true;
   }
 
   function handleFeverStart() {
@@ -1304,13 +1338,11 @@
     }
 
     const bStage = boss.bossStage || state.stage;
-    if (bStage >= 10) tryUnlockCharacter('aegis', '10스테이지 보스');
-    if (bStage >= 20) tryUnlockCharacter('arcmage', '20스테이지 보스');
-    if (bStage >= 30) tryUnlockCharacter('operator', '30스테이지 보스');
 
     if (boss.isHiddenBoss && !state.hiddenBossDefeated) {
       state.hiddenBossDefeated = true;
       state.hiddenEndingPendingTimer = 1.65;
+      for (const pl of activePlayers) pl.invuln = Math.max(pl.invuln || 0, 3.0);
       updateBestRecord(state);
       showBanner('👑 HIDDEN BOSS OMEGA ZERO 격파! TRUE ENDING 달성! (+50,000점)', 'evo');
       if (state.isCoop && state.isHost) {
@@ -1322,6 +1354,7 @@
     if (boss.isFinal && !state.victoryAchieved) {
       state.victoryAchieved = true;
       state.victoryPendingTimer = 1.45;
+      for (const pl of activePlayers) pl.invuln = Math.max(pl.invuln || 0, 2.5);
       updateBestRecord(state);
       showBanner('🏆 ECLIPSE CORE 격파! 미션 완료!', 'evo');
       if (state.isCoop && state.isHost) {
@@ -1419,7 +1452,9 @@
   }
 
   function openVictoryModal(isHiddenEnding = false) {
-    if (!state) return;
+    if (!state || state.mode === 'victory') return;
+    closePauseIfOpen();
+    clearActiveInputs();
     state.mode = 'victory';
     state.victoryPendingTimer = 0;
     state.hiddenEndingPendingTimer = 0;
@@ -1802,107 +1837,28 @@
     return { weapons, passives };
   }
 
-  function getAvailableEvolutions() {
-    const disc = state.stats.evoPassiveDiscount || 0;
-    return EVOLUTIONS.filter(e =>
-      !state.evolutions[e.id] &&
-      (state.upgrades[e.weapon] || 0) >= Math.max(1, (e.weaponReq || 5) - disc)
-    );
+  const WEAPON_EVO_MAP = Object.fromEntries(EVOLUTIONS.map(e => [e.weapon, e]));
+
+  function getWeaponEvoDef(weaponId) {
+    return WEAPON_EVO_MAP[weaponId] || null;
   }
 
-  function makeOverclockCardItem(evoDef, route, elem = null) {
-    const ocAmp = (state && state.stats && state.stats.evoOverclockAmp) || 1.0;
-    const wTags = getSourceTags(evoDef.weapon);
-    if (route === 'A') {
-      const areaPct = Math.round((OVERCLOCK_DEFS.A.areaAdd || 0.26) * ocAmp * 100);
-      const cntAdd = Math.max(1, Math.round((OVERCLOCK_DEFS.A.countAdd || 1) * ocAmp));
-      return {
-        kind: 'evo_oc',
-        data: evoDef,
-        route: 'A',
-        elem: null,
-        ocTitle: `${OVERCLOCK_DEFS.A.name}`,
-        ocSub: OVERCLOCK_DEFS.A.shortLabel,
-        ocIcon: OVERCLOCK_DEFS.A.icon,
-        ocCss: OVERCLOCK_DEFS.A.css,
-        ocDesc: `공격 범위·투사체 크기 +${areaPct}% · 발사 수 / 소환 개체 / 연쇄 타격 +${cntAdd} (광역 웨이브 정리 특화)`,
-        ocHint: `★ ${evoDef.icon} ${evoDef.name} 진화 확정${ocAmp > 1.01 ? ' · ✨ 진화 촉매 +35% 증폭 적용!' : ''}`
-      };
-    }
-    if (route === 'B') {
-      const cdrPct = Math.round((OVERCLOCK_DEFS.B.cdrAdd || 0.18) * ocAmp * 100);
-      const critPct = Math.round((OVERCLOCK_DEFS.B.critAdd || 0.16) * ocAmp * 100);
-      const cdmgPct = Math.round((OVERCLOCK_DEFS.B.critDmgAdd || 0.35) * ocAmp * 100);
-      const bossPct = Math.round((OVERCLOCK_DEFS.B.bossDmgAdd || 0.25) * ocAmp * 100);
-      const pierceAdd = Math.max(2, Math.round((OVERCLOCK_DEFS.B.pierceAdd || 2) * ocAmp));
-      return {
-        kind: 'evo_oc',
-        data: evoDef,
-        route: 'B',
-        elem: null,
-        ocTitle: `${OVERCLOCK_DEFS.B.name}`,
-        ocSub: OVERCLOCK_DEFS.B.shortLabel,
-        ocIcon: OVERCLOCK_DEFS.B.icon,
-        ocCss: OVERCLOCK_DEFS.B.css,
-        ocDesc: `쿨타임 -${cdrPct}% · 치명타 +${critPct}% · 치명 피해 +${cdmgPct}% · 보스·엘리트·실드 피해 +${bossPct}% · 관통 +${pierceAdd}`,
-        ocHint: `★ ${evoDef.icon} ${evoDef.name} 진화 확정${ocAmp > 1.01 ? ' · ✨ 진화 촉매 +35% 증폭 적용!' : ''}`
-      };
-    }
-    const meta = ELEMENT_INFUSE_META[elem] || ELEMENT_INFUSE_META.burn;
-    const isSame = wTags.includes(meta.tag);
-    const hasNativeElem = wTags.some(t => t === 'fire' || t === 'lightning' || t === 'frost' || t === 'poison');
-    let desc = '';
-    let sub = `${meta.name} 주입`;
-    if (isSame) {
-      const multStr = (2.0 * ocAmp).toFixed(2).replace(/\.00$/, '');
-      const dmgPct = Math.round(20 * ocAmp);
-      sub = `${meta.name} 극대화`;
-      desc = `[동일 원소 공명] ${meta.name} 상태이상 피해·중첩 속도 ${multStr}배 · 해당 무기 피해 +${dmgPct}%`;
-    } else if (hasNativeElem) {
-      const stPct = Math.round(100 * ocAmp);
-      sub = `${meta.name} 이중 원소`;
-      desc = `[이중 원소 각인] 원래 원소에 ${meta.name}을 100% 동시 부여(위력 ${stPct}%) — 무기 단독으로 원소 반응 자동 폭파!`;
-    } else {
-      const stPct = Math.round(35 * ocAmp);
-      sub = `${meta.name} 영구 각인`;
-      desc = `[원소 영구 부여] 타격 시 ${meta.name} 상태이상 100% 부여(위력 +${stPct}%) 및 원소 반응 연계 가능`;
-    }
-    return {
-      kind: 'evo_oc',
-      data: evoDef,
-      route: 'elem',
-      elem: meta.id,
-      ocTitle: `원소 주입 · ${meta.name}`,
-      ocSub: sub,
-      ocIcon: meta.icon,
-      ocCss: 'card-oc-elem',
-      ocColor: meta.color,
-      ocDesc: desc,
-      ocHint: `★ ${evoDef.icon} ${evoDef.name} 진화 확정${ocAmp > 1.01 ? ' · ✨ 진화 촉매 +35% 증폭 적용!' : ''}`
-    };
+  function getWeaponEvoReqLv(weaponId, st = state) {
+    const evoDef = getWeaponEvoDef(weaponId);
+    if (!evoDef) return 99;
+    const disc = (st && st.stats && st.stats.evoPassiveDiscount) || 0;
+    return Math.max(1, (evoDef.weaponReq || 5) - disc);
   }
 
-  function buildOverclockChoicesForEvo(evoDef) {
-    const list = [
-      makeOverclockCardItem(evoDef, 'A'),
-      makeOverclockCardItem(evoDef, 'B')
-    ];
-    // 보유 중인 원소 코어가 1종 이상 있을 때만 3번 카드(원소 주입) 등장
-    const wTags = getSourceTags(evoDef.weapon);
-    const ownedCores = [];
-    for (const meta of Object.values(ELEMENT_INFUSE_META)) {
-      const lv = (state.upgrades && state.upgrades[meta.coreId]) || 0;
-      if (lv > 0) {
-        const isDifferent = !wTags.includes(meta.tag);
-        ownedCores.push({ meta, lv, isDifferent });
-      }
+  function isUpgradeMaxedForState(u, st = state) {
+    if (!u || !st) return true;
+    const curLv = (st.upgrades && st.upgrades[u.id]) || 0;
+    if (curLv >= u.maxLv) return true;
+    if (u.slotType === 'weapon') {
+      const evoDef = getWeaponEvoDef(u.id);
+      if (evoDef && st.evolutions && st.evolutions[evoDef.id]) return true;
     }
-    if (ownedCores.length > 0) {
-      // 이중 원소 자가 반응이 터지는 '다른 원소' 우선, 동률이면 코어 레벨 높은 순
-      ownedCores.sort((a, b) => (b.isDifferent ? 1 : 0) - (a.isDifferent ? 1 : 0) || b.lv - a.lv);
-      list.push(makeOverclockCardItem(evoDef, 'elem', ownedCores[0].meta.id));
-    }
-    return list;
+    return false;
   }
 
   function isUpgradeAvailableInPool(u) {
@@ -1910,7 +1866,6 @@
   }
 
   function isFullBuildMaxed() {
-    if (getAvailableEvolutions().length > 0) return false;
     const { weapons, passives } = getSlotCounts();
     const wFull = weapons >= state.stats.weaponSlots;
     const pFull = passives >= state.stats.passiveSlots;
@@ -1919,7 +1874,7 @@
       if (banished[u.id]) return false;
       if (!isUpgradeAvailableInPool(u)) return false;
       const curLv = state.upgrades[u.id] || 0;
-      if (curLv >= u.maxLv) return false;
+      if (isUpgradeMaxedForState(u, state)) return false;
       if (curLv === 0) {
         if (u.slotType === 'weapon' && wFull) return false;
         if (u.slotType === 'passive' && pFull) return false;
@@ -2000,22 +1955,12 @@
     const wFull = weapons >= state.stats.weaponSlots;
     const pFull = passives >= state.stats.passiveSlots;
 
-    const readyEvos = getAvailableEvolutions();
-    // 협동 모드에서는 진화 준비 완료 시 바로 1단계 3택 오버클럭 카드를 제시해 1회 선택으로 완결
-    if (state.isCoop && readyEvos.length > 0) {
-      return buildOverclockChoicesForEvo(readyEvos[0]);
-    }
-    for (const e of readyEvos) {
-      if (choices.length >= baseSlots) break;
-      choices.push({ kind: 'evolution', data: e });
-    }
-
     const banished = state.banishedIds || {};
     const pool = UPGRADES.filter(u => {
       if (banished[u.id]) return false;
       if (!isUpgradeAvailableInPool(u)) return false;
+      if (isUpgradeMaxedForState(u, state)) return false;
       const curLv = state.upgrades[u.id] || 0;
-      if (curLv >= u.maxLv) return false;
       if (curLv === 0) {
         if (u.slotType === 'weapon' && wFull) return false;
         if (u.slotType === 'passive' && pFull) return false;
@@ -2023,13 +1968,19 @@
       return true;
     });
 
-    // v6.95 편향 완화 & 공정 1회 스코어링 (랜덤성 확대 + 은은한 빌드 보조)
+    // 공정 1회 스코어링 (진화 직전 무기 약간 우선 + 패시브는 완전 자유 랜덤)
     const curCharId = (state.player && state.player.charId) || state.charId;
     const scoredPool = pool.map(u => {
       let s = Math.random() * 1.4;
-      if ((state.upgrades[u.id] || 0) > 0) s += 0.16;
-      if (isEvolutionPartnerForOwned(u.id, state.upgrades, state.evolutions)) s += 0.20;
-      if (u.recChar && u.recChar === curCharId) s += 0.10;
+      const curLv = state.upgrades[u.id] || 0;
+      if (curLv > 0) s += 0.16;
+      if (u.slotType === 'weapon') {
+        const evoDef = getWeaponEvoDef(u.id);
+        if (evoDef && !state.evolutions[evoDef.id] && curLv + 1 >= getWeaponEvoReqLv(u.id, state)) {
+          s += 0.45;
+        }
+        if (u.recChar && u.recChar === curCharId) s += 0.10;
+      }
       return { u, s };
     });
     scoredPool.sort((a, b) => b.s - a.s);
@@ -2095,39 +2046,38 @@
   }
 
   function renderLevelUpCards() {
-    const isOcScreen = state.mode === 'evo_overclock' || (currentCards.length > 0 && currentCards.every(c => c.kind === 'evo_oc'));
-    const ocEvo = isOcScreen && currentCards[0] ? currentCards[0].data : null;
-
     const { weapons, passives } = getSlotCounts();
     ui.levelupSlotInfo.innerHTML = `<span class="slot-weapon">⚔️ 무기 ${weapons}/${state.stats.weaponSlots}</span><span class="slot-sep">·</span><span class="slot-passive">🧩 패시브 ${passives}/${state.stats.passiveSlots}</span>`;
     ui.rerollCountText.textContent = state.rerolls;
-    ui.btnReroll.disabled = isOcScreen || state.rerolls <= 0;
+    ui.btnReroll.disabled = localModalLocked || state.rerolls <= 0;
 
-    const hasBanishable = !isOcScreen && currentCards.some(c => c.kind === 'upgrade' || c.kind === 'curse');
+    const hasBanishable = currentCards.some(c => c.kind === 'upgrade' || c.kind === 'curse');
     if (state.banishMode && (state.banishes <= 0 || !hasBanishable)) {
       state.banishMode = false;
     }
     if (ui.banishCountText) ui.banishCountText.textContent = state.banishes;
     if (ui.btnBanish) {
-      ui.btnBanish.disabled = isOcScreen || state.banishes <= 0 || !hasBanishable;
+      ui.btnBanish.disabled = localModalLocked || state.banishes <= 0 || !hasBanishable;
       ui.btnBanish.classList.toggle('active', !!state.banishMode);
     }
     const levelupFooter = ui.levelupOverlay && ui.levelupOverlay.querySelector('.levelup-footer');
-    if (levelupFooter) levelupFooter.classList.toggle('hidden', isOcScreen);
+    if (levelupFooter) levelupFooter.classList.remove('hidden');
 
     ui.cardContainer.classList.toggle('banish-mode', !!state.banishMode);
     const levelupModal = ui.levelupOverlay && ui.levelupOverlay.querySelector('.levelup-modal');
     if (levelupModal) levelupModal.classList.toggle('is-banish', !!state.banishMode);
 
-    if (isOcScreen && ocEvo) {
-      ui.levelupTitle.textContent = `★ ${ocEvo.icon} ${ocEvo.name} // 오버클럭`;
-      ui.levelupSub.textContent = currentCards.length >= 3
-        ? '⚙️ 광역 · 🎯 극딜 · ⚗️ 원소 주입 중 하나를 선택해 진화를 완성하세요!'
-        : '⚙️ 광역/탄막 또는 🎯 단일/극딜 오버클럭을 선택해 진화를 완성하세요! (원소 코어 보유 시 3번 주입 해금)';
-    } else if (state.banishMode) {
+    const hasEvoReadyCard = currentCards.some(c => {
+      if (c.kind !== 'upgrade' || !c.data || c.data.slotType !== 'weapon') return false;
+      const evoDef = getWeaponEvoDef(c.data.id);
+      if (!evoDef || state.evolutions[evoDef.id]) return false;
+      return ((state.upgrades[c.data.id] || 0) + 1) >= getWeaponEvoReqLv(c.data.id, state);
+    });
+
+    if (state.banishMode) {
       ui.levelupSub.textContent = '🚫 제외할 카드를 탭하세요! (이번 런에서 다시 등장하지 않습니다)';
-    } else if (currentCards.some(c => c.kind === 'evolution')) {
-      ui.levelupSub.textContent = '★ 무기 진화 준비 완료! 황금 카드를 선택해 3택 오버클럭을 고르세요!';
+    } else if (hasEvoReadyCard) {
+      ui.levelupSub.textContent = '⚡ 진화 가능 무기가 있습니다! 선택 즉시 무기 진화가 발동합니다!';
     } else if (currentCards.some(c => c.kind === 'max_bonus')) {
       ui.levelupSub.textContent = '★ 만렙 달성! 영구 강화 보너스를 선택하세요';
     } else {
@@ -2137,33 +2087,14 @@
     ui.cardContainer.innerHTML = '';
     currentCards.forEach((item, idx) => {
       const btn = document.createElement('button');
-      let meta, lvlText, pipsHtml = '', hintText = '', evoPartnerTag = false, tagsHtml = '';
+      let meta, lvlText, pipsHtml = '', hintText = '', isEvoReady = false, tagsHtml = '';
       let cardIcon = item.data.icon;
       let cardTitle = item.data.name;
       let cardDesc = item.data.desc;
       let extraCardCss = '';
       const isBanishable = item.kind === 'upgrade' || item.kind === 'curse';
 
-      if (item.kind === 'evo_oc') {
-        meta = {
-          label: item.route === 'A' ? '⚙️ OVERCLOCK A' : (item.route === 'B' ? '🎯 OVERCLOCK B' : '⚗️ ELEMENT INFUSE'),
-          css: item.ocCss || 'card-evo'
-        };
-        lvlText = item.ocSub || 'OVERCLOCK';
-        cardIcon = item.ocIcon || item.data.icon;
-        cardTitle = item.ocTitle || item.data.name;
-        cardDesc = item.ocDesc || item.data.desc;
-        hintText = item.ocHint || `★ ${item.data.icon} ${item.data.name} 진화 확정`;
-        tagsHtml = renderTagPillsHtml(getSourceTags(item.data.id).slice(0, 2));
-        if (item.ocColor) btn.style.setProperty('--oc-accent', item.ocColor);
-      } else if (item.kind === 'evolution') {
-        meta = CATEGORY_META.evolution;
-        lvlText = '3택 오버클럭';
-        const w = UPGRADE_MAP[item.data.weapon];
-        const reqLv = Math.max(1, (item.data.weaponReq || 5) - ((state.stats && state.stats.evoPassiveDiscount) || 0));
-        hintText = `★ ${w ? w.name : item.data.weapon} Lv.${reqLv} 달성 · 클릭 시 광역/극딜/원소 주입 선택!`;
-        tagsHtml = renderTagPillsHtml(getSourceTags(item.data.id).slice(0, 2));
-      } else if (item.kind === 'curse') {
+      if (item.kind === 'curse') {
         meta = CATEGORY_META.curse;
         lvlText = '슬롯 무제한';
         hintText = `⚠ ${item.data.penalty}`;
@@ -2193,13 +2124,23 @@
       } else {
         meta = CATEGORY_META[item.data.category] || CATEGORY_META.attack;
         const cur = state.upgrades[item.data.id] || 0;
-        lvlText = cur === 0 ? 'NEW' : `Lv.${cur} → ${cur + 1}`;
-        pipsHtml = renderLevelPipsHtml(cur, item.data.maxLv);
-        evoPartnerTag = isEvolutionPartnerForOwned(item.data.id, state.upgrades, state.evolutions);
-        const rawHint = getEvolutionHint(item.data.id, saveData.discoveredEvos, state.upgrades, (state.stats && state.stats.evoPassiveDiscount) || 0);
-        hintText = evoPartnerTag && rawHint ? `★ 진화 재료 · ${rawHint.replace(/^★\s*/, '')}` : rawHint;
-        const baseTags = item.data.slotType === 'weapon' ? (item.data.tags || []).slice(0, 2) : [];
-        tagsHtml = renderTagPillsHtml(baseTags, item.data.recChar || null);
+        const isWeapon = item.data.slotType === 'weapon';
+        const evoDef = isWeapon ? getWeaponEvoDef(item.data.id) : null;
+        const reqLv = isWeapon ? getWeaponEvoReqLv(item.data.id, state) : item.data.maxLv;
+        isEvoReady = !!(isWeapon && evoDef && !state.evolutions[evoDef.id] && (cur + 1 >= reqLv));
+        if (isEvoReady) {
+          meta = CATEGORY_META.evolution;
+          extraCardCss = ' card-evo-ready';
+          lvlText = '⚡ 진화 가능!';
+          pipsHtml = renderLevelPipsHtml(cur, reqLv);
+          const evoName = saveData.discoveredEvos[evoDef.id] ? `${evoDef.icon} ${evoDef.name}` : '???';
+          hintText = `⚡ 선택 시 ★ ${evoName} 즉시 진화 (MAX)!`;
+        } else {
+          lvlText = cur === 0 ? 'NEW' : `Lv.${cur} → ${cur + 1}`;
+          pipsHtml = renderLevelPipsHtml(cur, isWeapon ? reqLv : item.data.maxLv);
+        }
+        const baseTags = isWeapon ? (item.data.tags || []).slice(0, 2) : [];
+        tagsHtml = renderTagPillsHtml(baseTags, isWeapon ? (item.data.recChar || null) : null);
       }
 
       btn.className = `upgrade-card ${meta.css}${extraCardCss}${isBanishable ? ' banishable' : ''}`;
@@ -2218,7 +2159,7 @@
           ${tagsHtml}
         </div>
         <div class="card-desc">${formatCardDescHtml(cardDesc)}</div>
-        ${hintText ? `<div class="card-hint${evoPartnerTag || item.kind === 'evo_oc' ? ' evo-ready' : ''}">${hintText}</div>` : ''}
+        ${hintText ? `<div class="card-hint${isEvoReady ? ' evo-ready' : ''}">${hintText}</div>` : ''}
       `;
       btn.addEventListener('click', () => (state.banishMode ? banishCard(idx) : selectCard(idx)));
       ui.cardContainer.appendChild(btn);
@@ -2226,6 +2167,9 @@
   }
 
   function openLevelUpModal() {
+    closePauseIfOpen();
+    clearActiveInputs();
+    localModalLocked = false;
     state.mode = 'levelup';
     state.banishMode = false;
     state.pendingLevelUps = Math.max(0, state.pendingLevelUps - 1);
@@ -2239,29 +2183,19 @@
   }
 
   // =========================================================
-  // v6.0 3인 협동 동시 레벨업 & 동시 유물 선택 (15초 타임아웃 자동선택)
+  // 3인 협동 동시 레벨업 & 동시 유물 선택 (15초 타임아웃 자동선택)
   // =========================================================
   const MAX_BONUS_MAP = Object.fromEntries(MAX_LEVEL_BONUSES.map(b => [b.id, b]));
 
   function serializeCards(cards) {
-    return (cards || []).map(item => (
-      item.kind === 'evo_oc'
-        ? { k: 'evo_oc', id: item.data.id, rt: item.route, el: item.elem || null }
-        : { k: item.kind, id: item.data.id }
-    ));
+    return (cards || []).map(item => ({ k: item.kind, id: item.data.id }));
   }
 
   function deserializeCards(rawList) {
     const out = [];
     for (const r of (rawList || [])) {
-      if (r.k === 'evo_oc') {
-        const evoDef = EVO_MAP[r.id];
-        if (evoDef) out.push(makeOverclockCardItem(evoDef, r.rt || 'A', r.el || null));
-        continue;
-      }
       let data = null;
-      if (r.k === 'evolution') data = EVO_MAP[r.id];
-      else if (r.k === 'curse') data = CURSE_MAP[r.id];
+      if (r.k === 'curse') data = CURSE_MAP[r.id];
       else if (r.k === 'max_bonus') data = MAX_BONUS_MAP[r.id];
       else data = UPGRADE_MAP[r.id];
       if (data) out.push({ kind: r.k, data });
@@ -2285,26 +2219,28 @@
       : `선택 완료 ${done}/${total} · 남은 시간 ${Math.max(0, sec)}s (초과 시 1번 자동 선택)`;
   }
 
+  function buildCoopPlayerSyncMap() {
+    const map = {};
+    for (const pl of Combat.getActivePlayers(state)) {
+      map[pl.id] = {
+        upg: { ...pl.upgrades },
+        evo: { ...pl.evolutions },
+        rel: { ...pl.relics },
+        mb: { ...(pl.maxBonuses || {}) },
+        r: pl.rerolls,
+        b: pl.banishes,
+        gs: pl.goldenSupplyCount || 0,
+        rev: pl.revives || 0
+      };
+    }
+    return map;
+  }
+
   function applyCardChoiceForPlayer(pl, item, isLocalViewer) {
-    if (!pl || !item) return;
+    if (!pl || !item) return null;
+    let evolvedDef = null;
     Combat.withPlayerContext(state, pl, () => {
-      if (item.kind === 'evolution' || item.kind === 'evo_oc') {
-        state.evolutions[item.data.id] = true;
-        if (!state.overclocks) state.overclocks = {};
-        if (!pl.overclocks) pl.overclocks = state.overclocks;
-        const ocObj = item.kind === 'evo_oc'
-          ? { route: item.route || 'A', elem: item.elem || null }
-          : { route: 'A', elem: null };
-        state.overclocks[item.data.weapon] = ocObj;
-        if (isLocalViewer) {
-          saveData.discoveredEvos[item.data.id] = true;
-          persistSave();
-          Sound.play('evolution');
-          triggerEvoCutin(item.data, false, ocObj);
-          tryUnlockCharacter('arcmage', '최초 무기 진화');
-        }
-        Combat.recomputeStats(state, pl);
-      } else if (item.kind === 'curse') {
+      if (item.kind === 'curse') {
         state.curses[item.data.id] = true;
         if (isLocalViewer) {
           Sound.play('curse');
@@ -2316,10 +2252,24 @@
       } else {
         const id = item.data.id;
         state.upgrades[id] = (state.upgrades[id] || 0) + 1;
-        if (isLocalViewer) Sound.play('pickup');
+        const evoDef = item.data.slotType === 'weapon' ? getWeaponEvoDef(id) : null;
+        const reqLv = evoDef ? getWeaponEvoReqLv(id, state) : 99;
+        if (evoDef && !state.evolutions[evoDef.id] && state.upgrades[id] >= reqLv) {
+          state.evolutions[evoDef.id] = true;
+          evolvedDef = evoDef;
+          if (isLocalViewer) {
+            saveData.discoveredEvos[evoDef.id] = true;
+            persistSave();
+            Sound.play('evolution');
+            triggerEvoCutin(evoDef, false);
+          }
+        } else if (isLocalViewer) {
+          Sound.play('pickup');
+        }
         Combat.recomputeStats(state, pl);
       }
     });
+    return evolvedDef;
   }
 
   function applyRelicChoiceForPlayer(pl, r, isLocalViewer) {
@@ -2357,6 +2307,10 @@
 
   function openCoopLevelUpModal() {
     if (!state || !state.isHost) return;
+    closePauseIfOpen();
+    clearActiveInputs();
+    resetAllPlayerInputsOnHost();
+    localModalLocked = false;
     state.mode = 'coop_levelup';
     state.pendingLevelUps = Math.max(0, state.pendingLevelUps - 1);
     const active = Combat.getActivePlayers(state);
@@ -2413,6 +2367,10 @@
 
   function openCoopRelicModal() {
     if (!state || !state.isHost) return;
+    closePauseIfOpen();
+    clearActiveInputs();
+    resetAllPlayerInputsOnHost();
+    localModalLocked = false;
     state.mode = 'coop_relic';
     const diff = DIFFICULTIES[state.diffId] || DIFFICULTIES.normal;
     const active = Combat.getActivePlayers(state);
@@ -2471,12 +2429,14 @@
 
     if (doneCount >= active.length) {
       const finishedKind = cp.kind;
+      const syncByP = buildCoopPlayerSyncMap();
       state.coopPick = null;
       currentCards = [];
       currentRelics = [];
+      localModalLocked = false;
       ui.levelupOverlay.classList.add('hidden');
       ui.relicOverlay.classList.add('hidden');
-      handleHostNetEvent({ t: finishedKind === 'levelup' ? 'lu_done' : 'rel_done' });
+      handleHostNetEvent({ t: finishedKind === 'levelup' ? 'lu_done' : 'rel_done', byP: syncByP });
       Combat.bindPlayerContext(state, getLocalPlayer(state));
 
       if (state.pendingLevelUps > 0) processPendingLevelUps();
@@ -2548,14 +2508,12 @@
       const cards = cp.cardsByPlayer[pl.id] || [];
       const item = cards[idx] || cards[0];
       if (item) {
-        applyCardChoiceForPlayer(pl, item, isLocal);
-        if (!isLocal && (item.kind === 'evolution' || item.kind === 'evo_oc')) {
+        const evolvedDef = applyCardChoiceForPlayer(pl, item, isLocal);
+        if (!isLocal && evolvedDef) {
           handleHostNetEvent({
             t: 'evo_cutin',
             id: pl.id,
-            evoId: item.data.id,
-            rt: item.route || 'A',
-            el: item.elem || null
+            evoId: evolvedDef.id
           });
         }
       }
@@ -2580,6 +2538,7 @@
   }
 
   function disableLocalModalWaiting(container) {
+    localModalLocked = true;
     if (!container) return;
     container.querySelectorAll('button').forEach(b => { b.disabled = true; b.style.opacity = '0.45'; });
     if (ui.btnReroll) ui.btnReroll.disabled = true;
@@ -2617,7 +2576,7 @@
   }
 
   function rerollCards() {
-    if (!state) return;
+    if (!state || localModalLocked) return;
     if (state.mode === 'coop_levelup') {
       if (state.rerolls <= 0) return;
       if (state.isHost) handleHostCoopLevelUpAction(state.localPlayerId, 'reroll', 0);
@@ -2633,7 +2592,7 @@
   }
 
   function toggleBanishMode() {
-    if (!state || (state.mode !== 'levelup' && state.mode !== 'coop_levelup')) return;
+    if (!state || localModalLocked || (state.mode !== 'levelup' && state.mode !== 'coop_levelup')) return;
     if (!state.banishMode && state.banishes <= 0) return;
     state.banishMode = !state.banishMode;
     Sound.play('pickup');
@@ -2641,7 +2600,7 @@
   }
 
   function banishCard(index) {
-    if (!state || !state.banishMode || state.banishes <= 0) return;
+    if (!state || localModalLocked || !state.banishMode || state.banishes <= 0) return;
     const item = currentCards[index];
     if (!item || (item.kind !== 'upgrade' && item.kind !== 'curse')) return;
     if (state.mode === 'coop_levelup') {
@@ -2663,7 +2622,7 @@
   }
 
   function passLevelUp() {
-    if (!state) return;
+    if (!state || localModalLocked) return;
     if (state.mode === 'coop_levelup') {
       if (state.isHost) handleHostCoopLevelUpAction(state.localPlayerId, 'pass', 0);
       else if (Net) {
@@ -2686,7 +2645,7 @@
   }
 
   function selectCard(index) {
-    if (!state) return;
+    if (!state || localModalLocked) return;
     if (state.mode === 'coop_levelup') {
       if (!currentCards[index]) return;
       if (state.isHost) handleHostCoopLevelUpAction(state.localPlayerId, 'pick', index);
@@ -2694,10 +2653,10 @@
         const picked = currentCards[index];
         if (picked && picked.kind === 'upgrade') {
           state.upgrades[picked.data.id] = (state.upgrades[picked.data.id] || 0) + 1;
-        } else if (picked && (picked.kind === 'evolution' || picked.kind === 'evo_oc')) {
-          state.evolutions[picked.data.id] = true;
-          if (!state.overclocks) state.overclocks = {};
-          state.overclocks[picked.data.weapon] = { route: picked.route || 'A', elem: picked.elem || null };
+          const evoDef = picked.data.slotType === 'weapon' ? getWeaponEvoDef(picked.data.id) : null;
+          if (evoDef && !state.evolutions[evoDef.id] && state.upgrades[picked.data.id] >= getWeaponEvoReqLv(picked.data.id, state)) {
+            state.evolutions[evoDef.id] = true;
+          }
         } else if (picked && picked.kind === 'curse') {
           state.curses[picked.data.id] = true;
         }
@@ -2707,35 +2666,11 @@
       }
       return;
     }
-    if (state.mode !== 'levelup' && state.mode !== 'evo_overclock') return;
+    if (state.mode !== 'levelup') return;
     const item = currentCards[index];
     if (!item) return;
 
-    if (item.kind === 'evolution') {
-      // v6.995: 진화 황금 카드 선택 시 3택 오버클럭 화면으로 즉시 전환
-      state.mode = 'evo_overclock';
-      state.banishMode = false;
-      Sound.play('levelup');
-      currentCards = buildOverclockChoicesForEvo(item.data);
-      renderLevelUpCards();
-      return;
-    } else if (item.kind === 'evo_oc') {
-      state.evolutions[item.data.id] = true;
-      if (!state.overclocks) state.overclocks = {};
-      if (state.player) state.player.overclocks = state.overclocks;
-      const ocObj = { route: item.route || 'A', elem: item.elem || null };
-      state.overclocks[item.data.weapon] = ocObj;
-      saveData.discoveredEvos[item.data.id] = true;
-      persistSave();
-      Sound.play('evolution');
-      tryUnlockCharacter('arcmage', '최초 무기 진화');
-      Combat.recomputeStats(state);
-      ui.levelupOverlay.classList.add('hidden');
-      currentCards = [];
-      triggerEvoCutin(item.data, true, ocObj);
-      updateHud();
-      return;
-    } else if (item.kind === 'curse') {
+    if (item.kind === 'curse') {
       state.curses[item.data.id] = true;
       Sound.play('curse');
       showBanner(`☠ 저주 체결: ${item.data.name}`, 'boss');
@@ -2745,6 +2680,20 @@
     } else {
       const id = item.data.id;
       state.upgrades[id] = (state.upgrades[id] || 0) + 1;
+      const evoDef = item.data.slotType === 'weapon' ? getWeaponEvoDef(id) : null;
+      const reqLv = evoDef ? getWeaponEvoReqLv(id, state) : 99;
+      if (evoDef && !state.evolutions[evoDef.id] && state.upgrades[id] >= reqLv) {
+        state.evolutions[evoDef.id] = true;
+        saveData.discoveredEvos[evoDef.id] = true;
+        persistSave();
+        Sound.play('evolution');
+        Combat.recomputeStats(state);
+        ui.levelupOverlay.classList.add('hidden');
+        currentCards = [];
+        triggerEvoCutin(evoDef, true);
+        updateHud();
+        return;
+      }
       Sound.play('pickup');
       Combat.recomputeStats(state);
     }
@@ -2785,6 +2734,9 @@
   }
 
   function openRelicModal() {
+    closePauseIfOpen();
+    clearActiveInputs();
+    localModalLocked = false;
     state.mode = 'relic';
     const diff = DIFFICULTIES[state.diffId] || DIFFICULTIES.normal;
     const pool = RELICS.filter(r => (state.relics[r.id] || 0) < (r.maxStack || 1));
@@ -2801,7 +2753,7 @@
   }
 
   function selectRelic(index) {
-    if (!state) return;
+    if (!state || localModalLocked) return;
     if (state.mode === 'coop_relic') {
       if (!currentRelics[index]) return;
       if (state.isHost) handleHostCoopRelicPick(state.localPlayerId, index);
@@ -2928,7 +2880,7 @@
   function spawnEnemy(typeKey, forcePos = null, extraFlags = {}) {
     const coopSc = getCoopScale(state);
     const maxCap = Math.round(CONFIG.MAX_ENEMIES * coopSc.maxEnemies);
-    if (state.enemies.length >= maxCap) return null;
+    if (!extraFlags.ignoreCap && state.enemies.length >= maxCap) return null;
     const def = ENEMIES[typeKey] || ENEMIES.basic;
     const pos = forcePos || pickSpawnPos();
     const scale = getTimeScaling(state.elapsed, state.diffId, state.stage);
@@ -3077,11 +3029,11 @@
             Combat.addEffect(state, { type: 'shockwave', x: fo.x, y: fo.y, r: 16, maxR: 220, color: '#ff3b5c', life: 0.45, maxLife: 0.45 });
             for (let k = 0; k < 2; k++) {
               const a = (Math.PI * 2 * k) / 2;
-              spawnEnemy('elite', { x: clamp(fo.x + Math.cos(a) * 140, 40, CONFIG.WORLD_SIZE - 40), y: clamp(fo.y + Math.sin(a) * 140, 40, CONFIG.WORLD_SIZE - 40) }, { altarElite: true });
+              spawnEnemy('elite', { x: clamp(fo.x + Math.cos(a) * 140, 40, CONFIG.WORLD_SIZE - 40), y: clamp(fo.y + Math.sin(a) * 140, 40, CONFIG.WORLD_SIZE - 40) }, { altarElite: true, ignoreCap: true });
             }
             for (let k = 0; k < 2; k++) {
               const a = (Math.PI * 2 * k) / 2 + Math.PI * 0.5;
-              spawnEnemy('shielder', { x: clamp(fo.x + Math.cos(a) * 120, 40, CONFIG.WORLD_SIZE - 40), y: clamp(fo.y + Math.sin(a) * 120, 40, CONFIG.WORLD_SIZE - 40) });
+              spawnEnemy('shielder', { x: clamp(fo.x + Math.cos(a) * 120, 40, CONFIG.WORLD_SIZE - 40), y: clamp(fo.y + Math.sin(a) * 120, 40, CONFIG.WORLD_SIZE - 40) }, { ignoreCap: true });
             }
             const msg = '🔴 붉은 제단 각성! 소환된 엘리트를 모두 처치하면 유물 획득!';
             showBanner(msg, 'boss');
@@ -3252,8 +3204,9 @@
       const sqPos = pickSpawnPos(600, 740);
       const cx = clamp(sqPos.x, 80, CONFIG.WORLD_SIZE - 80);
       const cy = clamp(sqPos.y, 80, CONFIG.WORLD_SIZE - 80);
-      for (let i = 0; i < ev.count; i++) {
-        const a = (Math.PI * 2 * i) / ev.count;
+      const sqCount = Math.min(6, count);
+      for (let i = 0; i < sqCount; i++) {
+        const a = (Math.PI * 2 * i) / sqCount;
         spawnEnemy(ev.enemyType, { x: cx + Math.cos(a) * 34, y: cy + Math.sin(a) * 34 });
       }
       if (ev.escortType) {
@@ -3281,18 +3234,28 @@
       state.spawnTimer = baseInterval / (worldMods.spawnMult * coopSc.spawnRate);
 
       const batch = Math.min(5, 1 + Math.floor(state.stage / 9));
+      const st = state.stage;
+      // 스테이지 해금 적 기반 가중치 풀 (초반 특정 몹 80~90% 독점 버그 해결)
+      const weights = [
+        ['basic', st < 4 ? 42 : (st < 9 ? 22 : 12)],
+        ...(st >= 2 ? [['runner', st < 5 ? 26 : 14]] : []),
+        ...(st >= 3 ? [['tank', 13]] : []),
+        ...(st >= 4 ? [['shooter', 13]] : []),
+        ...(st >= 5 ? [['charger', 12]] : []),
+        ...(st >= 6 ? [['splitter', 11]] : []),
+        ...(st >= 7 ? [['shielder', 12]] : []),
+        ...(st >= 9 ? [['barrage', 11]] : []),
+        ...(st >= 11 ? [['hydra', 11]] : [])
+      ];
+      let totalW = 0;
+      for (let wi = 0; wi < weights.length; wi++) totalW += weights[wi][1];
       for (let i = 0; i < batch; i++) {
-        const st = state.stage;
-        const roll = Math.random();
+        let r = Math.random() * totalW;
         let type = 'basic';
-        if (st >= 11 && roll < 0.11) type = 'hydra';
-        else if (st >= 9 && roll < 0.22) type = 'barrage';
-        else if (st >= 7 && roll < 0.34) type = 'shielder';
-        else if (st >= 5 && roll < 0.46) type = 'charger';
-        else if (st >= 6 && roll < 0.56) type = 'splitter';
-        else if (st >= 4 && roll < 0.68) type = 'shooter';
-        else if (st >= 3 && roll < 0.80) type = 'tank';
-        else if (st >= 2 && roll < 0.90) type = 'runner';
+        for (let wi = 0; wi < weights.length; wi++) {
+          r -= weights[wi][1];
+          if (r <= 0) { type = weights[wi][0]; break; }
+        }
         spawnEnemy(type);
       }
     }
@@ -3513,6 +3476,7 @@
         const nextBiome = getBiomeForStage(state.stage);
         if (nextBiome.id !== state.biome.id) {
           state.biome = nextBiome;
+          Sound.setBiome(nextBiome.id);
           state.biomeHazards = [];
           state.biomeGimmickTimer = 3.0;
           showBanner(nextBiome.banner, 'biome');
@@ -3762,25 +3726,28 @@
           if (!handled) {
             const tgt = Combat.findNearestAlivePlayer(state, e.x, e.y);
             if (tgt) {
-              const a = Math.atan2(tgt.y - e.y, tgt.x - e.x);
-              const distP = Math.hypot(tgt.x - e.x, tgt.y - e.y);
+              const dx = tgt.x - e.x;
+              const dy = tgt.y - e.y;
+              const distP = Math.hypot(dx, dy) || 1;
+              const ux = dx / distP;
+              const uy = dy / distP;
 
               if (e.type === 'shooter') {
                 if (distP > 220) {
-                  e.x += Math.cos(a) * e.spd * spdMult * dt;
-                  e.y += Math.sin(a) * e.spd * spdMult * dt;
+                  e.x += ux * e.spd * spdMult * dt;
+                  e.y += uy * e.spd * spdMult * dt;
                 }
                 e.shootCd -= dt;
-                if (e.shootCd <= 0 && distP < 490) {
+                if (e.shootCd <= 0 && distP < 490 && state.eBullets.length < 220) {
                   e.shootCd = e.isDecoy ? 1.8 : 2.3;
                   state.eBullets.push({
-                    x: e.x, y: e.y, vx: Math.cos(a) * 240, vy: Math.sin(a) * 240,
+                    x: e.x, y: e.y, vx: ux * 240, vy: uy * 240,
                     r: 4.8, dmg: e.dmg, life: 3.0, color: e.isDecoy ? '#c084fc' : '#ff3b6b'
                   });
                 }
               } else {
-                e.x += Math.cos(a) * e.spd * spdMult * dt;
-                e.y += Math.sin(a) * e.spd * spdMult * dt;
+                e.x += ux * e.spd * spdMult * dt;
+                e.y += uy * e.spd * spdMult * dt;
               }
 
               e.x = clamp(e.x, e.r + 8, CONFIG.WORLD_SIZE - e.r - 8);
@@ -3812,8 +3779,14 @@
           const push = (minDist - d) * 0.25;
           const nx = (b.x - a.x) / d;
           const ny = (b.y - a.y) / d;
-          if (!a.isBoss) { a.x -= nx * push; a.y -= ny * push; }
-          if (!b.isBoss) { b.x += nx * push; b.y += ny * push; }
+          if (!a.isBoss) {
+            a.x = clamp(a.x - nx * push, a.r + 8, CONFIG.WORLD_SIZE - a.r - 8);
+            a.y = clamp(a.y - ny * push, a.r + 8, CONFIG.WORLD_SIZE - a.r - 8);
+          }
+          if (!b.isBoss) {
+            b.x = clamp(b.x + nx * push, b.r + 8, CONFIG.WORLD_SIZE - b.r - 8);
+            b.y = clamp(b.y + ny * push, b.r + 8, CONFIG.WORLD_SIZE - b.r - 8);
+          }
         }
       }
     }
@@ -3822,20 +3795,18 @@
     for (let i = state.chests.length - 1; i >= 0; i--) {
       const ch = state.chests[i];
       ch.bob = (ch.bob || 0) + dt * 5;
-      let picked = false;
       for (let pi = 0; pi < aliveNow.length; pi++) {
         const pl = aliveNow[pi];
         if (pl.downed || pl.eliminated) continue;
         const rr = pl.r + ch.r + 12;
         if (distSq(pl.x, pl.y, ch.x, ch.y) <= rr * rr) {
           state.chests.splice(i, 1);
+          Combat.bindPlayerContext(state, localP);
           if (state.isCoop) openCoopRelicModal();
           else openRelicModal();
-          picked = true;
-          break;
+          return;
         }
       }
-      if (picked) break;
     }
 
     // 경험치 보석 (팀 공유 XP · 가장 가까운 생존 플레이어로 자석 흡인)
@@ -3858,9 +3829,9 @@
       const pickR = (nearest.stats && nearest.stats.pickupRadius) || CONFIG.PLAYER_PICKUP_RADIUS;
       if (g.magnetized || nearestD2 <= pickR * pickR) {
         g.magnetized = true;
-        const a = Math.atan2(nearest.y - g.y, nearest.x - g.x);
-        g.x += Math.cos(a) * 490 * dt;
-        g.y += Math.sin(a) * 490 * dt;
+        const d = Math.sqrt(nearestD2) || 1;
+        g.x += ((nearest.x - g.x) / d) * 490 * dt;
+        g.y += ((nearest.y - g.y) / d) * 490 * dt;
       }
       if (nearestD2 <= (nearest.r + g.r + 8) * (nearest.r + g.r + 8)) {
         const xpMult = (nearest.stats && nearest.stats.xpMult) || 1.0;
@@ -3895,9 +3866,9 @@
       if (!nearest) continue;
       const pickR = (nearest.stats && nearest.stats.pickupRadius) || CONFIG.PLAYER_PICKUP_RADIUS;
       if (nearestD2 <= (pickR * 0.72) * (pickR * 0.72)) {
-        const a = Math.atan2(nearest.y - pk.y, nearest.x - pk.x);
-        pk.x += Math.cos(a) * 370 * dt;
-        pk.y += Math.sin(a) * 370 * dt;
+        const d = Math.sqrt(nearestD2) || 1;
+        pk.x += ((nearest.x - pk.x) / d) * 370 * dt;
+        pk.y += ((nearest.y - pk.y) / d) * 370 * dt;
       }
       if (nearestD2 <= (nearest.r + pk.r + 6) * (nearest.r + pk.r + 6)) {
         Sound.play('pickup');
@@ -3975,17 +3946,14 @@
     setTxt('st', ui.stageText, state.endless ? `${state.stage}∞` : `${state.stage}/${CONFIG.FINAL_STAGE}`);
     setTxt('tm', ui.timerText, formatTime(state.elapsed));
     setTxt('bm', ui.biomePill, state.biome.shortLabel);
-    setTxt('kl', ui.killText, state.kills.toLocaleString());
+    if (hc.klNum !== state.kills) {
+      hc.klNum = state.kills;
+      ui.killText.textContent = state.kills.toLocaleString();
+    }
     const curRunScore = calcRunScore(state);
-    if (ui.runScoreText) setTxt('sc', ui.runScoreText, curRunScore.toLocaleString());
-    // v6.993 실시간 최고 점수/최고 스테이지 자동 영구 저장 (1.5초 디바운스)
-    const savedBestSc = (saveData.bestRecord && Number.isFinite(Number(saveData.bestRecord.score))) ? Number(saveData.bestRecord.score) : -1;
-    const savedMaxSt = (saveData.bestRecord && Number.isFinite(Number(saveData.bestRecord.maxStage || saveData.bestRecord.stage)))
-      ? Number(saveData.bestRecord.maxStage || saveData.bestRecord.stage)
-      : 0;
-    if ((curRunScore > savedBestSc || (state.stage || 1) > savedMaxSt) && (state.elapsed || 0) - (state._lastBestSaveAt || 0) >= 1.5) {
-      state._lastBestSaveAt = state.elapsed || 0;
-      updateBestRecord(state);
+    if (ui.runScoreText && hc.scNum !== curRunScore) {
+      hc.scNum = curRunScore;
+      ui.runScoreText.textContent = curRunScore.toLocaleString();
     }
 
     if (state.endless) {
@@ -3998,7 +3966,8 @@
       setCls('mbC', ui.modeBadge, 'badge mode-badge hidden');
     }
 
-    const hpPct = clamp((p.hp / p.maxHp) * 100, 0, 100);
+    const safeMaxHp = Math.max(1, p.maxHp || 1);
+    const hpPct = clamp((p.hp / safeMaxHp) * 100, 0, 100);
     setW('hpW', ui.hpFill, hpPct);
     setTxt('hpT', ui.hpText, `${Math.ceil(p.hp)} / ${p.maxHp}`);
     const isLowHp = hpPct <= 28 && p.hp > 0 && !p.downed && !p.eliminated;
@@ -4011,7 +3980,7 @@
     setHidden('rvH', ui.reviveIndicator, (p.revives || 0) <= 0);
     if ((p.revives || 0) > 0) setTxt('rvT', ui.reviveIndicator, `💖${p.revives}`);
 
-    const xpPct = clamp((state.xp / state.xpNext) * 100, 0, 100);
+    const xpPct = clamp((state.xp / Math.max(1, state.xpNext)) * 100, 0, 100);
     setW('xpW', ui.xpFill, xpPct);
     setTxt('xpT', ui.xpText, `XP ${Math.floor(xpPct)}%`);
 
@@ -4020,6 +3989,7 @@
     setW('fvW', ui.feverFill, fvPct);
     if (hc.fvAct !== fvActive) {
       hc.fvAct = fvActive;
+      Sound.setFever(fvActive);
       ui.feverWrap.classList.toggle('active', fvActive);
       ui.feverFrame.classList.toggle('hidden', !fvActive);
     }
@@ -4063,7 +4033,7 @@
       }
       setTxt('bsTag', ui.bossTag, tagStr);
       setTxt('bsNm', ui.bossName, activeBoss.name);
-      setW('bsHpW', ui.bossHpFill, clamp((activeBoss.hp / activeBoss.maxHp) * 100, 0, 100));
+      setW('bsHpW', ui.bossHpFill, clamp((activeBoss.hp / Math.max(1, activeBoss.maxHp)) * 100, 0, 100));
       const sPct = activeBoss.maxShield > 0 ? clamp(((activeBoss.shield || 0) / activeBoss.maxShield) * 100, 0, 100) : 0;
       setW('bsShW', ui.bossShieldFill, sPct);
       const shieldTxt = (activeBoss.shield || 0) > 0 ? ` (+🛡${Math.ceil(activeBoss.shield)})` : '';
@@ -4837,23 +4807,25 @@
       ctx.stroke();
     }
 
-    // 상태이상 점
+    // 상태이상 점 (Zero-GC 재사용 버퍼)
     if (e.status) {
-      const dots = [];
-      if (e.status.burn && e.status.burn.time > 0) dots.push('#ff6b35');
-      if (e.status.shock && e.status.shock.time > 0) dots.push('#38bdf8');
-      if (e.status.poison && e.status.poison.time > 0) dots.push('#4ade80');
-      if (e.status.mark && e.status.mark.time > 0) dots.push('#f472b6');
-      if (e.status.stun && e.status.stun > 0) dots.push('#fde047');
-      if (e.status.slow && e.status.slow > 0) dots.push('#67e8f9');
-      if (dots.length) {
-        const start = e.x - ((dots.length - 1) * 6) / 2;
-        dots.forEach((c, idx) => {
-          ctx.fillStyle = c;
+      let dn = 0;
+      const st = e.status;
+      if (st.burn && st.burn.time > 0) _statusDotBuf[dn++] = '#ff6b35';
+      if (st.shock && st.shock.time > 0) _statusDotBuf[dn++] = '#38bdf8';
+      if (st.poison && st.poison.time > 0) _statusDotBuf[dn++] = '#4ade80';
+      if (st.mark && st.mark.time > 0) _statusDotBuf[dn++] = '#f472b6';
+      if (st.stun && st.stun > 0) _statusDotBuf[dn++] = '#fde047';
+      if (st.slow && st.slow > 0) _statusDotBuf[dn++] = '#67e8f9';
+      if (dn > 0) {
+        const start = e.x - ((dn - 1) * 6) / 2;
+        const dy = e.y - e.r - 8;
+        for (let idx = 0; idx < dn; idx++) {
+          ctx.fillStyle = _statusDotBuf[idx];
           ctx.beginPath();
-          ctx.arc(start + idx * 6, e.y - e.r - 8, 2.5, 0, Math.PI * 2);
+          ctx.arc(start + idx * 6, dy, 2.5, 0, Math.PI * 2);
           ctx.fill();
-        });
+        }
       }
     }
 
@@ -5300,36 +5272,7 @@
       ctx.fillText('👑', ch.x, ch.y + yOff + 1);
     }
 
-    // 8) 지뢰/헌터 마인, 터렛, 테슬라 파일런/요새, 레이저 빔 (동료 40% 반투명 · 뷰포트 컬링)
-    for (const m of state.mines) {
-      if (Math.abs(m.x - cam.x) > halfW + 40 || Math.abs(m.y - cam.y) > halfH + 40) continue;
-      ctx.save();
-      ctx.globalAlpha = allyAlpha(m.ownerId);
-      const pulse = 0.6 + 0.4 * Math.sin(state.elapsed * 10);
-      if (m.isEvo) {
-        ctx.strokeStyle = `rgba(244, 114, 182, ${pulse * 0.7})`;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(m.x, m.y, m.r + 5, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = m.armedTimer > 0 ? '#64748b' : `rgba(244, 114, 182, ${pulse})`;
-        drawPolygon(m.x, m.y, m.r, 4, state.elapsed * 4);
-        ctx.fill();
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = m.armedTimer > 0 ? '#64748b' : `rgba(251, 146, 60, ${pulse})`;
-        ctx.beginPath();
-        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#ffedd5';
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
+    // 8) 터렛, 테슬라 파일런/요새, 레이저 빔 (동료 40% 반투명 · 뷰포트 컬링)
     // 테슬라 파일런 / 테슬라 요새 & 전격 연결선 (플레이어별 독립 렌더)
     for (const pl of renderPlayers) {
       const pPylons = pl.pylons;
@@ -5436,27 +5379,8 @@
       drawEnemyEntity(e, p);
     }
 
-    // 10) 모든 플레이어별 분신/드론/위습/스파이더/오비탈 & 플레이어 코어
-    if (state.spiders && state.spiders.length > 0) {
-      for (const sp of state.spiders) {
-        if (Math.abs(sp.x - cam.x) > halfW + 30 || Math.abs(sp.y - cam.y) > halfH + 30) continue;
-        ctx.save();
-        ctx.globalAlpha = allyAlpha(sp.ownerId);
-        ctx.fillStyle = sp.isEvo ? '#1a2e05' : '#052e16';
-        ctx.strokeStyle = sp.isEvo ? '#a3e635' : '#4ade80';
-        ctx.lineWidth = sp.isEvo ? 2.4 : 1.8;
-        drawPolygon(sp.x, sp.y, sp.r || 8, 6, state.elapsed * 5);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = sp.isEvo ? '#fde047' : '#86efac';
-        ctx.beginPath();
-        ctx.arc(sp.x, sp.y, (sp.r || 8) * 0.42, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-    }
-
-    // 10-a) v6.61 협동 근접 팀워크 오라 (CO-OP LINK · 240px 이내 생존 동료 간 에너지 링크)
+    // 10) 모든 플레이어별 분신/드론/위습/오비탈 & 플레이어 코어
+    // 10-a) 협동 근접 팀워크 오라 (CO-OP LINK · 240px 이내 생존 동료 간 에너지 링크)
     if (state.isCoop && renderPlayers.length > 1) {
       const linkR = CONFIG.COOP_LINK_RADIUS || 240;
       const linkR2 = linkR * linkR;
@@ -5912,31 +5836,21 @@
         ctx.restore();
       } else if (ef.type === 'flame_cone') {
         const R = Math.max(24, ef.r || 120);
+        if (Math.abs(ef.x - cam.x) > halfW + R + 40 || Math.abs(ef.y - cam.y) > halfH + R + 40) continue;
         const halfA = ef.arc || 0.42;
         const isEvo = !!ef.isEvo;
         const flT = (state.elapsed || 0) * 26 + (ef.angle || 0) * 3.7;
         const visAlpha = clamp(alpha * 1.15, 0, 1);
+        const puffSprite = isEvo ? _flamePuffEvo : _flamePuffNormal;
 
         ctx.save();
         ctx.translate(ef.x, ef.y);
         ctx.rotate(ef.angle || 0);
         ctx.globalCompositeOperation = 'lighter';
 
-        // 1) 외곽 일렁이는 화염 본체 (딱딱한 부채꼴 테두리 제거 · 7개 불꽃 혀)
-        const outerGrad = ctx.createRadialGradient(8, 0, 3, R * 0.35, 0, R * 0.85);
-        if (isEvo) {
-          outerGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.86)');
-          outerGrad.addColorStop(0.28, 'rgba(125, 211, 252, 0.72)');
-          outerGrad.addColorStop(0.65, 'rgba(14, 165, 233, 0.46)');
-          outerGrad.addColorStop(1.0, 'rgba(79, 70, 229, 0.0)');
-        } else {
-          outerGrad.addColorStop(0.0, 'rgba(255, 251, 215, 0.86)');
-          outerGrad.addColorStop(0.30, 'rgba(251, 146, 60, 0.74)');
-          outerGrad.addColorStop(0.68, 'rgba(239, 68, 68, 0.48)');
-          outerGrad.addColorStop(1.0, 'rgba(185, 28, 28, 0.0)');
-        }
-        ctx.globalAlpha = visAlpha * 0.88;
-        ctx.fillStyle = outerGrad;
+        // 1) 외곽 일렁이는 화염 본체 (단색 레이어 + 사전 렌더 글로우 스프라이트로 createRadialGradient 10회/프레임 제거)
+        ctx.globalAlpha = visAlpha * 0.48;
+        ctx.fillStyle = isEvo ? '#0ea5e9' : '#ea580c';
         ctx.beginPath();
         ctx.moveTo(8, -4);
         const tongues = 7;
@@ -5954,8 +5868,8 @@
         ctx.closePath();
         ctx.fill();
 
-        // 2) 노즐에서 끝단으로 뿜어져 나가는 뭉게뭉게 화염구 8개
-        const puffCount = 8;
+        // 2) 사전 렌더된 라디얼 글로우 화염구 7개 (Zero-allocation drawImage)
+        const puffCount = 7;
         for (let pi = 0; pi < puffCount; pi++) {
           const frac = (pi + 0.35 + progress * 0.9) / (puffCount + 0.25);
           if (frac <= 0.02 || frac >= 1.02) continue;
@@ -5965,39 +5879,15 @@
           const px = Math.cos(pa) * pd;
           const py = Math.sin(pa) * pd;
           const pr = Math.max(9, (0.14 + frac * 0.27) * R * Math.sin(halfA) * 1.15);
-          const pAlpha = Math.sin(clamp(frac, 0, 1) * Math.PI) * visAlpha * 0.78;
-          const pGrad = ctx.createRadialGradient(px, py, pr * 0.08, px, py, pr);
-          if (isEvo) {
-            pGrad.addColorStop(0.0, 'rgba(240, 249, 255, 0.92)');
-            pGrad.addColorStop(0.42, 'rgba(56, 189, 248, 0.58)');
-            pGrad.addColorStop(1.0, 'rgba(99, 102, 241, 0.0)');
-          } else {
-            pGrad.addColorStop(0.0, 'rgba(254, 249, 195, 0.94)');
-            pGrad.addColorStop(0.42, 'rgba(249, 115, 22, 0.62)');
-            pGrad.addColorStop(1.0, 'rgba(220, 38, 38, 0.0)');
-          }
-          ctx.globalAlpha = pAlpha;
-          ctx.fillStyle = pGrad;
-          ctx.beginPath();
-          ctx.arc(px, py, pr, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.globalAlpha = Math.sin(clamp(frac, 0, 1) * Math.PI) * visAlpha * 0.82;
+          ctx.drawImage(puffSprite, px - pr, py - pr, pr * 2, pr * 2);
         }
 
         // 3) 노즐 직후 고온 백열 코어 제트
-        const coreR = R * 0.52;
-        const coreArc = halfA * 0.52;
-        const coreGrad = ctx.createRadialGradient(6, 0, 1, coreR * 0.35, 0, coreR);
-        if (isEvo) {
-          coreGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.96)');
-          coreGrad.addColorStop(0.50, 'rgba(186, 230, 253, 0.62)');
-          coreGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0.0)');
-        } else {
-          coreGrad.addColorStop(0.0, 'rgba(255, 255, 245, 0.96)');
-          coreGrad.addColorStop(0.48, 'rgba(253, 224, 71, 0.68)');
-          coreGrad.addColorStop(1.0, 'rgba(249, 115, 22, 0.0)');
-        }
-        ctx.globalAlpha = visAlpha * 0.92;
-        ctx.fillStyle = coreGrad;
+        const coreR = R * 0.50;
+        const coreArc = halfA * 0.50;
+        ctx.globalAlpha = visAlpha * 0.78;
+        ctx.fillStyle = isEvo ? '#e0f2fe' : '#fef08a';
         ctx.beginPath();
         ctx.moveTo(6, -2.5);
         for (let ck = 0; ck <= 8; ck++) {
@@ -6395,10 +6285,10 @@
       ctx.restore();
     }
 
-    // v6.2: 미니맵 15fps 쓰로틀링 (4프레임당 1회 갱신으로 모바일 Canvas 부하 75% 절감)
-    state._miniTick = ((state._miniTick || 0) + 1) & 3;
-    if (state._miniTick === 1 || state.mode !== 'playing') {
-      renderMinimap();
+    // 미니맵 15fps 쓰로틀링 (플레이 중에만 4프레임당 1회 갱신 · 일시정지/모달 중 60fps 낭비 차단)
+    if (state.mode === 'playing') {
+      state._miniTick = ((state._miniTick || 0) + 1) & 3;
+      if (state._miniTick === 1) renderMinimap();
     }
   }
 
@@ -6474,6 +6364,7 @@
   function handleResize() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
+    lobbyRenderedOnce = false;
     if (state) {
       state.camera.w = canvas.width;
       state.camera.h = canvas.height;
@@ -6558,13 +6449,8 @@
       }
       return;
     }
-    if (state.mode === 'evo_overclock') {
-      if (e.code === 'Digit1') selectCard(0);
-      else if (e.code === 'Digit2') selectCard(1);
-      else if (e.code === 'Digit3') selectCard(2);
-      return;
-    }
     if (state.mode === 'levelup' || state.mode === 'coop_levelup') {
+      if (localModalLocked) return;
       if (e.code === 'Digit1') (state.banishMode ? banishCard(0) : selectCard(0));
       else if (e.code === 'Digit2') (state.banishMode ? banishCard(1) : selectCard(1));
       else if (e.code === 'Digit3') (state.banishMode ? banishCard(2) : selectCard(2));
@@ -6576,6 +6462,7 @@
       return;
     }
     if (state.mode === 'relic' || state.mode === 'coop_relic') {
+      if (localModalLocked) return;
       if (e.code === 'Digit1') selectRelic(0);
       else if (e.code === 'Digit2') selectRelic(1);
       else if (e.code === 'Digit3') selectRelic(2);
@@ -6602,9 +6489,6 @@
     drag.dy = 0;
   }
   window.addEventListener('blur', clearActiveInputs);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) clearActiveInputs();
-  });
 
   canvas.addEventListener('pointerdown', (e) => {
     if (!state || state.mode !== 'playing') return;
@@ -6971,10 +6855,10 @@
       spawnDeathVisuals({ x: evt.x, y: evt.y, color: evt.c || '#ff3b7f', r: evt.r || 10, isBoss: !!evt.b, isElite: !!evt.el });
       if (evt.b) Sound.play('explosion');
     } else if (evt.t === 'boss_spawn') {
-      state.bossIntroArrowTimer = 2.2;
+      state.bossIntroArrowTimer = evt.isHidden ? 3.0 : 2.2;
       Sound.setBgmMode('boss');
       Sound.play('boss');
-      state.camera.shake = evt.isFinal ? 20 : 14;
+      state.camera.shake = evt.isHidden ? 26 : (evt.isFinal ? 20 : 14);
       showBanner(evt.msg || `⚠ BOSS // ${evt.name} 출현!`, 'boss');
     } else if (evt.t === 'boss_p2') {
       const isP3 = (evt.phase || 2) >= 3;
@@ -6984,15 +6868,9 @@
       showBanner(evt.msg || (isP3 ? `🔥 ${evt.name} 최종 3페이즈 각성!` : `⚠ ${evt.name} 2페이즈 결계 전개!`), 'boss');
     } else if (evt.t === 'boss_def') {
       state.bossesDefeated++;
-      Sound.setBgmMode('normal');
+      const otherBossAlive = state.enemies.some(e => e.isBoss && !e.dead);
+      if (!otherBossAlive) Sound.setBgmMode('normal');
       Sound.play('evolution');
-      const bStage = evt.stage || state.stage;
-      if (bStage >= 10) tryUnlockCharacter('aegis', '10스테이지 보스');
-      if (bStage >= 20) tryUnlockCharacter('arcmage', '20스테이지 보스');
-      if (bStage >= 30) {
-        tryUnlockCharacter('operator', '30스테이지 보스');
-        if (!saveData.boss30Cleared) { saveData.boss30Cleared = true; persistSave(); }
-      }
       showBanner(
         evt.isHidden
           ? '👑 HIDDEN BOSS OMEGA ZERO 격파! TRUE ENDING 달성!'
@@ -7001,7 +6879,10 @@
       );
     } else if (evt.t === 'biome') {
       const bm = window.GAME_DATA.BIOMES[evt.idx];
-      if (bm) state.biome = bm;
+      if (bm) {
+        state.biome = bm;
+        Sound.setBiome(bm.id);
+      }
       showBanner(evt.banner || (bm && bm.banner) || '', 'biome');
     } else if (evt.t === 'banner') {
       showBanner(evt.msg || '', evt.kind || '');
@@ -7030,20 +6911,15 @@
     } else if (evt.t === 'evo_cutin' && evt.id === state.localPlayerId) {
       const evoDef = EVO_MAP[evt.evoId];
       if (evoDef) {
-        const localP = getLocalPlayer(state);
-        const ocObj = evt.rt ? { route: evt.rt, elem: evt.el || null } : null;
-        if (localP && ocObj) {
-          if (!localP.overclocks) localP.overclocks = {};
-          localP.overclocks[evoDef.weapon] = ocObj;
-          state.overclocks = localP.overclocks;
-        }
         saveData.discoveredEvos[evoDef.id] = true;
         persistSave();
         Sound.play('evolution');
-        triggerEvoCutin(evoDef, false, ocObj);
-        tryUnlockCharacter('arcmage', '최초 무기 진화');
+        triggerEvoCutin(evoDef, false);
       }
     } else if (evt.t === 'lu_open') {
+      closePauseIfOpen();
+      clearActiveInputs();
+      localModalLocked = false;
       state.mode = 'coop_levelup';
       state.level = evt.lv || state.level;
       const mine = evt.byP && evt.byP[state.localPlayerId];
@@ -7054,11 +6930,11 @@
           localP.banishes = mine.b;
           if (mine.upg) { localP.upgrades = { ...mine.upg }; state.upgrades = localP.upgrades; }
           if (mine.evo) { localP.evolutions = { ...mine.evo }; state.evolutions = localP.evolutions; }
-          if (mine.oc) { localP.overclocks = { ...mine.oc }; state.overclocks = localP.overclocks; }
           if (mine.mb) { localP.maxBonuses = { ...mine.mb }; state.maxBonuses = localP.maxBonuses; }
+          Combat.bindPlayerContext(state, localP);
+          Combat.recomputeStats(state, localP);
           if (mine.ws && localP.stats) localP.stats.weaponSlots = mine.ws;
           if (mine.ps && localP.stats) localP.stats.passiveSlots = mine.ps;
-          Combat.bindPlayerContext(state, localP);
         }
         state.rerolls = mine.r;
         state.banishes = mine.b;
@@ -7071,6 +6947,8 @@
       renderLevelUpCards();
       ui.levelupOverlay.classList.remove('hidden');
     } else if (evt.t === 'lu_cards' && evt.id === state.localPlayerId) {
+      const localP = getLocalPlayer(state);
+      if (localP) { localP.rerolls = evt.r; localP.banishes = evt.b; }
       state.rerolls = evt.r;
       state.banishes = evt.b;
       state.banishMode = false;
@@ -7078,16 +6956,35 @@
       Sound.play('shoot');
       renderLevelUpCards();
     } else if (evt.t === 'lu_stat') {
-      const localDone = !!(ui.cardContainer && ui.cardContainer.querySelector('button:disabled'));
-      updateCoopPickStatusBanner(ui.coopLevelupStatus, evt.done, evt.total, evt.sec, localDone);
-    } else if (evt.t === 'lu_done') {
+      updateCoopPickStatusBanner(ui.coopLevelupStatus, evt.done, evt.total, evt.sec, localModalLocked);
+    } else if (evt.t === 'lu_done' || evt.t === 'rel_done') {
+      if (evt.byP && evt.byP[state.localPlayerId]) {
+        const sync = evt.byP[state.localPlayerId];
+        const localP = getLocalPlayer(state);
+        if (localP) {
+          if (sync.upg) { localP.upgrades = { ...sync.upg }; state.upgrades = localP.upgrades; }
+          if (sync.evo) { localP.evolutions = { ...sync.evo }; state.evolutions = localP.evolutions; }
+          if (sync.rel) { localP.relics = { ...sync.rel }; state.relics = localP.relics; }
+          if (sync.mb) { localP.maxBonuses = { ...sync.mb }; state.maxBonuses = localP.maxBonuses; }
+          if (sync.r !== undefined) { localP.rerolls = sync.r; state.rerolls = sync.r; }
+          if (sync.b !== undefined) { localP.banishes = sync.b; state.banishes = sync.b; }
+          if (sync.gs !== undefined) { localP.goldenSupplyCount = sync.gs; state.goldenSupplyCount = sync.gs; }
+          if (sync.rev !== undefined) localP.revives = sync.rev;
+          Combat.bindPlayerContext(state, localP);
+          Combat.recomputeStats(state, localP);
+        }
+      }
       ui.levelupOverlay.classList.add('hidden');
+      ui.relicOverlay.classList.add('hidden');
       currentCards = [];
+      currentRelics = [];
+      localModalLocked = false;
       state.mode = 'playing';
-      const localP = getLocalPlayer(state);
-      if (localP) Combat.recomputeStats(state, localP);
       updateHud();
     } else if (evt.t === 'rel_open') {
+      closePauseIfOpen();
+      clearActiveInputs();
+      localModalLocked = false;
       state.mode = 'coop_relic';
       const mine = evt.byP && evt.byP[state.localPlayerId];
       if (mine) {
@@ -7103,15 +7000,7 @@
       renderRelicCards();
       ui.relicOverlay.classList.remove('hidden');
     } else if (evt.t === 'rel_stat') {
-      const localDone = !!(ui.relicContainer && ui.relicContainer.querySelector('button:disabled'));
-      updateCoopPickStatusBanner(ui.coopRelicStatus, evt.done, evt.total, evt.sec, localDone);
-    } else if (evt.t === 'rel_done') {
-      ui.relicOverlay.classList.add('hidden');
-      currentRelics = [];
-      state.mode = 'playing';
-      const localP = getLocalPlayer(state);
-      if (localP) Combat.recomputeStats(state, localP);
-      updateHud();
+      updateCoopPickStatusBanner(ui.coopRelicStatus, evt.done, evt.total, evt.sec, localModalLocked);
     } else if (evt.t === 'end_vic' || evt.t === 'end_over') {
       state.stage = evt.stage || state.stage;
       state.biome = getBiomeForStage(state.stage);
@@ -7211,11 +7100,13 @@
   function updateCoopClient(rawDt, nowMs) {
     if (!state || !Net) return;
 
-    if (state.mode === 'playing') {
-      const mv = getMoveInput();
-      Net.sendInput(mv.dx, mv.dy, null);
-      Net.stepClientInterpolation(state, rawDt, mv);
+    if (state.mode !== 'playing') {
+      updateHud();
+      return;
     }
+    const mv = getMoveInput();
+    Net.sendInput(mv.dx, mv.dy, null);
+    Net.stepClientInterpolation(state, rawDt, mv);
 
     if (state.screenFlash) {
       state.screenFlash.alpha -= rawDt * 1.4;
@@ -7607,8 +7498,9 @@
     ui.btnNetConfigClose.addEventListener('click', () => ui.netConfigOverlay.classList.add('hidden'));
   }
 
-  // v6.993 모바일 앱 전환·새로고침·종료 시 진행 중인 런 최고 기록 즉시 영구 저장
+  // 모바일 앱 전환·새로고침·종료 시 입력 초기화 및 진행 중인 런 최고 기록 영구 저장
   const flushBestOnExit = () => {
+    clearActiveInputs();
     if (state) updateBestRecord(state);
   };
   window.addEventListener('pagehide', flushBestOnExit);
@@ -7622,11 +7514,22 @@
   renderLobby();
 
   let lastTime = performance.now();
+  let lobbyRenderedOnce = false;
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
 
-    if (state && state.isCoop && !state.isHost) {
+    if (!state) {
+      if (!lobbyRenderedOnce) {
+        lobbyRenderedOnce = true;
+        render();
+      }
+      requestAnimationFrame(loop);
+      return;
+    }
+    lobbyRenderedOnce = false;
+
+    if (state.isCoop && !state.isHost) {
       updateCoopClient(dt, now);
     } else {
       update(dt);

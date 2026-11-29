@@ -31,9 +31,9 @@ window.NetClient = (() => {
   const EMPTY_STATUS = Object.freeze({});
   const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-  const FX_TYPES = ['explosion', 'shockwave', 'frost', 'slam', 'ring', 'thunder', 'slash', 'flame_cone', 'frost_beam', 'lightning', 'nova', 'frost_cone', 'quake_line', 'meteor_drop', 'blood_spike'];
+  const FX_TYPES = ['explosion', 'shockwave', 'frost', 'slam', 'ring', 'thunder', 'slash', 'flame_cone', 'frost_beam', 'lightning', 'nova', 'frost_cone', 'quake_line', 'meteor_drop', 'blood_spike', 'whip_lash'];
   const FX_IDX = Object.fromEntries(FX_TYPES.map((k, i) => [k, i]));
-  const FX_COLORS = ['#00f0ff', '#ffd166', '#ff9f1c', '#fb923c', '#ff2a85', '#67e8f9', '#a5f3fc', '#38bdf8', '#4ade80', '#a3e635', '#c084fc', '#f0abfc', '#fde047', '#f472b6', '#ff3b5c', '#e879f9', '#ff6ba9', '#fef08a', '#facc15', '#7dd3fc', '#84cc16', '#34d399'];
+  const FX_COLORS = ['#00f0ff', '#ffd166', '#ff9f1c', '#fb923c', '#ff2a85', '#67e8f9', '#a5f3fc', '#38bdf8', '#4ade80', '#a3e635', '#c084fc', '#f0abfc', '#fde047', '#f472b6', '#ff3b5c', '#e879f9', '#ff6ba9', '#fef08a', '#facc15', '#7dd3fc', '#84cc16', '#34d399', '#e11d48', '#fb7185', '#fda4af'];
   const FX_COL_IDX = Object.fromEntries(FX_COLORS.map((k, i) => [k, i]));
 
   // 빠른 역조회 인덱스 맵
@@ -527,7 +527,11 @@ window.NetClient = (() => {
 
       let settled = false;
       const timeout = setTimeout(() => {
-        if (!settled) { settled = true; resolve(false); }
+        if (!settled) {
+          settled = true;
+          try { ch.unsubscribe(); } catch { /* ignore */ }
+          resolve(false);
+        }
       }, 6000);
 
       ch.subscribe(async (status) => {
@@ -541,12 +545,16 @@ window.NetClient = (() => {
             settled = true;
             clearTimeout(timeout);
             supaChannel = ch;
+            window.addEventListener('beforeunload', handleBeforeUnload);
             resolve(true);
+          } else {
+            try { ch.unsubscribe(); } catch { /* ignore */ }
           }
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           if (!settled) {
             settled = true;
             clearTimeout(timeout);
+            try { ch.unsubscribe(); } catch { /* ignore */ }
             resolve(false);
           }
         }
@@ -716,7 +724,7 @@ window.NetClient = (() => {
 
     if (eff.type === 'slash' || eff.type === 'flame_cone' || eff.type === 'frost_cone') {
       pendingFxQueue.push([tIdx, Math.round(eff.x), Math.round(eff.y), Math.round(eff.r || 80), Math.round((eff.angle || 0) * 100), Math.round((eff.arc || 0.7) * 100), ownerId, colIdx, eff.isEvo ? 1 : 0]);
-    } else if (eff.type === 'frost_beam' || eff.type === 'quake_line') {
+    } else if (eff.type === 'frost_beam' || eff.type === 'quake_line' || eff.type === 'whip_lash') {
       pendingFxQueue.push([tIdx, Math.round(eff.x1), Math.round(eff.y1), Math.round(eff.x2), Math.round(eff.y2), ownerId, colIdx, eff.isEvo ? 1 : 0, Math.round(eff.r || 26)]);
     } else if (eff.type === 'meteor_drop') {
       pendingFxQueue.push([tIdx, Math.round(eff.x || 0), Math.round(eff.y || 0), Math.round(eff.r || 80), ownerId, colIdx, eff.isEvo ? 1 : 0]);
@@ -752,8 +760,8 @@ window.NetClient = (() => {
         life, maxLife: life, _localOnly: true
       };
     }
-    if (type === 'frost_beam' || type === 'quake_line') {
-      const life = type === 'quake_line' ? 0.38 : 0.18;
+    if (type === 'frost_beam' || type === 'quake_line' || type === 'whip_lash') {
+      const life = type === 'quake_line' ? 0.38 : (type === 'whip_lash' ? 0.22 : 0.18);
       return {
         type, x1: row[1], y1: row[2], x2: row[3], y2: row[4],
         ownerId: row[5], color: FX_COLORS[row[6]] || '#67e8f9', isEvo: !!row[7],
@@ -805,16 +813,32 @@ window.NetClient = (() => {
     return m;
   }
 
-  function decodeStatusMask(mask) {
+  // 64가지 상태이상 비트마스크 사전 동결 캐시 (클라이언트 Zero-GC)
+  const STATUS_MASK_CACHE = Array.from({ length: 64 }, (_, mask) => {
     if (!mask) return EMPTY_STATUS;
     const st = {};
-    if (mask & 1) st.burn = { time: 1 };
-    if (mask & 2) st.poison = { time: 1, stacks: 1 };
-    if (mask & 4) st.shock = { time: 1 };
+    if (mask & 1) st.burn = Object.freeze({ time: 1 });
+    if (mask & 2) st.poison = Object.freeze({ time: 1, stacks: 1 });
+    if (mask & 4) st.shock = Object.freeze({ time: 1 });
     if (mask & 8) st.slow = 1;
     if (mask & 16) st.stun = 1;
-    if (mask & 32) st.mark = { time: 1, bonus: 0.25 };
-    return st;
+    if (mask & 32) st.mark = Object.freeze({ time: 1, bonus: 0.25 });
+    return Object.freeze(st);
+  });
+
+  function decodeStatusMask(mask) {
+    return STATUS_MASK_CACHE[mask & 63] || EMPTY_STATUS;
+  }
+
+  function minDistSqToPlayers(x, y, activePlayers) {
+    let best = Infinity;
+    for (let i = 0; i < activePlayers.length; i++) {
+      const dx = x - activePlayers[i].x;
+      const dy = y - activePlayers[i].y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < best) best = d2;
+    }
+    return best;
   }
 
   function packSnapshot(state) {
@@ -822,6 +846,7 @@ window.NetClient = (() => {
     const packNow = performance.now();
     const comboRatio = clamp((state.combo ? state.combo.count : 0) / (CONFIG.COMBO_MAX || 50), 0, 1);
     const comboSpd = 1 + comboRatio * (CONFIG.COMBO_MAX_SPD || 0.15);
+    const activePlayers = state.players.filter(p => p && !p.disconnected && !p.eliminated);
     const pl = state.players.map(p => {
       let flags = 0;
       if (p.shieldReady) flags |= 1;
@@ -833,10 +858,14 @@ window.NetClient = (() => {
       const ackTime = p.lastInputCt
         ? p.lastInputCt + Math.min(450, Math.max(0, Math.round(packNow - (p.lastInputRecvAt || packNow))))
         : 0;
-      const effMoveSpd = ((p.stats && p.stats.moveSpeed) || CONFIG.PLAYER_BASE_SPEED)
-        * ((p.skillSpeedTimer || 0) > 0 ? 1.35 : 1.0)
-        * ((p.overdriveBurstTimer || 0) > 0 ? 1.25 : 1.0)
-        * comboSpd;
+      const baseSpd = ((p.stats && p.stats.moveSpeed) || CONFIG.PLAYER_BASE_SPEED);
+      const effMoveSpd = (p.skillDashTimer || 0) > 0
+        ? Math.max(540, baseSpd * 2.45)
+        : baseSpd
+          * ((p.skillSpeedTimer || 0) > 0 ? 1.35 : 1.0)
+          * ((p.coilSpeedTimer || 0) > 0 ? 1.18 : 1.0)
+          * ((p.overdriveBurstTimer || 0) > 0 ? 1.25 : 1.0)
+          * comboSpd;
       return [
         p.id,
         Math.round(p.x),
@@ -859,11 +888,24 @@ window.NetClient = (() => {
       ];
     });
 
+    // 거리 우선순위 기반 적 패킹 (160기 초과 시 플레이어 근처 적·보스·엘리트 우선 포함)
     let bossObj = null;
     const en = [];
     const maxEn = 160;
-    for (let i = 0; i < state.enemies.length; i++) {
-      const e = state.enemies[i];
+    let enemyList = state.enemies;
+    if (enemyList.length > maxEn && activePlayers.length > 0) {
+      const scored = [];
+      for (let i = 0; i < enemyList.length; i++) {
+        const e = enemyList[i];
+        if (e.dead) continue;
+        const prio = e.isBoss ? -2e9 : (e.isElite ? -1e9 : minDistSqToPlayers(e.x, e.y, activePlayers));
+        scored.push({ e, prio });
+      }
+      scored.sort((a, b) => a.prio - b.prio);
+      enemyList = scored.slice(0, maxEn).map(s => s.e);
+    }
+    for (let i = 0; i < enemyList.length; i++) {
+      const e = enemyList[i];
       if (e.dead) continue;
       if (en.length >= maxEn && !e.isBoss && !e.isElite) continue;
       let eFlags = 0;
@@ -873,7 +915,7 @@ window.NetClient = (() => {
       if (e.isDecoy) eFlags |= 8;
       if (e.hitFlash > 0) eFlags |= 16;
       if ((e.chargeWindup || 0) > 0) eFlags |= 32;
-      en.push([
+      const row = [
         e.eid || (i + 1),
         ENEMY_IDX[e.type] ?? 0,
         Math.round(e.x),
@@ -883,7 +925,9 @@ window.NetClient = (() => {
         encodeStatusMask(e.status),
         eFlags,
         Math.round(e.r)
-      ]);
+      ];
+      if ((e.chargeWindup || 0) > 0) row.push(Math.round((e.chargeAngle || 0) * 100));
+      en.push(row);
       if (e.isBoss) {
         bossObj = {
           eid: e.eid || (i + 1),
@@ -904,7 +948,7 @@ window.NetClient = (() => {
       }
     }
 
-    // v6.2: 플레이어별 균등 탄환 슬롯 보장 (P1 폭딜 시에도 P2/P3 탄환 누락 방지)
+    // 플레이어별 균등 탄환 슬롯 보장 (P1 폭딜 시에도 P2/P3 탄환 누락 방지)
     const bl = [];
     const maxBl = 100;
     const activeCount = Math.max(1, state.players.filter(p => p && !p.disconnected).length);
@@ -940,10 +984,18 @@ window.NetClient = (() => {
       ]);
     }
 
+    // 거리 우선순위 기반 적 탄환 패킹 (참가자 코앞 탄막 누락 방지)
     const eb = [];
-    const maxEb = Math.min(state.eBullets.length, 140);
-    for (let i = 0; i < maxEb; i++) {
-      const b = state.eBullets[i];
+    const maxEb = 140;
+    let ebList = state.eBullets;
+    if (ebList.length > maxEb && activePlayers.length > 0) {
+      const scored = ebList.map(b => ({ b, d2: minDistSqToPlayers(b.x, b.y, activePlayers) }));
+      scored.sort((a, b) => a.d2 - b.d2);
+      ebList = scored.slice(0, maxEb).map(s => s.b);
+    }
+    const ebLen = Math.min(ebList.length, maxEb);
+    for (let i = 0; i < ebLen; i++) {
+      const b = ebList[i];
       eb.push([
         Math.round(b.x), Math.round(b.y),
         Math.round(b.vx), Math.round(b.vy),
@@ -981,9 +1033,7 @@ window.NetClient = (() => {
       for (const orb of (p.orbitals || [])) sm.push([Math.round(orb.x), Math.round(orb.y), SUMMON_IDX.orbital, p.id, orb.isEvo ? 1 : 0, Math.round((orb.angle || 0) * 10), Math.round(orb.r)]);
       for (const py of (p.pylons || [])) sm.push([Math.round(py.x), Math.round(py.y), SUMMON_IDX.pylon, p.id, p.evolutions.evo_fortress ? 1 : 0, Math.round(py.linkR || 260), Math.round(py.r || 10)]);
     }
-    for (const sp of (state.spiders || [])) sm.push([Math.round(sp.x), Math.round(sp.y), SUMMON_IDX.spider, sp.ownerId ?? 0, sp.isEvo ? 1 : 0, Math.round(sp.r || 8)]);
     for (const tr of (state.turrets || [])) sm.push([Math.round(tr.x), Math.round(tr.y), SUMMON_IDX.turret, tr.ownerId ?? 0, tr.isEvo ? 1 : 0, 0]);
-    for (const m of (state.mines || [])) sm.push([Math.round(m.x), Math.round(m.y), SUMMON_IDX.mine, m.ownerId ?? 0, m.isEvo ? 1 : 0, Math.round(m.r || 9), m.armedTimer > 0 ? 1 : 0]);
 
     const bm = [];
     for (const b of (state.beams || [])) {
@@ -994,20 +1044,8 @@ window.NetClient = (() => {
       ]);
     }
 
-    const fo = state.fieldObjects.map(f => [
-      FO_IDX[f.type] ?? 0, Math.round(f.x), Math.round(f.y),
-      Math.round(f.progress * 10), Math.round(f.required * 10)
-    ]);
-    const ch = state.chests.map(c => [Math.round(c.x), Math.round(c.y)]);
-    const pk = state.pickups.map(p => [Math.round(p.x), Math.round(p.y), PK_IDX[p.type] ?? 0]);
-
-    const gm = [];
-    const maxGm = Math.min(state.gems.length, 80);
-    for (let i = 0; i < maxGm; i++) {
-      const g = state.gems[i];
-      const tier = g.color === '#ffd166' ? 2 : (g.color === '#f472b6' ? 1 : 0);
-      gm.push([Math.round(g.x), Math.round(g.y), tier]);
-    }
+    const nextSeq = ++snapSeq;
+    const includeLowFreq = (nextSeq % 3 === 1);
 
     const hz = [];
     for (const h of (state.bossHazards || [])) {
@@ -1023,7 +1061,7 @@ window.NetClient = (() => {
     }
 
     const snap = {
-      seq: ++snapSeq,
+      seq: nextSeq,
       t: Math.round(state.elapsed * 10),
       st: state.stage,
       lv: state.level,
@@ -1036,8 +1074,34 @@ window.NetClient = (() => {
       fv: [Math.round(state.fever ? state.fever.gauge : 0), Math.round((state.fever ? state.fever.active : 0) * 10)],
       pl, en, bs: bossObj,
       ba: state.bossArena && state.bossArena.active ? [Math.round(state.bossArena.x), Math.round(state.bossArena.y), Math.round(state.bossArena.r)] : null,
-      bl, eb, zn, sm, bm, fo, ch, pk, gm, hz
+      bl, eb, zn, sm, bm, hz
     };
+
+    // 저빈도 정적/픽업 엔티티는 ~6Hz(매 3스냅샷) 전송으로 대역폭 절감
+    if (includeLowFreq) {
+      snap.fo = state.fieldObjects.map(f => [
+        FO_IDX[f.type] ?? 0, Math.round(f.x), Math.round(f.y),
+        Math.round(f.progress * 10), Math.round(f.required * 10)
+      ]);
+      snap.ch = state.chests.map(c => [Math.round(c.x), Math.round(c.y)]);
+      snap.pk = state.pickups.map(p => [Math.round(p.x), Math.round(p.y), PK_IDX[p.type] ?? 0]);
+      const gm = [];
+      const maxGm = 80;
+      let gemList = state.gems;
+      if (gemList.length > maxGm && activePlayers.length > 0) {
+        const scored = gemList.map(g => ({ g, d2: minDistSqToPlayers(g.x, g.y, activePlayers) }));
+        scored.sort((a, b) => a.d2 - b.d2);
+        gemList = scored.slice(0, maxGm).map(s => s.g);
+      }
+      const gmLen = Math.min(gemList.length, maxGm);
+      for (let i = 0; i < gmLen; i++) {
+        const g = gemList[i];
+        const tier = g.color === '#ffd166' ? 2 : (g.color === '#f472b6' ? 1 : 0);
+        gm.push([Math.round(g.x), Math.round(g.y), tier]);
+      }
+      snap.gm = gm;
+    }
+
     if (pendingFxQueue.length > 0) snap.fx = pendingFxQueue.splice(0, 10);
     if (pendingReactQueue.length > 0) snap.rx = pendingReactQueue.splice(0, 6);
     return snap;
@@ -1182,7 +1246,7 @@ window.NetClient = (() => {
           hitFlash: (eFlags & 16) ? 0.1 : 0,
           hitScale: 1,
           chargeWindup: (eFlags & 32) ? 0.3 : 0,
-          chargeAngle: 0,
+          chargeAngle: row[9] !== undefined ? row[9] / 100 : 0,
           status: decodeStatusMask(row[6]),
           name: isBoss && bossMeta ? bossMeta.nm : def.name,
           isFinal: !!(isBoss && bossMeta && bossMeta.fn),
@@ -1218,6 +1282,7 @@ window.NetClient = (() => {
         }
         eObj.hitFlash = (eFlags & 16) ? 0.1 : 0;
         eObj.chargeWindup = (eFlags & 32) ? 0.3 : 0;
+        if (row[9] !== undefined) eObj.chargeAngle = row[9] / 100;
         eObj.status = decodeStatusMask(row[6]);
         if (isBoss && bossMeta && bossMeta.sat !== null) {
           eObj._satA = bossMeta.sat / 100;
@@ -1241,8 +1306,11 @@ window.NetClient = (() => {
     state.enemies = nextEnemies;
     state.bossArena = snap.ba ? { x: snap.ba[0], y: snap.ba[1], r: snap.ba[2], active: true } : null;
 
-    // 3) 투사체 스냅샷 1회 파싱 (매 60fps는 위치 덧셈만 수행)
-    state.bullets = (snap.bl || []).map(r => {
+    // 3) 투사체 인플레이스 재사용 파싱 (Zero-GC · 매 60fps는 위치 덧셈만 수행)
+    const blRows = snap.bl || [];
+    const blArr = state.bullets;
+    for (let i = 0; i < blRows.length; i++) {
+      const r = blRows[i];
       const kind = NET_TABLES.bulletKinds[r[5]] || 'pulse';
       const isEvo = !!r[7];
       const color = kind === 'drone' ? (isEvo ? '#ffd166' : '#c084fc')
@@ -1252,13 +1320,23 @@ window.NetClient = (() => {
         : (kind === 'photon_arrow' ? (isEvo ? '#67e8f9' : '#34d399')
         : (kind === 'blood_wave' ? '#f43f5e'
         : (kind === 'rail' ? (isEvo ? '#fff5cc' : '#fde047') : (BULLET_COLOR_MAP[kind] || '#00f0ff')))))));
-      return { x: r[0], y: r[1], vx: r[2], vy: r[3], r: r[4] / 10, kind, ownerId: r[6], isEvo, color };
-    });
+      let obj = blArr[i];
+      if (!obj) { obj = {}; blArr[i] = obj; }
+      obj.x = r[0]; obj.y = r[1]; obj.vx = r[2]; obj.vy = r[3];
+      obj.r = r[4] / 10; obj.kind = kind; obj.ownerId = r[6]; obj.isEvo = isEvo; obj.color = color;
+    }
+    blArr.length = blRows.length;
 
-    state.eBullets = (snap.eb || []).map(r => ({
-      x: r[0], y: r[1], vx: r[2], vy: r[3], r: r[4] / 10,
-      color: NET_TABLES.ebColors[r[5]] || '#ff2a85'
-    }));
+    const ebRows = snap.eb || [];
+    const ebArr = state.eBullets;
+    for (let i = 0; i < ebRows.length; i++) {
+      const r = ebRows[i];
+      let obj = ebArr[i];
+      if (!obj) { obj = {}; ebArr[i] = obj; }
+      obj.x = r[0]; obj.y = r[1]; obj.vx = r[2]; obj.vy = r[3];
+      obj.r = r[4] / 10; obj.color = NET_TABLES.ebColors[r[5]] || '#ff2a85';
+    }
+    ebArr.length = ebRows.length;
 
     // 4) 장판 & 블랙홀
     state.zones.length = 0;
@@ -1273,9 +1351,7 @@ window.NetClient = (() => {
     }
 
     // 5) 소환수 & 설치물
-    state.spiders.length = 0;
     state.turrets.length = 0;
-    state.mines.length = 0;
     for (const r of (snap.sm || [])) {
       const sType = NET_TABLES.summonTypes[r[2]];
       const ownerId = r[3];
@@ -1294,29 +1370,46 @@ window.NetClient = (() => {
       else if (sType === 'clone' && owner) owner.clones.push({ x: r[0], y: r[1], isEvo, ownerId });
       else if (sType === 'orbital' && owner) owner.orbitals.push({ x: r[0], y: r[1], angle: (r[5] || 0) / 10, r: r[6] || 9, isEvo, ownerId });
       else if (sType === 'pylon' && owner) owner.pylons.push({ x: r[0], y: r[1], linkR: r[5] || 260, r: r[6] || 10, isEvo, ownerId });
-      else if (sType === 'spider') state.spiders.push({ x: r[0], y: r[1], r: r[5] || 8, isEvo, ownerId });
       else if (sType === 'turret') state.turrets.push({ x: r[0], y: r[1], isEvo, ownerId });
-      else if (sType === 'mine') state.mines.push({ x: r[0], y: r[1], r: r[5] || 9, armedTimer: r[6] ? 0.5 : 0, isEvo, ownerId });
     }
 
-    state.beams = (snap.bm || []).map(r => ({
-      x1: r[0], y1: r[1], x2: r[2], y2: r[3],
-      width: r[4], life: r[5] / 10, maxLife: Math.max(0.1, r[6] / 10),
-      ownerId: r[7], isEvo: !!r[8]
-    }));
+    const bmRows = snap.bm || [];
+    const bmArr = state.beams;
+    for (let i = 0; i < bmRows.length; i++) {
+      const r = bmRows[i];
+      let obj = bmArr[i];
+      if (!obj) { obj = {}; bmArr[i] = obj; }
+      obj.x1 = r[0]; obj.y1 = r[1]; obj.x2 = r[2]; obj.y2 = r[3];
+      obj.width = r[4]; obj.life = r[5] / 10; obj.maxLife = Math.max(0.1, r[6] / 10);
+      obj.ownerId = r[7]; obj.isEvo = !!r[8];
+    }
+    bmArr.length = bmRows.length;
 
-    state.fieldObjects = (snap.fo || []).map(r => ({
-      type: NET_TABLES.fieldObjTypes[r[0]] || 'supply_pod',
-      x: r[1], y: r[2], r: 56, progress: r[3] / 10, required: Math.max(0.1, r[4] / 10)
-    }));
-
-    state.chests = (snap.ch || []).map(r => ({ x: r[0], y: r[1], r: 17, bob: state.elapsed * 5 }));
-    state.pickups = (snap.pk || []).map(r => ({ x: r[0], y: r[1], r: 10, type: NET_TABLES.pickupTypes[r[2]] || 'heal' }));
-    state.gems = (snap.gm || []).map(r => ({
-      x: r[0], y: r[1],
-      r: r[2] > 0 ? 6 : 4.5,
-      color: r[2] === 2 ? '#ffd166' : (r[2] === 1 ? '#f472b6' : '#00f0ff')
-    }));
+    if (snap.fo !== undefined) {
+      state.fieldObjects = snap.fo.map(r => ({
+        type: NET_TABLES.fieldObjTypes[r[0]] || 'supply_pod',
+        x: r[1], y: r[2], r: 56, progress: r[3] / 10, required: Math.max(0.1, r[4] / 10)
+      }));
+    }
+    if (snap.ch !== undefined) {
+      state.chests = snap.ch.map(r => ({ x: r[0], y: r[1], r: 17, bob: state.elapsed * 5 }));
+    }
+    if (snap.pk !== undefined) {
+      state.pickups = snap.pk.map(r => ({ x: r[0], y: r[1], r: 10, type: NET_TABLES.pickupTypes[r[2]] || 'heal' }));
+    }
+    if (snap.gm !== undefined) {
+      const gmRows = snap.gm;
+      const gmArr = state.gems;
+      for (let i = 0; i < gmRows.length; i++) {
+        const r = gmRows[i];
+        let obj = gmArr[i];
+        if (!obj) { obj = {}; gmArr[i] = obj; }
+        obj.x = r[0]; obj.y = r[1];
+        obj.r = r[2] > 0 ? 6 : 4.5;
+        obj.color = r[2] === 2 ? '#ffd166' : (r[2] === 1 ? '#f472b6' : '#00f0ff');
+      }
+      gmArr.length = gmRows.length;
+    }
 
     state.bossHazards.length = 0;
     state.biomeHazards.length = 0;
@@ -1441,11 +1534,12 @@ window.NetClient = (() => {
         e.x += dx * kOther;
         e.y += dy * kOther;
       }
-      if (e.hasSatellites && e.satellites.length === 4) {
-        e._satA = (e._satA || 0) + dt * 2.1;
+      if (e.hasSatellites && e.satellites && e.satellites.length > 0) {
+        const satCount = e.satellites.length;
+        e._satA = (e._satA || 0) + dt * ((e.phase || 1) >= 3 ? 2.85 : 2.1);
         const satR = e.r + 48;
-        for (let k = 0; k < 4; k++) {
-          const a = e._satA + (Math.PI * 2 * k) / 4;
+        for (let k = 0; k < satCount; k++) {
+          const a = e._satA + (Math.PI * 2 * k) / satCount;
           e.satellites[k].x = e.x + Math.cos(a) * satR;
           e.satellites[k].y = e.y + Math.sin(a) * satR;
         }

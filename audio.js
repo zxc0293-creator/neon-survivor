@@ -164,7 +164,7 @@ window.SoundEngine = (() => {
         noiseBuffer = createNoiseBuffer(ctx);
       }
 
-      if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+      if (ctx && (ctx.state === 'suspended' || ctx.state === 'interrupted') && typeof ctx.resume === 'function') {
         const res = ctx.resume();
         if (res && typeof res.catch === 'function') res.catch(() => {});
       }
@@ -173,97 +173,111 @@ window.SoundEngine = (() => {
     }
   }
 
-  // 모바일 앱 전환 / 화면 꺼짐 시 백그라운드 끊김 방지
+  // 모바일/협동 참가자 최초 제스처 AudioContext 자동 잠금 해제
+  const unlockAudioOnGesture = () => {
+    init();
+    if (ctx && ctx.state === 'running') {
+      window.removeEventListener('pointerdown', unlockAudioOnGesture, true);
+      window.removeEventListener('keydown', unlockAudioOnGesture, true);
+    }
+  };
+  window.addEventListener('pointerdown', unlockAudioOnGesture, true);
+  window.addEventListener('keydown', unlockAudioOnGesture, true);
+
+  // 모바일 앱 전환 / 화면 꺼짐 시 백그라운드 끊김 및 iOS 'interrupted' 복구
   document.addEventListener('visibilitychange', () => {
     if (!ctx) return;
     if (document.hidden) {
       if (ctx.state === 'running') ctx.suspend().catch(() => {});
     } else if (bgmActive || sfxEnabled) {
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume().catch(() => {});
     }
   });
 
   // =========================================================
-  // HUD 자동 동기화 (engine.js 수정 없이 바이옴·피버 실시간 감지 · DOM 캐싱)
+  // 기본 신스 & 드럼 합성 헬퍼 (전역 동시 발음 수 캡 + onended 노드 해제)
   // =========================================================
-  let cachedBiomePill = null;
-  let cachedFeverWrap = null;
-  function syncEnvironmentFromHud() {
-    if (!cachedBiomePill) cachedBiomePill = document.getElementById('biomePill');
-    if (cachedBiomePill && cachedBiomePill.textContent) {
-      const t = cachedBiomePill.textContent;
-      if (t.includes('빙결')) currentBiome = 'cryo_sector';
-      else if (t.includes('발전소')) currentBiome = 'volt_foundry';
-      else if (t.includes('늪지')) currentBiome = 'toxic_mire';
-      else if (t.includes('심연')) currentBiome = 'void_eclipse';
-      else currentBiome = 'neon_grid';
-    }
-    if (!cachedFeverWrap) cachedFeverWrap = document.getElementById('feverWrap');
-    feverActive = !!(cachedFeverWrap && cachedFeverWrap.classList.contains('active'));
-  }
+  let activeVoices = 0;
+  const MAX_VOICES = 24;
 
-  // =========================================================
-  // 기본 신스 & 드럼 합성 헬퍼
-  // =========================================================
   function playTone(freq, type, startTime, duration, volume, dest, opts = {}) {
-    if (!ctx || !dest || freq <= 0) return;
+    if (!ctx || !dest || freq <= 0 || activeVoices >= MAX_VOICES) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, startTime);
 
+    const safeDur = Math.max(0.012, duration);
     if (opts.endFreq) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.endFreq), startTime + duration);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.endFreq), startTime + safeDur);
     }
 
+    let filter = null;
     let node = osc;
     if (opts.cutoff) {
-      const filter = ctx.createBiquadFilter();
+      filter = ctx.createBiquadFilter();
       filter.type = opts.filterType || 'lowpass';
       filter.frequency.setValueAtTime(opts.cutoff, startTime);
       if (opts.q) filter.Q.setValueAtTime(opts.q, startTime);
       if (opts.endCutoff) {
-        filter.frequency.exponentialRampToValueAtTime(Math.max(80, opts.endCutoff), startTime + duration);
+        filter.frequency.exponentialRampToValueAtTime(Math.max(80, opts.endCutoff), startTime + safeDur);
       }
       osc.connect(filter);
       node = filter;
     }
 
-    const attack = opts.attack || 0.006;
+    const attack = Math.min(opts.attack || 0.006, safeDur * 0.45);
     gain.gain.setValueAtTime(0.0001, startTime);
     gain.gain.linearRampToValueAtTime(volume, startTime + attack);
-    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + safeDur);
 
     node.connect(gain);
     gain.connect(dest);
 
+    activeVoices++;
+    osc.onended = () => {
+      activeVoices = Math.max(0, activeVoices - 1);
+      try { osc.disconnect(); } catch {}
+      if (filter) { try { filter.disconnect(); } catch {} }
+      try { gain.disconnect(); } catch {}
+    };
+
     osc.start(startTime);
-    osc.stop(startTime + duration + 0.02);
+    osc.stop(startTime + safeDur + 0.02);
   }
 
   function playNoise(startTime, duration, volume, dest, opts = {}) {
-    if (!ctx || !noiseBuffer || !dest) return;
+    if (!ctx || !noiseBuffer || !dest || activeVoices >= MAX_VOICES) return;
     const src = ctx.createBufferSource();
     src.buffer = noiseBuffer;
 
+    const safeDur = Math.max(0.012, duration);
     const filter = ctx.createBiquadFilter();
     filter.type = opts.filterType || 'bandpass';
     filter.frequency.setValueAtTime(opts.freq || 1800, startTime);
     if (opts.endFreq) {
-      filter.frequency.exponentialRampToValueAtTime(Math.max(80, opts.endFreq), startTime + duration);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(80, opts.endFreq), startTime + safeDur);
     }
     if (opts.q) filter.Q.setValueAtTime(opts.q, startTime);
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(volume, startTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + safeDur);
 
     src.connect(filter);
     filter.connect(gain);
     gain.connect(dest);
 
+    activeVoices++;
+    src.onended = () => {
+      activeVoices = Math.max(0, activeVoices - 1);
+      try { src.disconnect(); } catch {}
+      try { filter.disconnect(); } catch {}
+      try { gain.disconnect(); } catch {}
+    };
+
     src.start(startTime);
-    src.stop(startTime + duration + 0.02);
+    src.stop(startTime + safeDur + 0.02);
   }
 
   // =========================================================
@@ -271,8 +285,6 @@ window.SoundEngine = (() => {
   // =========================================================
   function scheduleBgmStep() {
     if (!bgmActive || !bgmEnabled) return;
-
-    syncEnvironmentFromHud();
 
     const trackKey = bgmMode === 'boss' ? 'boss' : (TRACKS[currentBiome] ? currentBiome : 'neon_grid');
     const tr = TRACKS[trackKey];
@@ -393,6 +405,7 @@ window.SoundEngine = (() => {
   // =========================================================
   const THROTTLE_MS = {
     shoot: 45,
+    slash: 65,
     hit: 38,
     crit: 55,
     shatter: 55,
@@ -408,7 +421,7 @@ window.SoundEngine = (() => {
   function play(name) {
     if (!sfxEnabled) return;
     try {
-      if (!ctx) init();
+      if (!ctx || ctx.state === 'suspended' || ctx.state === 'interrupted') init();
       if (!ctx || ctx.state !== 'running') return;
 
       const nowMs = performance.now();
@@ -431,6 +444,13 @@ window.SoundEngine = (() => {
         playTone(680 * jitter, 'square', t, 0.065, 0.13, sfxGain, {
           endFreq: 210 * jitter, cutoff: 2600, attack: 0.002
         });
+        break;
+      }
+
+      case 'slash': {
+        // 크림슨 혈광 참격 / 사슬 / 선혈 가시 효과음
+        playNoise(t, 0.095, 0.22, sfxGain, { filterType: 'bandpass', freq: 2400 * jitter, endFreq: 680, q: 1.8 });
+        playTone(540 * jitter, 'sawtooth', t, 0.085, 0.15, sfxGain, { endFreq: 165, cutoff: 2200, attack: 0.002 });
         break;
       }
 

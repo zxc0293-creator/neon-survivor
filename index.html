@@ -99,7 +99,7 @@
 
     <!-- 우측 상단: 일시정지 버튼 1개 + 소형 레이더 미니맵 -->
     <div class="hud-right">
-      <button id="btnPause" class="pause-fab" title="일시정지 및 빌드 확인">⏸</button>
+      <button id="btnPause" type="button" class="pause-fab" title="일시정지 및 빌드 확인" aria-label="일시정지 및 빌드 확인">⏸</button>
       <div class="minimap-frame">
         <canvas id="minimapCanvas" width="88" height="88"></canvas>
       </div>
@@ -123,11 +123,11 @@
 
     <!-- 하단 모바일 터치 액티브 스킬 바 (로비에서 장착한 1개) -->
     <div class="skill-bar">
-      <button id="skillBtn0" class="skill-btn ready">
-        <div class="skill-cd-overlay" id="cdSkill0"></div>
+      <button id="skillBtn0" type="button" class="skill-btn ready">
+        <span class="skill-cd-overlay" id="cdSkill0"></span>
         <span class="skill-cd-text hidden" id="cdTextSkill0"></span>
         <span class="skill-icon" id="iconSkill0">💥</span>
-        <span class="skill-name" id="nameSkill0">전격 충격파</span>
+        <span class="skill-name" id="nameSkill0">전격 방벽</span>
         <span class="kbd-hint skill-kbd">SPACE</span>
       </button>
     </div>
@@ -547,12 +547,12 @@
     </div>
   </div>
 
-  <!-- Supabase JS v2 CDN + 게임 스크립트 (v6.995 캐시 무효화 쿼리) -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="data.js?v=6.995"></script>
-  <script src="audio.js?v=6.995"></script>
-  <script src="net.js?v=6.995"></script>
-  <script src="combat.js?v=6.995"></script>
-  <script src="engine.js?v=6.995"></script>
+  <!-- Supabase JS v2 CDN (defer로 오프라인/지연 시 로컬 게임 로딩 차단 방지) + 게임 스크립트 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <script src="data.js?v=6.995" defer></script>
+  <script src="audio.js?v=6.995" defer></script>
+  <script src="net.js?v=6.995" defer></script>
+  <script src="combat.js?v=6.995" defer></script>
+  <script src="engine.js?v=6.995" defer></script>
 </body>
 </html>
