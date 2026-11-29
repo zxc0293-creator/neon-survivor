@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.993 - Visual Polish & Co-op Engine (engine.js)
-   보스 적응형 장갑 & 다중 페이즈(60F 2페이즈 · 80F 히든 3페이즈 엔딩) /
-   네온 트레일 버그·화염 개편 / 최고점수 실시간 영구저장 / 혈광 낫·블러드 리퍼 리워크
+   NEON CORE SURVIVOR v6.995 - Visual Polish & Co-op Engine (engine.js)
+   「진화 3택 오버클럭」(패시브 조건 삭제 · 광역 A / 극딜 B / 원소 주입) /
+   6인 파일럿 × 6슬롯 컨셉 대개편 (신규 5무기·2패시브 + 리워크 진화)
    ========================================================= */
 
 (() => {
@@ -10,6 +10,7 @@
     CHARACTERS, CHAR_MAP, SKINS, SKIN_MAP, ACTIVE_SKILLS, SKILL_MAP,
     getBiomeForStage, CATEGORY_META, TAG_META,
     UPGRADES, UPGRADE_MAP, REACTIONS,
+    OVERCLOCK_DEFS, ELEMENT_INFUSE_META,
     EVOLUTIONS, EVO_MAP, CURSES, CURSE_MAP,
     RELICS, RELIC_MAP, GOLDEN_SUPPLY_RELIC,
     MAX_LEVEL_BONUSES,
@@ -277,12 +278,20 @@
       const mergedUnlocked = createDefaultUnlockedUpgrades();
       const mergedChars = createDefaultUnlockedChars();
 
-      // 구 반사탄(evo_prism) -> 솔라 플레어(evo_solar_flare) 세이브 승계
+      // 구 진화 ID -> v6.995 신규 진화 도감 자동 승계
+      const EVO_MIGRATION_MAP = {
+        evo_prism: 'evo_cyber_ricochet',
+        evo_solar_flare: 'evo_cyber_ricochet',
+        evo_hunter_mine: 'evo_death_magnum',
+        evo_astral_lash: 'evo_crimson_chains',
+        evo_supernova: 'evo_crimson_cataclysm',
+        evo_venom_swarm: 'evo_hemorrhage_domain'
+      };
       const cleanEvos = {};
       if (parsed.discoveredEvos && typeof parsed.discoveredEvos === 'object') {
         for (const [eid, known] of Object.entries(parsed.discoveredEvos)) {
           if (!known) continue;
-          const mappedEid = eid === 'evo_prism' ? 'evo_solar_flare' : eid;
+          const mappedEid = EVO_MIGRATION_MAP[eid] || eid;
           if (EVO_MAP[mappedEid]) cleanEvos[mappedEid] = true;
         }
       }
@@ -692,7 +701,6 @@
       for (const e of filteredEvos) {
         const known = !!saveData.discoveredEvos[e.id];
         const w = UPGRADE_MAP[e.weapon];
-        const p = UPGRADE_MAP[e.passive];
         const card = document.createElement('div');
         card.className = `codex-card ${known ? '' : 'unknown'}`;
         const recCh = w && w.recChar ? CHAR_MAP[w.recChar] : null;
@@ -701,8 +709,8 @@
           : '';
         card.innerHTML = `
           <div class="codex-head">${known ? `${e.icon} ${e.name}` : '❓ ???'} ${recBadge}</div>
-          <div class="codex-formula">${w.icon} ${w.name} Lv.5 + ${p.icon} ${p.name} Lv.3</div>
-          <div class="codex-desc">${known ? e.desc : '해당 조합을 게임 내에서 완성하면 도감에 해금됩니다.'}</div>
+          <div class="codex-formula">${w ? `${w.icon} ${w.name}` : e.weapon} Lv.${e.weaponReq || 5} → ⚙️ 광역 / 🎯 극딜 / ⚗️ 원소 주입 3택</div>
+          <div class="codex-desc">${known ? e.desc : '해당 무기를 Lv.5까지 강화해 진화하면 도감에 해금됩니다.'}</div>
         `;
         ui.codexEvoGrid.appendChild(card);
       }
@@ -797,6 +805,8 @@
       overdriveBurstTimer: 0,
       grazeDmgTimer: 0,
       xpOverchargeTimer: 0,
+      painStacks: 0,
+      painTimer: 0,
       eliminated: false,
       disconnected: false,
       input: { dx: 0, dy: 0, pendingSkill: null },
@@ -808,6 +818,7 @@
       activeSkills,
       upgrades: { ...(charDef.startUpgrades || { pulse: 1 }) },
       evolutions: {},
+      overclocks: {},
       curses: {},
       relics: {},
       stats: {},
@@ -842,6 +853,7 @@
       pendingNovas: [],
       pendingFrosts: [],
       pendingMeteors: [],
+      pendingRevolvers: [],
       damageLog: {},
       kills: 0,
       revivesDone: 0,
@@ -959,6 +971,7 @@
       activeSkills: localP.activeSkills,
       upgrades: localP.upgrades,
       evolutions: localP.evolutions,
+      overclocks: localP.overclocks,
       curses: localP.curses,
       relics: localP.relics,
       stats: localP.stats,
@@ -984,6 +997,7 @@
       pendingNovas: localP.pendingNovas,
       pendingFrosts: localP.pendingFrosts,
       pendingMeteors: localP.pendingMeteors,
+      pendingRevolvers: localP.pendingRevolvers,
       turrets: [],
       clones: localP.clones,
       orbitals: localP.orbitals,
@@ -1035,9 +1049,20 @@
     }, 2800);
   }
 
-  function triggerEvoCutin(evoDef, pauseUntilClick = false) {
+  function formatOverclockBadge(oc) {
+    if (!oc) return '';
+    if (oc.route === 'A') return '⚙️ 광역';
+    if (oc.route === 'B') return '🎯 극딜';
+    if (oc.route === 'elem' && oc.elem && ELEMENT_INFUSE_META && ELEMENT_INFUSE_META[oc.elem]) {
+      return ELEMENT_INFUSE_META[oc.elem].shortTag;
+    }
+    return '';
+  }
+
+  function triggerEvoCutin(evoDef, pauseUntilClick = false, oc = null) {
+    const ocBadge = formatOverclockBadge(oc);
     ui.evoCutinIcon.textContent = evoDef.icon;
-    ui.evoCutinName.textContent = evoDef.name;
+    ui.evoCutinName.textContent = ocBadge ? `${evoDef.name} [${ocBadge}]` : evoDef.name;
     ui.evoCutinDesc.textContent = evoDef.desc;
     if (ui.evoCutinCta) {
       ui.evoCutinCta.classList.toggle('hidden', !pauseUntilClick);
@@ -1338,6 +1363,7 @@
         dmg: Object.fromEntries(topDmg),
         upg: { ...(pl.upgrades || {}) },
         evo: { ...(pl.evolutions || {}) },
+        oc: { ...(pl.overclocks || {}) },
         rel: { ...(pl.relics || {}) },
         cur: { ...(pl.curses || {}) },
         mb: { ...(pl.maxBonuses || {}) },
@@ -1585,16 +1611,17 @@
       const e = EVO_MAP[evoId];
       if (!e) continue;
       const w = UPGRADE_MAP[e.weapon];
-      const p = UPGRADE_MAP[e.passive];
+      const oc = (st.overclocks && st.overclocks[e.weapon]) || null;
+      const ocTag = formatOverclockBadge(oc);
       items.push({
         key: `evo_${e.id}`,
         css: 'evo',
-        label: `★ ${e.icon} ${e.name}`,
+        label: `★ ${e.icon} ${e.name}${ocTag ? ` [${ocTag}]` : ''}`,
         icon: e.icon,
-        title: e.name,
-        tag: '★ 무기 진화',
+        title: `${e.name}${ocTag ? ` (${ocTag})` : ''}`,
+        tag: ocTag ? `★ 진화 · ${ocTag}` : '★ 무기 진화',
         desc: e.desc,
-        hint: `조합 완료: ${w.name} + ${p.name}`
+        hint: `기반 무기: ${w ? `${w.icon} ${w.name}` : e.weapon}${ocTag ? ` · 오버클럭: ${ocTag}` : ''}`
       });
     }
 
@@ -1779,9 +1806,103 @@
     const disc = state.stats.evoPassiveDiscount || 0;
     return EVOLUTIONS.filter(e =>
       !state.evolutions[e.id] &&
-      (state.upgrades[e.weapon] || 0) >= Math.max(1, e.weaponReq - disc) &&
-      (state.upgrades[e.passive] || 0) >= Math.max(1, e.passiveReq - disc)
+      (state.upgrades[e.weapon] || 0) >= Math.max(1, (e.weaponReq || 5) - disc)
     );
+  }
+
+  function makeOverclockCardItem(evoDef, route, elem = null) {
+    const ocAmp = (state && state.stats && state.stats.evoOverclockAmp) || 1.0;
+    const wTags = getSourceTags(evoDef.weapon);
+    if (route === 'A') {
+      const areaPct = Math.round((OVERCLOCK_DEFS.A.areaAdd || 0.26) * ocAmp * 100);
+      const cntAdd = Math.max(1, Math.round((OVERCLOCK_DEFS.A.countAdd || 1) * ocAmp));
+      return {
+        kind: 'evo_oc',
+        data: evoDef,
+        route: 'A',
+        elem: null,
+        ocTitle: `${OVERCLOCK_DEFS.A.name}`,
+        ocSub: OVERCLOCK_DEFS.A.shortLabel,
+        ocIcon: OVERCLOCK_DEFS.A.icon,
+        ocCss: OVERCLOCK_DEFS.A.css,
+        ocDesc: `공격 범위·투사체 크기 +${areaPct}% · 발사 수 / 소환 개체 / 연쇄 타격 +${cntAdd} (광역 웨이브 정리 특화)`,
+        ocHint: `★ ${evoDef.icon} ${evoDef.name} 진화 확정${ocAmp > 1.01 ? ' · ✨ 진화 촉매 +35% 증폭 적용!' : ''}`
+      };
+    }
+    if (route === 'B') {
+      const cdrPct = Math.round((OVERCLOCK_DEFS.B.cdrAdd || 0.18) * ocAmp * 100);
+      const critPct = Math.round((OVERCLOCK_DEFS.B.critAdd || 0.16) * ocAmp * 100);
+      const cdmgPct = Math.round((OVERCLOCK_DEFS.B.critDmgAdd || 0.35) * ocAmp * 100);
+      const bossPct = Math.round((OVERCLOCK_DEFS.B.bossDmgAdd || 0.25) * ocAmp * 100);
+      const pierceAdd = Math.max(2, Math.round((OVERCLOCK_DEFS.B.pierceAdd || 2) * ocAmp));
+      return {
+        kind: 'evo_oc',
+        data: evoDef,
+        route: 'B',
+        elem: null,
+        ocTitle: `${OVERCLOCK_DEFS.B.name}`,
+        ocSub: OVERCLOCK_DEFS.B.shortLabel,
+        ocIcon: OVERCLOCK_DEFS.B.icon,
+        ocCss: OVERCLOCK_DEFS.B.css,
+        ocDesc: `쿨타임 -${cdrPct}% · 치명타 +${critPct}% · 치명 피해 +${cdmgPct}% · 보스·엘리트·실드 피해 +${bossPct}% · 관통 +${pierceAdd}`,
+        ocHint: `★ ${evoDef.icon} ${evoDef.name} 진화 확정${ocAmp > 1.01 ? ' · ✨ 진화 촉매 +35% 증폭 적용!' : ''}`
+      };
+    }
+    const meta = ELEMENT_INFUSE_META[elem] || ELEMENT_INFUSE_META.burn;
+    const isSame = wTags.includes(meta.tag);
+    const hasNativeElem = wTags.some(t => t === 'fire' || t === 'lightning' || t === 'frost' || t === 'poison');
+    let desc = '';
+    let sub = `${meta.name} 주입`;
+    if (isSame) {
+      const multStr = (2.0 * ocAmp).toFixed(2).replace(/\.00$/, '');
+      const dmgPct = Math.round(20 * ocAmp);
+      sub = `${meta.name} 극대화`;
+      desc = `[동일 원소 공명] ${meta.name} 상태이상 피해·중첩 속도 ${multStr}배 · 해당 무기 피해 +${dmgPct}%`;
+    } else if (hasNativeElem) {
+      const stPct = Math.round(100 * ocAmp);
+      sub = `${meta.name} 이중 원소`;
+      desc = `[이중 원소 각인] 원래 원소에 ${meta.name}을 100% 동시 부여(위력 ${stPct}%) — 무기 단독으로 원소 반응 자동 폭파!`;
+    } else {
+      const stPct = Math.round(35 * ocAmp);
+      sub = `${meta.name} 영구 각인`;
+      desc = `[원소 영구 부여] 타격 시 ${meta.name} 상태이상 100% 부여(위력 +${stPct}%) 및 원소 반응 연계 가능`;
+    }
+    return {
+      kind: 'evo_oc',
+      data: evoDef,
+      route: 'elem',
+      elem: meta.id,
+      ocTitle: `원소 주입 · ${meta.name}`,
+      ocSub: sub,
+      ocIcon: meta.icon,
+      ocCss: 'card-oc-elem',
+      ocColor: meta.color,
+      ocDesc: desc,
+      ocHint: `★ ${evoDef.icon} ${evoDef.name} 진화 확정${ocAmp > 1.01 ? ' · ✨ 진화 촉매 +35% 증폭 적용!' : ''}`
+    };
+  }
+
+  function buildOverclockChoicesForEvo(evoDef) {
+    const list = [
+      makeOverclockCardItem(evoDef, 'A'),
+      makeOverclockCardItem(evoDef, 'B')
+    ];
+    // 보유 중인 원소 코어가 1종 이상 있을 때만 3번 카드(원소 주입) 등장
+    const wTags = getSourceTags(evoDef.weapon);
+    const ownedCores = [];
+    for (const meta of Object.values(ELEMENT_INFUSE_META)) {
+      const lv = (state.upgrades && state.upgrades[meta.coreId]) || 0;
+      if (lv > 0) {
+        const isDifferent = !wTags.includes(meta.tag);
+        ownedCores.push({ meta, lv, isDifferent });
+      }
+    }
+    if (ownedCores.length > 0) {
+      // 이중 원소 자가 반응이 터지는 '다른 원소' 우선, 동률이면 코어 레벨 높은 순
+      ownedCores.sort((a, b) => (b.isDifferent ? 1 : 0) - (a.isDifferent ? 1 : 0) || b.lv - a.lv);
+      list.push(makeOverclockCardItem(evoDef, 'elem', ownedCores[0].meta.id));
+    }
+    return list;
   }
 
   function isUpgradeAvailableInPool(u) {
@@ -1880,6 +2001,10 @@
     const pFull = passives >= state.stats.passiveSlots;
 
     const readyEvos = getAvailableEvolutions();
+    // 협동 모드에서는 진화 준비 완료 시 바로 1단계 3택 오버클럭 카드를 제시해 1회 선택으로 완결
+    if (state.isCoop && readyEvos.length > 0) {
+      return buildOverclockChoicesForEvo(readyEvos[0]);
+    }
     for (const e of readyEvos) {
       if (choices.length >= baseSlots) break;
       choices.push({ kind: 'evolution', data: e });
@@ -1970,28 +2095,39 @@
   }
 
   function renderLevelUpCards() {
+    const isOcScreen = state.mode === 'evo_overclock' || (currentCards.length > 0 && currentCards.every(c => c.kind === 'evo_oc'));
+    const ocEvo = isOcScreen && currentCards[0] ? currentCards[0].data : null;
+
     const { weapons, passives } = getSlotCounts();
     ui.levelupSlotInfo.innerHTML = `<span class="slot-weapon">⚔️ 무기 ${weapons}/${state.stats.weaponSlots}</span><span class="slot-sep">·</span><span class="slot-passive">🧩 패시브 ${passives}/${state.stats.passiveSlots}</span>`;
     ui.rerollCountText.textContent = state.rerolls;
-    ui.btnReroll.disabled = state.rerolls <= 0;
+    ui.btnReroll.disabled = isOcScreen || state.rerolls <= 0;
 
-    const hasBanishable = currentCards.some(c => c.kind === 'upgrade' || c.kind === 'curse');
+    const hasBanishable = !isOcScreen && currentCards.some(c => c.kind === 'upgrade' || c.kind === 'curse');
     if (state.banishMode && (state.banishes <= 0 || !hasBanishable)) {
       state.banishMode = false;
     }
     if (ui.banishCountText) ui.banishCountText.textContent = state.banishes;
     if (ui.btnBanish) {
-      ui.btnBanish.disabled = state.banishes <= 0 || !hasBanishable;
+      ui.btnBanish.disabled = isOcScreen || state.banishes <= 0 || !hasBanishable;
       ui.btnBanish.classList.toggle('active', !!state.banishMode);
     }
+    const levelupFooter = ui.levelupOverlay && ui.levelupOverlay.querySelector('.levelup-footer');
+    if (levelupFooter) levelupFooter.classList.toggle('hidden', isOcScreen);
+
     ui.cardContainer.classList.toggle('banish-mode', !!state.banishMode);
     const levelupModal = ui.levelupOverlay && ui.levelupOverlay.querySelector('.levelup-modal');
     if (levelupModal) levelupModal.classList.toggle('is-banish', !!state.banishMode);
 
-    if (state.banishMode) {
+    if (isOcScreen && ocEvo) {
+      ui.levelupTitle.textContent = `★ ${ocEvo.icon} ${ocEvo.name} // 오버클럭`;
+      ui.levelupSub.textContent = currentCards.length >= 3
+        ? '⚙️ 광역 · 🎯 극딜 · ⚗️ 원소 주입 중 하나를 선택해 진화를 완성하세요!'
+        : '⚙️ 광역/탄막 또는 🎯 단일/극딜 오버클럭을 선택해 진화를 완성하세요! (원소 코어 보유 시 3번 주입 해금)';
+    } else if (state.banishMode) {
       ui.levelupSub.textContent = '🚫 제외할 카드를 탭하세요! (이번 런에서 다시 등장하지 않습니다)';
     } else if (currentCards.some(c => c.kind === 'evolution')) {
-      ui.levelupSub.textContent = '★ 무기 진화 조건 달성! 황금 카드를 선택하세요!';
+      ui.levelupSub.textContent = '★ 무기 진화 준비 완료! 황금 카드를 선택해 3택 오버클럭을 고르세요!';
     } else if (currentCards.some(c => c.kind === 'max_bonus')) {
       ui.levelupSub.textContent = '★ 만렙 달성! 영구 강화 보너스를 선택하세요';
     } else {
@@ -2002,14 +2138,30 @@
     currentCards.forEach((item, idx) => {
       const btn = document.createElement('button');
       let meta, lvlText, pipsHtml = '', hintText = '', evoPartnerTag = false, tagsHtml = '';
+      let cardIcon = item.data.icon;
+      let cardTitle = item.data.name;
+      let cardDesc = item.data.desc;
+      let extraCardCss = '';
       const isBanishable = item.kind === 'upgrade' || item.kind === 'curse';
 
-      if (item.kind === 'evolution') {
+      if (item.kind === 'evo_oc') {
+        meta = {
+          label: item.route === 'A' ? '⚙️ OVERCLOCK A' : (item.route === 'B' ? '🎯 OVERCLOCK B' : '⚗️ ELEMENT INFUSE'),
+          css: item.ocCss || 'card-evo'
+        };
+        lvlText = item.ocSub || 'OVERCLOCK';
+        cardIcon = item.ocIcon || item.data.icon;
+        cardTitle = item.ocTitle || item.data.name;
+        cardDesc = item.ocDesc || item.data.desc;
+        hintText = item.ocHint || `★ ${item.data.icon} ${item.data.name} 진화 확정`;
+        tagsHtml = renderTagPillsHtml(getSourceTags(item.data.id).slice(0, 2));
+        if (item.ocColor) btn.style.setProperty('--oc-accent', item.ocColor);
+      } else if (item.kind === 'evolution') {
         meta = CATEGORY_META.evolution;
-        lvlText = 'EVOLUTION';
+        lvlText = '3택 오버클럭';
         const w = UPGRADE_MAP[item.data.weapon];
-        const p = UPGRADE_MAP[item.data.passive];
-        hintText = `★ 조합 완료: ${w.name} + ${p.name}`;
+        const reqLv = Math.max(1, (item.data.weaponReq || 5) - ((state.stats && state.stats.evoPassiveDiscount) || 0));
+        hintText = `★ ${w ? w.name : item.data.weapon} Lv.${reqLv} 달성 · 클릭 시 광역/극딜/원소 주입 선택!`;
         tagsHtml = renderTagPillsHtml(getSourceTags(item.data.id).slice(0, 2));
       } else if (item.kind === 'curse') {
         meta = CATEGORY_META.curse;
@@ -2050,7 +2202,7 @@
         tagsHtml = renderTagPillsHtml(baseTags, item.data.recChar || null);
       }
 
-      btn.className = `upgrade-card ${meta.css}${isBanishable ? ' banishable' : ''}`;
+      btn.className = `upgrade-card ${meta.css}${extraCardCss}${isBanishable ? ' banishable' : ''}`;
       btn.innerHTML = `
         <div class="card-top">
           <span class="card-type">${meta.label}</span>
@@ -2061,12 +2213,12 @@
           </span>
         </div>
         <div class="card-head-inline">
-          <span class="card-icon">${item.data.icon}</span>
-          <span class="card-title">${item.data.name}</span>
+          <span class="card-icon">${cardIcon}</span>
+          <span class="card-title">${cardTitle}</span>
           ${tagsHtml}
         </div>
-        <div class="card-desc">${formatCardDescHtml(item.data.desc)}</div>
-        ${hintText ? `<div class="card-hint${evoPartnerTag ? ' evo-ready' : ''}">${hintText}</div>` : ''}
+        <div class="card-desc">${formatCardDescHtml(cardDesc)}</div>
+        ${hintText ? `<div class="card-hint${evoPartnerTag || item.kind === 'evo_oc' ? ' evo-ready' : ''}">${hintText}</div>` : ''}
       `;
       btn.addEventListener('click', () => (state.banishMode ? banishCard(idx) : selectCard(idx)));
       ui.cardContainer.appendChild(btn);
@@ -2092,12 +2244,21 @@
   const MAX_BONUS_MAP = Object.fromEntries(MAX_LEVEL_BONUSES.map(b => [b.id, b]));
 
   function serializeCards(cards) {
-    return (cards || []).map(item => ({ k: item.kind, id: item.data.id }));
+    return (cards || []).map(item => (
+      item.kind === 'evo_oc'
+        ? { k: 'evo_oc', id: item.data.id, rt: item.route, el: item.elem || null }
+        : { k: item.kind, id: item.data.id }
+    ));
   }
 
   function deserializeCards(rawList) {
     const out = [];
     for (const r of (rawList || [])) {
+      if (r.k === 'evo_oc') {
+        const evoDef = EVO_MAP[r.id];
+        if (evoDef) out.push(makeOverclockCardItem(evoDef, r.rt || 'A', r.el || null));
+        continue;
+      }
       let data = null;
       if (r.k === 'evolution') data = EVO_MAP[r.id];
       else if (r.k === 'curse') data = CURSE_MAP[r.id];
@@ -2127,13 +2288,19 @@
   function applyCardChoiceForPlayer(pl, item, isLocalViewer) {
     if (!pl || !item) return;
     Combat.withPlayerContext(state, pl, () => {
-      if (item.kind === 'evolution') {
+      if (item.kind === 'evolution' || item.kind === 'evo_oc') {
         state.evolutions[item.data.id] = true;
+        if (!state.overclocks) state.overclocks = {};
+        if (!pl.overclocks) pl.overclocks = state.overclocks;
+        const ocObj = item.kind === 'evo_oc'
+          ? { route: item.route || 'A', elem: item.elem || null }
+          : { route: 'A', elem: null };
+        state.overclocks[item.data.weapon] = ocObj;
         if (isLocalViewer) {
           saveData.discoveredEvos[item.data.id] = true;
           persistSave();
           Sound.play('evolution');
-          triggerEvoCutin(item.data);
+          triggerEvoCutin(item.data, false, ocObj);
           tryUnlockCharacter('arcmage', '최초 무기 진화');
         }
         Combat.recomputeStats(state, pl);
@@ -2212,6 +2379,7 @@
           ps: pl.stats.passiveSlots,
           upg: { ...pl.upgrades },
           evo: { ...pl.evolutions },
+          oc: { ...(pl.overclocks || {}) },
           mb: { ...(pl.maxBonuses || {}) }
         };
       });
@@ -2381,8 +2549,14 @@
       const item = cards[idx] || cards[0];
       if (item) {
         applyCardChoiceForPlayer(pl, item, isLocal);
-        if (!isLocal && item.kind === 'evolution') {
-          handleHostNetEvent({ t: 'evo_cutin', id: pl.id, evoId: item.data.id });
+        if (!isLocal && (item.kind === 'evolution' || item.kind === 'evo_oc')) {
+          handleHostNetEvent({
+            t: 'evo_cutin',
+            id: pl.id,
+            evoId: item.data.id,
+            rt: item.route || 'A',
+            el: item.elem || null
+          });
         }
       }
       cp.doneIds[pl.id] = true;
@@ -2520,8 +2694,10 @@
         const picked = currentCards[index];
         if (picked && picked.kind === 'upgrade') {
           state.upgrades[picked.data.id] = (state.upgrades[picked.data.id] || 0) + 1;
-        } else if (picked && picked.kind === 'evolution') {
+        } else if (picked && (picked.kind === 'evolution' || picked.kind === 'evo_oc')) {
           state.evolutions[picked.data.id] = true;
+          if (!state.overclocks) state.overclocks = {};
+          state.overclocks[picked.data.weapon] = { route: picked.route || 'A', elem: picked.elem || null };
         } else if (picked && picked.kind === 'curse') {
           state.curses[picked.data.id] = true;
         }
@@ -2531,12 +2707,24 @@
       }
       return;
     }
-    if (state.mode !== 'levelup') return;
+    if (state.mode !== 'levelup' && state.mode !== 'evo_overclock') return;
     const item = currentCards[index];
     if (!item) return;
 
     if (item.kind === 'evolution') {
+      // v6.995: 진화 황금 카드 선택 시 3택 오버클럭 화면으로 즉시 전환
+      state.mode = 'evo_overclock';
+      state.banishMode = false;
+      Sound.play('levelup');
+      currentCards = buildOverclockChoicesForEvo(item.data);
+      renderLevelUpCards();
+      return;
+    } else if (item.kind === 'evo_oc') {
       state.evolutions[item.data.id] = true;
+      if (!state.overclocks) state.overclocks = {};
+      if (state.player) state.player.overclocks = state.overclocks;
+      const ocObj = { route: item.route || 'A', elem: item.elem || null };
+      state.overclocks[item.data.weapon] = ocObj;
       saveData.discoveredEvos[item.data.id] = true;
       persistSave();
       Sound.play('evolution');
@@ -2544,7 +2732,7 @@
       Combat.recomputeStats(state);
       ui.levelupOverlay.classList.add('hidden');
       currentCards = [];
-      triggerEvoCutin(item.data, true);
+      triggerEvoCutin(item.data, true, ocObj);
       updateHud();
       return;
     } else if (item.kind === 'curse') {
@@ -3505,12 +3693,21 @@
     for (let pi = 0; pi < aliveNow.length; pi++) {
       const pl = aliveNow[pi];
       const gLv = pl.upgrades.gravity || 0;
+      const pArea = (pl.stats && pl.stats.areaMult) || 1;
       if (gLv > 0) {
         gravAuras.push({
           x: pl.x, y: pl.y,
-          r2: Math.pow((115 + gLv * 22) * (pl.stats.areaMult || 1), 2),
+          r2: Math.pow((115 + gLv * 22) * pArea, 2),
           factor: Math.max(0.32, 0.72 - gLv * 0.08)
         });
+      }
+      // v6.995 테슬라 요새 리워크: 파일런 주위 150px 적 감속 중력장
+      if (pl.evolutions && pl.evolutions.evo_fortress && pl.pylons && pl.pylons.length > 0) {
+        const fortR2 = Math.pow(150 * pArea, 2);
+        for (let pyi = 0; pyi < pl.pylons.length; pyi++) {
+          const py = pl.pylons[pyi];
+          gravAuras.push({ x: py.x, y: py.y, r2: fortR2, factor: 0.58 });
+        }
       }
     }
     const maxCoreSlowLv = aliveNow.reduce((mx, pl) => Math.max(mx, pl.upgrades.st_slow || 0), 0);
@@ -4433,6 +4630,20 @@
       ctx.stroke();
     }
 
+    // v6.995 고통 변환기(pain_converter) 광기 스택 오라
+    if ((p.painTimer || 0) > 0 && (p.painStacks || 0) > 0) {
+      const pPulse = 0.75 + Math.sin(t * 14) * 0.25;
+      const pRatio = Math.min(1, p.painStacks / 3);
+      ctx.save();
+      ctx.strokeStyle = `rgba(244, 63, 94, ${(0.45 + pRatio * 0.42) * pPulse})`;
+      ctx.lineWidth = 1.8 + p.painStacks * 0.7;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r + 13 + p.painStacks * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 협동 모드 식별 태그(P1/P2/P3) & 미니 체력바 (커스텀 스킨 착용 시 머리 겹침 방지 +6px 상향)
     if (state.isCoop) {
       const slotCol = p.slotColor || CONFIG.COOP_PLAYER_COLORS[p.id] || '#00f0ff';
@@ -4869,6 +5080,24 @@
           ctx.closePath();
           ctx.fill();
         }
+      } else if (z.type === 'blood_pool') {
+        const bpPulse = 0.94 + Math.sin((state.elapsed || 0) * 9 + z.x * 0.04) * 0.06;
+        const bpR = Math.max(12, z.r * bpPulse);
+        const bGrad = ctx.createRadialGradient(z.x, z.y, bpR * 0.12, z.x, z.y, bpR);
+        bGrad.addColorStop(0.0, `rgba(244, 63, 94, ${fade * 0.46})`);
+        bGrad.addColorStop(0.55, `rgba(190, 18, 60, ${fade * 0.34})`);
+        bGrad.addColorStop(1.0, 'rgba(136, 19, 55, 0.0)');
+        ctx.fillStyle = bGrad;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, bpR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(251, 113, 133, ${fade * 0.65})`;
+        ctx.lineWidth = 2.0;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, bpR * 0.92, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
       } else {
         const alpha = fade * 0.28;
         const isFire = z.type === 'hellfire' || z.type === 'napalm';
@@ -5138,12 +5367,15 @@
       }
       for (const py of pPylons) {
         if (isFortress) {
+          const fortSlowR = 150 * ((pl.stats && pl.stats.areaMult) || 1);
           ctx.save();
-          ctx.strokeStyle = 'rgba(250, 204, 21, 0.14)';
-          ctx.lineWidth = 1.2;
-          ctx.setLineDash([6, 6]);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.055)';
+          ctx.strokeStyle = 'rgba(103, 232, 249, 0.30)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([7, 5]);
           ctx.beginPath();
-          ctx.arc(py.x, py.y, 180, 0, Math.PI * 2);
+          ctx.arc(py.x, py.y, fortSlowR, 0, Math.PI * 2);
+          ctx.fill();
           ctx.stroke();
           ctx.restore();
         }
@@ -5477,6 +5709,43 @@
         ctx.moveTo(-20, 0);
         ctx.lineTo(14, 0);
         ctx.stroke();
+      } else if (b.kind === 'ricochet') {
+        ctx.translate(b.x, b.y);
+        ctx.rotate(state.elapsed * (b.isEvo ? 22 : 16));
+        ctx.fillStyle = b.isEvo ? 'rgba(103, 232, 249, 0.28)' : 'rgba(0, 240, 255, 0.22)';
+        ctx.strokeStyle = b.isEvo ? '#67e8f9' : '#00f0ff';
+        ctx.lineWidth = b.isEvo ? 3.2 : 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, b.r * 1.12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        drawPolygon(0, 0, b.r * 0.72, b.isEvo ? 4 : 3, 0);
+        ctx.stroke();
+      } else if (b.kind === 'revolver') {
+        const ang = Math.atan2(b.vy, b.vx);
+        const isFin = !!b.isFinisher;
+        ctx.translate(b.x, b.y);
+        ctx.rotate(ang);
+        ctx.strokeStyle = isFin ? '#fde047' : col;
+        ctx.lineWidth = isFin ? 5.2 : 3.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(isFin ? -26 : -18, 0);
+        ctx.lineTo(isFin ? 12 : 9, 0);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = isFin ? 2.2 : 1.4;
+        ctx.beginPath();
+        ctx.moveTo(isFin ? -16 : -10, 0);
+        ctx.lineTo(isFin ? 12 : 9, 0);
+        ctx.stroke();
+        if (isFin) {
+          ctx.fillStyle = '#fef08a';
+          drawPolygon(10, 0, 5.2, 4, 0);
+          ctx.fill();
+        }
       } else if (b.kind === 'ignis' || b.kind === 'solar_flare') {
         const isSolar = b.kind === 'solar_flare';
         ctx.strokeStyle = isSolar ? '#fb923c' : '#f97316';
@@ -5826,6 +6095,39 @@
         ctx.beginPath();
         ctx.arc(curX, curY, ef.isEvo ? 11 : 7.5, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      } else if (ef.type === 'blood_spike') {
+        const spikeProg = clamp(progress * 2.2, 0, 1);
+        const rad = ef.r || 60;
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.88;
+        ctx.fillStyle = ef.isEvo ? 'rgba(244, 63, 94, 0.24)' : 'rgba(225, 29, 72, 0.20)';
+        ctx.strokeStyle = ef.color || '#f43f5e';
+        ctx.lineWidth = ef.isEvo ? 3.2 : 2.2;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, rad * (0.4 + 0.6 * spikeProg), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 중앙 및 좌우 3개의 핏빛 결정 가시 솟구침
+        const spikeCount = ef.isEvo ? 5 : 3;
+        for (let si = 0; si < spikeCount; si++) {
+          const offsetFrac = spikeCount === 3 ? (si - 1) * 0.36 : ((si - 2) * 0.26);
+          const sx = ef.x + rad * offsetFrac;
+          const sy = ef.y + Math.abs(offsetFrac) * rad * 0.22;
+          const sh = rad * (0.72 - Math.abs(offsetFrac) * 0.35) * spikeProg;
+          const sw = Math.max(5, rad * 0.14);
+          ctx.fillStyle = si === Math.floor(spikeCount / 2) ? '#ffe4e6' : (ef.color || '#f43f5e');
+          ctx.strokeStyle = '#9f1239';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(sx - sw, sy + 4);
+          ctx.lineTo(sx + offsetFrac * 14, sy - sh);
+          ctx.lineTo(sx + sw, sy + 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
         ctx.restore();
       } else if (ef.type === 'frost_beam') {
         ctx.save();
@@ -6254,6 +6556,12 @@
         e.preventDefault();
         dismissEvoCutin();
       }
+      return;
+    }
+    if (state.mode === 'evo_overclock') {
+      if (e.code === 'Digit1') selectCard(0);
+      else if (e.code === 'Digit2') selectCard(1);
+      else if (e.code === 'Digit3') selectCard(2);
       return;
     }
     if (state.mode === 'levelup' || state.mode === 'coop_levelup') {
@@ -6722,10 +7030,17 @@
     } else if (evt.t === 'evo_cutin' && evt.id === state.localPlayerId) {
       const evoDef = EVO_MAP[evt.evoId];
       if (evoDef) {
+        const localP = getLocalPlayer(state);
+        const ocObj = evt.rt ? { route: evt.rt, elem: evt.el || null } : null;
+        if (localP && ocObj) {
+          if (!localP.overclocks) localP.overclocks = {};
+          localP.overclocks[evoDef.weapon] = ocObj;
+          state.overclocks = localP.overclocks;
+        }
         saveData.discoveredEvos[evoDef.id] = true;
         persistSave();
         Sound.play('evolution');
-        triggerEvoCutin(evoDef);
+        triggerEvoCutin(evoDef, false, ocObj);
         tryUnlockCharacter('arcmage', '최초 무기 진화');
       }
     } else if (evt.t === 'lu_open') {
@@ -6739,6 +7054,7 @@
           localP.banishes = mine.b;
           if (mine.upg) { localP.upgrades = { ...mine.upg }; state.upgrades = localP.upgrades; }
           if (mine.evo) { localP.evolutions = { ...mine.evo }; state.evolutions = localP.evolutions; }
+          if (mine.oc) { localP.overclocks = { ...mine.oc }; state.overclocks = localP.overclocks; }
           if (mine.mb) { localP.maxBonuses = { ...mine.mb }; state.maxBonuses = localP.maxBonuses; }
           if (mine.ws && localP.stats) localP.stats.weaponSlots = mine.ws;
           if (mine.ps && localP.stats) localP.stats.passiveSlots = mine.ps;
@@ -6809,6 +7125,7 @@
         if (mineEnd.dmg) { localP.damageLog = { ...mineEnd.dmg }; state.damageLog = localP.damageLog; }
         if (mineEnd.upg) { localP.upgrades = { ...mineEnd.upg }; state.upgrades = localP.upgrades; }
         if (mineEnd.evo) { localP.evolutions = { ...mineEnd.evo }; state.evolutions = localP.evolutions; }
+        if (mineEnd.oc) { localP.overclocks = { ...mineEnd.oc }; state.overclocks = localP.overclocks; }
         if (mineEnd.rel) { localP.relics = { ...mineEnd.rel }; state.relics = localP.relics; }
         if (mineEnd.cur) { localP.curses = { ...mineEnd.cur }; state.curses = localP.curses; }
         if (mineEnd.mb) { localP.maxBonuses = { ...mineEnd.mb }; state.maxBonuses = localP.maxBonuses; }

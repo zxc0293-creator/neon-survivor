@@ -1916,6 +1916,40 @@ html, body {
 .card-evolution .card-type { background: rgba(255, 209, 102, 0.24); color: #ffe58f; }
 .card-evolution .card-title { color: #ffe58f; }
 
+/* v6.995 진화 3택 오버클럭 카드 (A 광역 / B 극딜 / 원소 주입) */
+.card-oc-a {
+  background: linear-gradient(160deg, rgba(10, 44, 68, 0.96), rgba(6, 18, 36, 0.98));
+  border: 2px solid #00f0ff;
+  border-left: 4px solid #a5f3fc;
+  box-shadow: 0 0 22px rgba(0, 240, 255, 0.30);
+}
+.card-oc-a .card-type { background: rgba(0, 240, 255, 0.22); color: #67e8f9; }
+.card-oc-a .card-title { color: #a5f3fc; }
+.card-oc-a .card-desc .stat-num { color: #67e8f9; }
+
+.card-oc-b {
+  background: linear-gradient(160deg, rgba(66, 14, 34, 0.96), rgba(24, 6, 16, 0.98));
+  border: 2px solid #fb7185;
+  border-left: 4px solid #fecdd3;
+  box-shadow: 0 0 22px rgba(244, 63, 94, 0.32);
+}
+.card-oc-b .card-type { background: rgba(244, 63, 94, 0.24); color: #fda4af; }
+.card-oc-b .card-title { color: #ffe4e6; }
+.card-oc-b .card-desc .stat-num { color: #fda4af; }
+
+.card-oc-elem {
+  background: linear-gradient(160deg, rgba(24, 42, 34, 0.96), rgba(14, 14, 34, 0.98));
+  border: 2px solid var(--oc-accent, #c084fc);
+  border-left: 4px solid var(--oc-accent, #e9d5ff);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--oc-accent, #c084fc) 36%, transparent);
+}
+.card-oc-elem .card-type {
+  background: color-mix(in srgb, var(--oc-accent, #c084fc) 22%, transparent);
+  color: var(--oc-accent, #e9d5ff);
+}
+.card-oc-elem .card-title { color: #ffffff; }
+.card-oc-elem .card-desc .stat-num { color: var(--oc-accent, #fde047); }
+
 .card-curse {
   background: linear-gradient(160deg, rgba(60, 10, 22, 0.96), rgba(22, 5, 12, 0.98));
   border: 2px solid var(--red);

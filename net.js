@@ -31,7 +31,7 @@ window.NetClient = (() => {
   const EMPTY_STATUS = Object.freeze({});
   const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-  const FX_TYPES = ['explosion', 'shockwave', 'frost', 'slam', 'ring', 'thunder', 'slash', 'flame_cone', 'frost_beam', 'lightning', 'nova', 'frost_cone', 'quake_line', 'meteor_drop'];
+  const FX_TYPES = ['explosion', 'shockwave', 'frost', 'slam', 'ring', 'thunder', 'slash', 'flame_cone', 'frost_beam', 'lightning', 'nova', 'frost_cone', 'quake_line', 'meteor_drop', 'blood_spike'];
   const FX_IDX = Object.fromEntries(FX_TYPES.map((k, i) => [k, i]));
   const FX_COLORS = ['#00f0ff', '#ffd166', '#ff9f1c', '#fb923c', '#ff2a85', '#67e8f9', '#a5f3fc', '#38bdf8', '#4ade80', '#a3e635', '#c084fc', '#f0abfc', '#fde047', '#f472b6', '#ff3b5c', '#e879f9', '#ff6ba9', '#fef08a', '#facc15', '#7dd3fc', '#84cc16', '#34d399'];
   const FX_COL_IDX = Object.fromEntries(FX_COLORS.map((k, i) => [k, i]));
@@ -1059,7 +1059,7 @@ window.NetClient = (() => {
     pulse: '#00f0ff', minigun: '#ffd166', homing: '#ff6b8b', cluster: '#ffd166',
     shrapnel: '#fb923c', lance: '#f43f5e', icicle: '#67e8f9', solar_flare: '#fde047',
     plague_needle: '#4ade80', turret: '#60a5fa', ignis: '#fb923c',
-    boomerang: '#38bdf8', rail: '#fde047'
+    boomerang: '#38bdf8', rail: '#fde047', ricochet: '#00f0ff', revolver: '#34d399'
   };
 
   function ingestSnapshot(state, snap) {
