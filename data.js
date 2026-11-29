@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.90 - Master Data Table (data.js)
-   6인 파일럿 × 6슬롯 (36무기·36패시브·36진화) / 액티브 8종 /
-   보스 유물 12종 단일 통일 / 12분 60스테이지 템포
+   NEON CORE SURVIVOR v6.95 - Master Data Table (data.js)
+   6인 파일럿 × 6슬롯 (36무기·36패시브·36진화 · 파일럿 추천 빌드 태그) /
+   액티브 8종 / 보스 유물 12종 단일 통일 / 레벨업 4택 & 컷인 일시정지
    ========================================================= */
 
 window.GAME_DATA = (() => {
@@ -139,6 +139,7 @@ window.GAME_DATA = (() => {
     {
       id: 'runner',
       name: '코어 러너',
+      shortName: '러너',
       role: '투사체 · 기동',
       icon: '⚡',
       color: '#00f0ff',
@@ -152,6 +153,7 @@ window.GAME_DATA = (() => {
     {
       id: 'aegis',
       name: '이지스',
+      shortName: '이지스',
       role: '근접 · 뱅가드',
       icon: '🛡️',
       color: '#38bdf8',
@@ -165,6 +167,7 @@ window.GAME_DATA = (() => {
     {
       id: 'arcmage',
       name: '아크 메이지',
+      shortName: '메이지',
       role: '원소 · 범위',
       icon: '🌩️',
       color: '#c084fc',
@@ -178,6 +181,7 @@ window.GAME_DATA = (() => {
     {
       id: 'operator',
       name: '오퍼레이터',
+      shortName: '오퍼레이터',
       role: '소환 · 전술',
       icon: '🤖',
       color: '#ffd166',
@@ -191,6 +195,7 @@ window.GAME_DATA = (() => {
     {
       id: 'deadeye',
       name: '데드아이',
+      shortName: '데드아이',
       role: '저격 · 보스 킬러',
       icon: '🎯',
       color: '#34d399',
@@ -212,6 +217,7 @@ window.GAME_DATA = (() => {
     {
       id: 'crimson',
       name: '크림슨',
+      shortName: '크림슨',
       role: '광전사 · 흡혈',
       icon: '🩸',
       color: '#f43f5e',
@@ -908,7 +914,7 @@ window.GAME_DATA = (() => {
     { id: 'relic_pas_slot', name: '패시브 확장 모듈', icon: '🧩', maxStack: 1,
       desc: '패시브 슬롯 +1 확장 (5→6)' },
     { id: 'relic_evo_catalyst', name: '진화 촉매', icon: '✨', maxStack: 1,
-      desc: '진화 패시브 조건 Lv.3→2 완화 · 진화 피해 +18%' },
+      desc: '진화 조건 1레벨 완화 · 진화 피해 +18%' },
     { id: 'relic_boss_slayer', name: '거신 학살자', icon: '👑', maxStack: 1,
       desc: '보스·엘리트·실드 피해 +38%' },
     { id: 'relic_overdrive', name: '네온 오버드라이브', icon: '🌟', maxStack: 1,
@@ -1017,6 +1023,26 @@ window.GAME_DATA = (() => {
   const RELIC_MAP = Object.fromEntries(RELICS.map(r => [r.id, r]));
   const REACTION_MAP = Object.fromEntries(REACTIONS.map(r => [r.id, r]));
 
+  // v6.95 6인 파일럿 × 6슬롯 추천 시그니처 빌드 매핑 (자유 조합 가능 · 카드 추천 뱃지 표시용)
+  const CHAR_REC_BUILDS = {
+    runner:   { weapons: ['pulse', 'homing', 'shrapnel', 'ignis', 'arc_boomerang', 'plasma_whip'],
+                passives: ['multishot', 'booster', 'tag_ballistics', 'pierce', 'power_core', 'evasion_thruster'] },
+    aegis:    { weapons: ['aegis_bash', 'orbital', 'katana', 'hammer', 'flamer', 'coil'],
+                passives: ['vitality', 'armor', 'tag_melee', 'st_stun', 'tag_elemental', 'shield'] },
+    arcmage:  { weapons: ['chain', 'thunder', 'frost', 'hazard', 'nova', 'blackhole'],
+                passives: ['st_shock', 'chain_reactor', 'st_slow', 'st_burn', 'tag_aoe', 'gravity'] },
+    operator: { weapons: ['drone', 'turret', 'clone', 'wisp', 'pylon', 'over_sentinel'],
+                passives: ['luck', 'tag_summon_cmd', 'sk_haste', 'tag_summon_over', 'thorns', 'overdrive_core'] },
+    deadeye:  { weapons: ['rail_sniper', 'photon_crossbow', 'ion_cannon', 'laser', 'icicle', 'mine'],
+                passives: ['crit_dmg', 'tag_precision', 'xpamp', 'crit', 'cd_accel', 'st_mark'] },
+    crimson:  { weapons: ['lance', 'blood_scythe', 'crimson_bat', 'spider', 'trail', 'meteor_strike'],
+                passives: ['vamp', 'blood_frenzy', 'execute_module', 'st_poison', 'regen', 'magnet'] }
+  };
+  for (const [cid, rec] of Object.entries(CHAR_REC_BUILDS)) {
+    for (const wid of rec.weapons) if (UPGRADE_MAP[wid]) UPGRADE_MAP[wid].recChar = cid;
+    for (const pid of rec.passives) if (UPGRADE_MAP[pid]) UPGRADE_MAP[pid].recChar = cid;
+  }
+
   // v6.7 네트워크 스냅샷 압축용 고정 인덱스 테이블
   const NET_TABLES = {
     chars: CHARACTERS.map(c => c.id),
@@ -1074,24 +1100,22 @@ window.GAME_DATA = (() => {
   function getEvolutionHint(upgradeId, discoveredEvos = {}, ownedUpgrades = null, evoDiscount = 0) {
     const matches = EVOLUTIONS.filter(e => e.weapon === upgradeId || e.passive === upgradeId);
     if (!matches.length) return '';
+    const disc = evoDiscount || 0;
     return matches.map(e => {
       const isWeapon = e.weapon === upgradeId;
       const partnerId = isWeapon ? e.passive : e.weapon;
       const partner = UPGRADE_MAP[partnerId];
       const resultName = discoveredEvos[e.id] ? e.name : '???';
-      let partnerProg = '';
-      if (ownedUpgrades) {
-        const curPartnerLv = ownedUpgrades[partnerId] || 0;
-        const reqPartnerLv = isWeapon ? Math.max(1, (e.passiveReq || 3) - (evoDiscount || 0)) : (e.weaponReq || 5);
-        if (curPartnerLv >= reqPartnerLv) {
-          partnerProg = ` [✓ Lv.${curPartnerLv}/${reqPartnerLv}]`;
-        } else if (curPartnerLv > 0) {
-          partnerProg = ` [보유 Lv.${curPartnerLv}/${reqPartnerLv}]`;
-        } else {
-          partnerProg = ' [미보유]';
-        }
-      }
-      return `★ 진화: + ${partner ? partner.name : partnerId}${partnerProg} → ${resultName}`;
+      const selfLabel = isWeapon ? '이 무기' : '이 패시브';
+      const selfReq = Math.max(1, (isWeapon ? (e.weaponReq || 5) : (e.passiveReq || 3)) - disc);
+      const curSelfLv = ownedUpgrades ? (ownedUpgrades[upgradeId] || 0) : 0;
+      const selfProg = ownedUpgrades
+        ? (curSelfLv >= selfReq ? `${selfLabel} ✓Lv.${curSelfLv}/${selfReq} 달성` : `${selfLabel} Lv.${curSelfLv}/${selfReq} 필요`)
+        : `${selfLabel} Lv.${selfReq} 필요`;
+      const partnerName = partner ? `${partner.icon} ${partner.name}` : partnerId;
+      const partnerOwned = ownedUpgrades ? ((ownedUpgrades[partnerId] || 0) > 0 ? '보유' : '미보유') : '';
+      const partnerPart = partnerOwned ? `짝: ${partnerName}(${partnerOwned})` : `짝: ${partnerName}`;
+      return `★ ${resultName} · ${selfProg} · ${partnerPart}`;
     }).join(' / ');
   }
 
@@ -1112,6 +1136,7 @@ window.GAME_DATA = (() => {
     getXpForNextLevel,
     CHARACTERS,
     CHAR_MAP,
+    CHAR_REC_BUILDS,
     SKINS,
     SKIN_MAP,
     ACTIVE_SKILLS,

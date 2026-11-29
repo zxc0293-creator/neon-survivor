@@ -116,7 +116,7 @@ html, body {
 }
 
 /* =========================================================
-   진화 순간 전체화면 컷인 연출
+   진화 순간 전체화면 컷인 연출 (v6.95 솔로 일시정지 + 클릭 재개)
    ========================================================= */
 .evo-cutin {
   position: fixed;
@@ -126,13 +126,20 @@ html, body {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.evo-cutin.hold-mode {
+  background: rgba(3, 6, 16, 0.56);
+  backdrop-filter: blur(4px);
 }
 
 .evo-cutin-flash {
   position: absolute;
   inset: 0;
   background: radial-gradient(circle, rgba(255, 215, 102, 0.52), rgba(255, 165, 0, 0.14) 55%, rgba(0, 0, 0, 0.48));
+  pointer-events: none;
   animation: evoFlash 1.5s ease-out forwards;
 }
 
@@ -141,10 +148,36 @@ html, body {
   text-align: center;
   padding: 20px 28px;
   border-radius: 18px;
-  background: linear-gradient(160deg, rgba(44, 28, 4, 0.95), rgba(14, 10, 4, 0.97));
+  background: linear-gradient(160deg, rgba(44, 28, 4, 0.96), rgba(14, 10, 4, 0.98));
   border: 2px solid var(--gold);
   box-shadow: 0 0 50px rgba(255, 209, 102, 0.7), inset 0 0 20px rgba(255, 209, 102, 0.25);
-  animation: evoPop 1.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: evoPop 1.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.evo-cutin.hold-mode .evo-cutin-box {
+  animation: evoPopHold 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.evo-cutin-cta {
+  margin-top: 12px;
+  padding-top: 9px;
+  border-top: 1px dashed rgba(255, 209, 102, 0.35);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #fff5cc;
+  animation: evoCtaPulse 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes evoPopHold {
+  0% { opacity: 0; transform: scale(0.78); }
+  70% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes evoCtaPulse {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
 }
 
 .evo-cutin-kicker {
@@ -1619,7 +1652,7 @@ html, body {
 .card-container {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 9px;
+  gap: 7px;
 }
 
 .upgrade-card {
@@ -1748,6 +1781,18 @@ html, body {
 .tag-pill.tag-volt { background: rgba(250, 204, 21, 0.16); border-color: rgba(250, 204, 21, 0.55); color: #fef08a; }
 .tag-pill.tag-ice { background: rgba(103, 232, 249, 0.16); border-color: rgba(103, 232, 249, 0.55); color: #a5f3fc; }
 .tag-pill.tag-poison { background: rgba(74, 222, 128, 0.16); border-color: rgba(74, 222, 128, 0.55); color: #86efac; }
+.tag-pill.tag-rec-match {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: var(--rec-col, var(--cyan));
+  color: #ffffff;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--rec-col, #00f0ff) 45%, transparent);
+}
+.tag-pill.tag-rec-other {
+  background: rgba(15, 23, 42, 0.55);
+  border-color: rgba(148, 163, 184, 0.32);
+  color: #cbd5e1;
+  font-weight: 700;
+}
 
 .card-container.banish-mode .upgrade-card.banishable {
   border-color: var(--red);

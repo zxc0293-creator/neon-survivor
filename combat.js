@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.90 - Combat & Reaction Engine (combat.js)
+   NEON CORE SURVIVOR v6.95 - Combat & Reaction Engine (combat.js)
    6인 파일럿 × 6슬롯 (36무기·36패시브·36진화) / 액티브 8종 /
-   보스 유물 12종 단일 통일 / 원소 연쇄 반응 8종
+   보스 유물 12종 단일 통일 / 부활 안전화 & 피격 무적 보강
    ========================================================= */
 
 window.CombatSystem = (() => {
@@ -1671,7 +1671,7 @@ window.CombatSystem = (() => {
     if (p.shieldReady) {
       p.shieldReady = false;
       p.shieldCd = p.shieldMaxCd;
-      p.invuln = 0.55;
+      p.invuln = 0.85;
       window.SoundEngine.play('shield');
       addFloatText(state, p.x, p.y - 22, 'SHIELD!', '#7dd3fc', 14, true);
       addEffect(state, { type: 'ring', x: p.x, y: p.y, r: 16, maxR: 130, color: '#38bdf8', life: 0.28, maxLife: 0.28 });
@@ -1692,7 +1692,7 @@ window.CombatSystem = (() => {
     const totalDr = Math.min(0.72, (state.stats.armorDr || 0) + bashGuardDr);
     const dmg = Math.max(1, Math.round(rawDmg * (1 - totalDr)));
     p.hp -= dmg;
-    p.invuln = 0.44;
+    p.invuln = 0.78;
     state.camera.shake = Math.max(state.camera.shake, 8);
     window.SoundEngine.play('hurt');
     addFloatText(state, p.x, p.y - 18, `-${dmg}`, '#ff3b5c', 15);
@@ -4747,7 +4747,12 @@ window.CombatSystem = (() => {
         }
       }
       for (let i = state.eBullets.length - 1; i >= 0; i--) {
+        if (i >= state.eBullets.length) {
+          i = state.eBullets.length - 1;
+          if (i < 0) break;
+        }
         const eb = state.eBullets[i];
+        if (!eb) continue;
         eb.life -= dt;
         let bSlow = 1.0;
         for (let gi = 0; gi < gravBulletAuras.length; gi++) {
@@ -4771,7 +4776,9 @@ window.CombatSystem = (() => {
           const grazeR = CONFIG.GRAZE_RADIUS * ((p.stats && p.stats.grazeRadiusMult) || 1);
           if (d2 <= rr * rr) {
             damagePlayer(state, eb.dmg, p);
-            state.eBullets.splice(i, 1);
+            if (state.eBullets[i] === eb) {
+              state.eBullets.splice(i, 1);
+            }
             hitAny = true;
             break;
           } else if (d2 <= grazeR * grazeR) {
