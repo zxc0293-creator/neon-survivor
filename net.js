@@ -893,8 +893,12 @@ window.NetClient = (() => {
           sh: Math.ceil(e.shield || 0),
           msh: Math.round(e.maxShield || 0),
           p2: e.phase2 ? 1 : 0,
+          ph: e.phase || (e.phase3 ? 3 : (e.phase2 ? 2 : 1)),
+          mph: e.maxPhase || (e.isHiddenBoss ? 3 : (e.isFinal ? 2 : 1)),
           fn: e.isFinal ? 1 : 0,
+          hd: e.isHiddenBoss ? 1 : 0,
           sat: e.hasSatellites ? Math.round((e.satAngle || 0) * 100) : null,
+          satC: e.satelliteCount || 4,
           col: e.color
         };
       }
@@ -1170,7 +1174,10 @@ window.NetClient = (() => {
           shape: def.shape || 'circle',
           isBoss,
           isElite: !!(eFlags & 2),
-          phase2: !!(eFlags & 4),
+          phase2: !!(eFlags & 4) || (isBoss && bossMeta && (bossMeta.ph || 1) >= 2),
+          phase3: !!(isBoss && bossMeta && (bossMeta.ph || 1) >= 3),
+          phase: isBoss && bossMeta ? (bossMeta.ph || 1) : 1,
+          maxPhase: isBoss && bossMeta ? (bossMeta.mph || 1) : 1,
           isDecoy: !!(eFlags & 8),
           hitFlash: (eFlags & 16) ? 0.1 : 0,
           hitScale: 1,
@@ -1179,9 +1186,13 @@ window.NetClient = (() => {
           status: decodeStatusMask(row[6]),
           name: isBoss && bossMeta ? bossMeta.nm : def.name,
           isFinal: !!(isBoss && bossMeta && bossMeta.fn),
+          isHiddenBoss: !!(isBoss && bossMeta && bossMeta.hd),
           hasSatellites: !!(isBoss && bossMeta && bossMeta.sat !== null),
+          satelliteCount: isBoss && bossMeta ? (bossMeta.satC || 4) : 4,
           _satA: isBoss && bossMeta && bossMeta.sat !== null ? bossMeta.sat / 100 : 0,
-          satellites: isBoss && bossMeta && bossMeta.sat !== null ? [{ x: 0, y: 0, r: 10 }, { x: 0, y: 0, r: 10 }, { x: 0, y: 0, r: 10 }, { x: 0, y: 0, r: 10 }] : []
+          satellites: isBoss && bossMeta && bossMeta.sat !== null
+            ? Array.from({ length: bossMeta.satC || 4 }, () => ({ x: 0, y: 0, r: 10 }))
+            : []
         };
         enemyRenderMap.set(eid, eObj);
       } else {
@@ -1192,7 +1203,19 @@ window.NetClient = (() => {
         eObj.maxHp = isBoss && bossMeta ? bossMeta.mhp : 100;
         eObj.shield = isBoss && bossMeta ? bossMeta.sh : row[5];
         eObj.maxShield = isBoss && bossMeta ? bossMeta.msh : (row[5] > 0 ? 100 : 0);
-        eObj.phase2 = !!(eFlags & 4);
+        eObj.phase2 = !!(eFlags & 4) || (isBoss && bossMeta && (bossMeta.ph || 1) >= 2);
+        eObj.phase3 = !!(isBoss && bossMeta && (bossMeta.ph || 1) >= 3);
+        if (isBoss && bossMeta) {
+          eObj.phase = bossMeta.ph || 1;
+          eObj.maxPhase = bossMeta.mph || 1;
+          eObj.isHiddenBoss = !!bossMeta.hd;
+          eObj.color = bossMeta.col || eObj.color;
+          eObj.hasSatellites = bossMeta.sat !== null;
+          eObj.satelliteCount = bossMeta.satC || 4;
+          if (eObj.hasSatellites && (!eObj.satellites || eObj.satellites.length !== eObj.satelliteCount)) {
+            eObj.satellites = Array.from({ length: eObj.satelliteCount }, () => ({ x: 0, y: 0, r: 10 }));
+          }
+        }
         eObj.hitFlash = (eFlags & 16) ? 0.1 : 0;
         eObj.chargeWindup = (eFlags & 32) ? 0.3 : 0;
         eObj.status = decodeStatusMask(row[6]);

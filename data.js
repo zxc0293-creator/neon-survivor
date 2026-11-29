@@ -1,7 +1,8 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.95 - Master Data Table (data.js)
+   NEON CORE SURVIVOR v6.991 - Master Data Table (data.js)
    6인 파일럿 × 6슬롯 (36무기·36패시브·36진화 · 파일럿 추천 빌드 태그) /
-   액티브 8종 / 보스 유물 12종 단일 통일 / 레벨업 4택 & 컷인 일시정지
+   보스 적응형 장갑 & 다중 페이즈(60F 2페이즈 · 80F 히든 3페이즈) /
+   체력 150·100 & 방어력 리밸런싱 / 경험치 증폭기 과충전 리워크
    ========================================================= */
 
 window.GAME_DATA = (() => {
@@ -10,13 +11,19 @@ window.GAME_DATA = (() => {
     STAGE_DURATION: 12,         // 12초마다 스테이지 상승 (11분 48초에 60스테이지 도달)
     BOSS_INTERVAL: 10,          // 10스테이지마다 보스 출현
     FINAL_STAGE: 60,            // 60스테이지 최종 보스 격파 시 엔딩
+    HIDDEN_BOSS_STAGE: 80,      // 무한모드 80스테이지 히든 최종 보스 (3페이즈)
     BIOME_STAGES: 12,           // 12스테이지마다 바이옴 전환 (총 5개)
     BIOME_HP_STEP_MULT: 1.30,   // 새 바이옴 진입 시 잡몹 체력 +30% 계단식 점프
     WAVE_EVENT_INTERVAL: 38,    // 38초마다 웨이브 이벤트 (12분 템포 보정)
     FIELD_OBJECT_INTERVAL: 42,  // 42초마다 보급 포드 / 붉은 제단 출현
-    BOSS_TARGET_FIGHT_SEC: 28,  // 평균 DPS 연동 보스 체력 기준(초)
-    BOSS_DPS_WEIGHT: 0.68,      // 광역 평균 DPS -> 1:1 보스 환산 감쇠 계수
-    BOSS_HP_CAP_MULT: 3.4,      // 보스 최대 체력 상한 배수 (baseHp 기준)
+    BOSS_TARGET_FIGHT_SEC: 34,  // 평균 DPS 연동 보스 체력 기준(초)
+    BOSS_DPS_WEIGHT: 0.88,      // 광역 평균 DPS -> 1:1 보스 환산 계수
+    BOSS_HP_CAP_MULT: 7.5,      // 보스 최대 체력 상한 배수 (baseHp 기준)
+    BOSS_ARMOR_BASE: 0.18,      // 10스테이지 보스 기본 피해 경감 (18%)
+    BOSS_ARMOR_PER_10ST: 0.045, // 10스테이지마다 보스 장갑 +4.5%
+    BOSS_ARMOR_CAP: 0.48,       // 보스 기본 피해 경감 상한 (48%)
+    BOSS_BURST_CAP_RATIO: 0.075,   // 1초당 최대체력 7.5% 초과 폭딜 시 소프트 감쇠
+    BOSS_BURST_OVERFLOW_MULT: 0.30,// 초과 폭딜 효율 30%
     BOSS_SHIELD_REGEN_RATIO: 0.20, // 보스 실드 재생 회복 비율 (20%)
     BOSS_SHIELD_REGEN_MAX: 2,      // 보스 실드 재생 전투당 최대 발동 횟수
     DPS_WINDOW_SEC: 12,
@@ -29,12 +36,12 @@ window.GAME_DATA = (() => {
     BASE_BANISHES: 5,
     BASE_REVIVES: 1,
 
-    // v6.5 만렙 보너스 최대 누적 상한 (단일 효과 기준)
+    // v6.991 만렙 보너스 최대 누적 상한 (단일 효과 기준)
     MAX_BONUS_CAPS: {
       dmgMult: 0.40,        // 공격력 최대 +40% (10회)
       critDmg: 0.40,        // (호환 유지)
       reactionDmg: 0.60,    // 원소 반응 피해 최대 +60% (10회)
-      maxHpAdd: 150,        // 최대 체력 최대 +150 (10회)
+      maxHpAdd: 60,         // 최대 체력 최대 +60 (10회 · v6.991 너프)
       moveSpeedMult: 0.35,  // 이동 속도 최대 +35% (10회)
       cdrAdd: 0.10,         // (호환 유지)
       luckAdd: 0.30         // (호환 유지)
@@ -57,7 +64,8 @@ window.GAME_DATA = (() => {
     ZOOM_DESKTOP: 0.80,
     ZOOM_MOBILE: 0.68,
     PLAYER_RADIUS: 10,
-    PLAYER_BASE_HP: 150,
+    PLAYER_BASE_HP: 100,
+    PLAYER_BASE_ARMOR: 0.08,
     PLAYER_BASE_SPEED: 236,
     PLAYER_PICKUP_RADIUS: 70,
     MAX_ENEMIES: 200,
@@ -159,8 +167,8 @@ window.GAME_DATA = (() => {
       color: '#38bdf8',
       startWeaponLabel: '이지스 배시 Lv.2 (자동 조준 방패 충격파 · 탄환 패링)',
       startUpgrades: { aegis_bash: 2 },
-      traitText: '최대 체력 +60 · 방어력 +20% · 이동속도 +8% · 근접 피해 +30% · 근접 범위 +20% · 근접 흡혈',
-      stats: { maxHpAdd: 60, armorDrAdd: 0.20, moveSpeedMult: 0.08, meleeDmgMult: 0.30, meleeAreaMult: 0.20, meleeLeech: 1 },
+      traitText: '기본 체력 150 (+50) · 방어력 +25% · 이동속도 +8% · 근접 피해 +30% · 근접 범위 +20% · 근접 흡혈',
+      stats: { maxHpAdd: 50, armorDrAdd: 0.25, moveSpeedMult: 0.08, meleeDmgMult: 0.30, meleeAreaMult: 0.20, meleeLeech: 1 },
       unlockedByDefault: true,
       unlockText: '기본 해금'
     },
@@ -173,8 +181,8 @@ window.GAME_DATA = (() => {
       color: '#c084fc',
       startWeaponLabel: '체인 라이트닝 Lv.2',
       startUpgrades: { chain: 2 },
-      traitText: '원소·반응 피해 +25% · 범위 +15% · 피버 충전 +15% · 최대 체력 -15',
-      stats: { statusMult: 0.25, areaMult: 0.15, feverGainMult: 0.15, maxHpAdd: -15 },
+      traitText: '원소·반응 피해 +25% · 범위 +15% · 피버 충전 +15%',
+      stats: { statusMult: 0.25, areaMult: 0.15, feverGainMult: 0.15 },
       unlockedByDefault: true,
       unlockText: '기본 해금'
     },
@@ -223,9 +231,8 @@ window.GAME_DATA = (() => {
       color: '#f43f5e',
       startWeaponLabel: '크림슨 랜스 Lv.2 (HP 소모 관통 혈창 · 처치 회복 · ☠️ 맹독)',
       startUpgrades: { lance: 2 },
-      traitText: '최대 체력 +30 · 이속 +6% · 처치 흡혈 +8% · 잃은 체력 비례 광폭화 (공격력 최대 +45% · 쿨타임 -18%)',
+      traitText: '이속 +6% · 처치 흡혈 +8% · 잃은 체력 비례 광폭화 (공격력 최대 +45% · 쿨타임 -18%)',
       stats: {
-        maxHpAdd: 30,
         moveSpeedMult: 0.06,
         vampBonusAdd: 0.08,
         berserkScale: 1
@@ -642,7 +649,7 @@ window.GAME_DATA = (() => {
       desc: '이동 속도 +14%' },
     { id: 'xpamp', name: '경험치 증폭기', icon: '💎', category: 'utility', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0,
-      desc: '경험치 +18% · Lv.3·5 선택지 +1' },
+      desc: '경험치 +18% · 레벨업 시 HP 회복(+4~12%) & 6초간 공격력 +10~26% 과충전' },
     { id: 'luck', name: '행운 모듈', icon: '🍀', category: 'utility', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0,
       desc: '치명타 +3% · 회복·자석 드롭률 대폭 증가' },
@@ -679,10 +686,10 @@ window.GAME_DATA = (() => {
     // --- 방어 패시브 (7종) ---
     { id: 'vitality', name: '체력 코어', icon: '❤️', category: 'defense', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0,
-      desc: '최대 체력 +35 (즉시 회복)' },
+      desc: '최대 체력 +15 (즉시 회복)' },
     { id: 'armor', name: '나노 장갑', icon: '🛡️', category: 'defense', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0,
-      desc: '받는 피해 -10%' },
+      desc: '받는 피해 -12%' },
     { id: 'regen', name: '재생 코어', icon: '💚', category: 'defense', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0,
       desc: '초당 체력 회복 +0.8 · 최대 체력 +0.4%' },
@@ -950,7 +957,7 @@ window.GAME_DATA = (() => {
     { id: 'relic_overdrive', name: '네온 오버드라이브', icon: '🌟', maxStack: 1,
       desc: '공격 범위 +26% · 원소 반응 피해 +32%' },
     { id: 'relic_vamp_heart', name: '진홍 심장', icon: '❤️‍🔥', maxStack: 1,
-      desc: '최대 체력 +80 (즉시 회복) · 처치 흡혈 +10%' },
+      desc: '최대 체력 +30 (즉시 회복) · 처치 흡혈 +10%' },
     { id: 'relic_reroll', name: '운명의 주사위', icon: '🎲', maxStack: 1,
       desc: '리롤 +5 · 제외 +3 즉시 충전' },
     { id: 'relic_overclock', name: '오버클럭 코어', icon: '⚡', maxStack: 1,
@@ -960,7 +967,7 @@ window.GAME_DATA = (() => {
     { id: 'relic_chrono_edge', name: '크로노 엣지', icon: '⏱️', maxStack: 1,
       desc: '모든 무기 쿨타임 -14% · 치명타 +12% · 치명 피해 +30%' },
     { id: 'relic_aegis_core', name: '불굴의 방벽', icon: '🛡️', maxStack: 1,
-      desc: '받는 피해 -15% · 부활 +1 · 에너지 실드 재충전 속도 +30%' },
+      desc: '받는 피해 -20% · 부활 +1 · 에너지 실드 재충전 속도 +30%' },
     { id: 'relic_prismatic', name: '프리즘 코어', icon: '💎', maxStack: 1,
       desc: '상태이상 지속 +30% · 원소 연쇄 폭발 +1기 추가 전파' }
   ];
@@ -990,7 +997,7 @@ window.GAME_DATA = (() => {
       id: 'max_nanorepair',
       name: '나노 수복',
       icon: '💚',
-      desc: '최대 체력 +15 (최대 +150) · 체력 25% 즉시 회복'
+      desc: '최대 체력 +6 (최대 +60) · 체력 25% 즉시 회복'
     },
     {
       id: 'max_overdrive',
@@ -1027,21 +1034,47 @@ window.GAME_DATA = (() => {
   ];
 
   const BOSSES = [
-    { stage: 10, id: 'sentinel', name: 'OMEGA SENTINEL', r: 30, baseHp: 1700, spd: 92, dmg: 24, color: '#ff2a85',
+    { stage: 10, id: 'sentinel', name: 'OMEGA SENTINEL', r: 30, baseHp: 2000, spd: 92, dmg: 24, color: '#ff2a85',
       patterns: ['ring', 'telegraph_dash', 'aimed'] },
-    { stage: 20, id: 'overlord', name: 'CRIMSON OVERLORD', r: 34, baseHp: 2800, spd: 82, dmg: 28, color: '#f97316',
+    { stage: 20, id: 'overlord', name: 'CRIMSON OVERLORD', r: 34, baseHp: 3600, spd: 82, dmg: 28, color: '#f97316',
       patterns: ['spiral', 'summon', 'ring'] },
-    { stage: 30, id: 'fortress', name: 'AEGIS FORTRESS', r: 36, baseHp: 4200, spd: 70, dmg: 30, color: '#38bdf8',
+    { stage: 30, id: 'fortress', name: 'AEGIS FORTRESS', r: 36, baseHp: 5800, spd: 70, dmg: 30, color: '#38bdf8',
       shieldRatio: 0.45, shieldRegenRatio: 0.20, maxShieldRegens: 2, hasSatellites: true, patterns: ['shield_regen', 'ring', 'aimed'] },
-    { stage: 40, id: 'stalker', name: 'PHANTOM STALKER', r: 28, baseHp: 5600, spd: 108, dmg: 32, color: '#a855f7',
+    { stage: 40, id: 'stalker', name: 'PHANTOM STALKER', r: 28, baseHp: 8200, spd: 108, dmg: 32, color: '#a855f7',
       patterns: ['blink', 'decoy', 'sniper_beam'] },
-    { stage: 50, id: 'architect', name: 'VOID ARCHITECT', r: 34, baseHp: 7400, spd: 88, dmg: 35, color: '#e879f9',
+    { stage: 50, id: 'architect', name: 'VOID ARCHITECT', r: 34, baseHp: 11200, spd: 88, dmg: 35, color: '#e879f9',
       patterns: ['void_well', 'meteor_zone', 'spiral'] },
-    { stage: 60, id: 'eclipse', name: 'ECLIPSE CORE', r: 40, baseHp: 11500, spd: 94, dmg: 38, color: '#ffd166',
-      isFinal: true, shieldRatio: 0.30,
+    { stage: 60, id: 'eclipse', name: 'ECLIPSE CORE', r: 40, baseHp: 13500, spd: 94, dmg: 38, color: '#ffd166',
+      isFinal: true, maxPhase: 2, shieldRatio: 0.30,
+      phaseHpMults: [1.0, 1.25],
+      phaseShieldRatios: [0.30, 0.30],
+      phaseColors: ['#ffd166', '#ff2a85'],
       patterns: ['rot_laser', 'ring', 'aimed'],
       phase2Patterns: ['rot_laser', 'meteor_zone', 'spiral', 'telegraph_dash'] }
   ];
+
+  // v6.991 무한모드 80스테이지 히든 최종 보스 (진짜 3페이즈)
+  const HIDDEN_BOSS = {
+    stage: 80,
+    id: 'omega_zero',
+    name: 'OMEGA ZERO // SINGULARITY',
+    r: 44,
+    baseHp: 22000,
+    spd: 98,
+    dmg: 44,
+    color: '#c084fc',
+    isHidden: true,
+    maxPhase: 3,
+    shieldRatio: 0.35,
+    phaseHpMults: [1.0, 1.20, 1.35],
+    phaseShieldRatios: [0.35, 0.30, 0.35],
+    phaseColors: ['#c084fc', '#ff2a85', '#00f0ff'],
+    hasSatellites: true,
+    satelliteCount: 4,
+    patterns: ['sniper_beam', 'void_well', 'ring', 'spiral'],
+    phase2Patterns: ['rot_laser', 'meteor_zone', 'blink', 'telegraph_dash', 'spiral'],
+    phase3Patterns: ['rot_laser', 'cross_sniper', 'meteor_zone', 'void_well', 'ring', 'telegraph_dash']
+  };
 
   // 빠른 조회 맵
   const CHAR_MAP = Object.fromEntries(CHARACTERS.map(c => [c.id, c]));
@@ -1191,6 +1224,7 @@ window.GAME_DATA = (() => {
     ENEMIES,
     WAVE_EVENTS,
     BOSSES,
+    HIDDEN_BOSS,
     NET_TABLES,
     getSourceTags,
     getDamageSourceLabel,

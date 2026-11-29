@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.95 - Visual Polish & Co-op Engine (engine.js)
-   6인 파일럿 × 6슬롯 (36무기·36패시브·36진화 · 파일럿 추천 태그) /
-   레벨업 4택 & 편향 완화 / 진화 컷인 일시정지 / 보스 유물 12종 단일 통일
+   NEON CORE SURVIVOR v6.991 - Visual Polish & Co-op Engine (engine.js)
+   보스 적응형 장갑 & 다중 페이즈(60F 2페이즈 · 80F 히든 3페이즈 엔딩) /
+   무한모드 스폰 버그 수정 / 체력 150·100 & 방어력 상향 / 경험치 과충전
    ========================================================= */
 
 (() => {
@@ -13,7 +13,7 @@
     EVOLUTIONS, EVO_MAP, CURSES, CURSE_MAP,
     RELICS, RELIC_MAP, GOLDEN_SUPPLY_RELIC,
     MAX_LEVEL_BONUSES,
-    ENEMIES, WAVE_EVENTS, BOSSES, NET_TABLES,
+    ENEMIES, WAVE_EVENTS, BOSSES, HIDDEN_BOSS, NET_TABLES,
     getSourceTags, getDamageSourceLabel, getEvolutionHint,
     getEvolutionPartnerLabel, isEvolutionPartnerForOwned
   } = window.GAME_DATA;
@@ -188,6 +188,8 @@
     btnLobbyPause: document.getElementById('btnLobbyPause'),
 
     victoryOverlay: document.getElementById('victoryOverlay'),
+    victoryKicker: document.getElementById('victoryKicker'),
+    victoryTitle: document.getElementById('victoryTitle'),
     victorySub: document.getElementById('victorySub'),
     victoryUnlockNote: document.getElementById('victoryUnlockNote'),
     victoryScoreBox: document.getElementById('victoryScoreBox'),
@@ -396,7 +398,8 @@
       + Math.max(0, (st.stage || 1) - 1) * 300
       + (st.bossesDefeated || 0) * 2500
       + Math.floor(st.elapsed || 0) * 5
-      + (st.victoryAchieved ? 15000 : 0);
+      + (st.victoryAchieved ? 15000 : 0)
+      + (st.hiddenBossDefeated ? 50000 : 0);
     return Math.max(0, Math.round(raw * (diff.scoreMult || 1.0) * biomeBonus));
   }
 
@@ -766,6 +769,7 @@
       plagueLeechTimer: 0,
       overdriveBurstTimer: 0,
       grazeDmgTimer: 0,
+      xpOverchargeTimer: 0,
       eliminated: false,
       disconnected: false,
       input: { dx: 0, dy: 0, pendingSkill: null },
@@ -871,6 +875,8 @@
       endless: false,
       victoryAchieved: false,
       victoryPendingTimer: 0,
+      hiddenBossDefeated: false,
+      hiddenEndingPendingTimer: 0,
 
       elapsed: 0,
       stage: 1,
@@ -969,6 +975,7 @@
       callbacks: {
         onBossDefeated: handleBossDefeated,
         onBossPhase2: handleBossPhase2,
+        onBossPhaseChange: handleBossPhaseChange,
         onPlayerDeath: handlePlayerDeath,
         onFeverStart: handleFeverStart,
         onAltarCleared: handleAltarCleared,
@@ -1202,12 +1209,19 @@
   }
 
   function handleBossPhase2(boss) {
-    const msg = state && state.isCoop
-      ? `⚠ ${boss.name} 2페이즈 각성! 결계 전개 · 전원 결계 내부 소환!`
-      : `⚠ ${boss.name} 2페이즈 각성! 네온 결계 전개!`;
+    handleBossPhaseChange(boss, 2);
+  }
+
+  function handleBossPhaseChange(boss, phase) {
+    const isP3 = phase >= 3;
+    const msg = isP3
+      ? `🔥 ${boss.name} 최종 3페이즈 각성! 심연 결계 수축 · 초신성 폭주!`
+      : (state && state.isCoop
+        ? `⚠ ${boss.name} 2페이즈 각성! 결계 전개 · 전원 결계 내부 소환!`
+        : `⚠ ${boss.name} 2페이즈 각성! 네온 결계 전개!`);
     showBanner(msg, 'boss');
     if (state && state.isCoop && state.isHost) {
-      handleHostNetEvent({ t: 'boss_p2', name: boss.name, msg });
+      handleHostNetEvent({ t: 'boss_p2', phase, name: boss.name, msg });
     }
   }
 
@@ -1241,6 +1255,16 @@
     if (bStage >= 10) tryUnlockCharacter('aegis', '10스테이지 보스');
     if (bStage >= 20) tryUnlockCharacter('arcmage', '20스테이지 보스');
     if (bStage >= 30) tryUnlockCharacter('operator', '30스테이지 보스');
+
+    if (boss.isHiddenBoss && !state.hiddenBossDefeated) {
+      state.hiddenBossDefeated = true;
+      state.hiddenEndingPendingTimer = 1.65;
+      showBanner('👑 HIDDEN BOSS OMEGA ZERO 격파! TRUE ENDING 달성! (+50,000점)', 'evo');
+      if (state.isCoop && state.isHost) {
+        handleHostNetEvent({ t: 'boss_def', stage: bStage, name: boss.name, isFinal: 1, isHidden: 1 });
+      }
+      return;
+    }
 
     if (boss.isFinal && !state.victoryAchieved) {
       state.victoryAchieved = true;
@@ -1338,9 +1362,11 @@
     }).join('');
   }
 
-  function openVictoryModal() {
+  function openVictoryModal(isHiddenEnding = false) {
     if (!state) return;
     state.mode = 'victory';
+    state.victoryPendingTimer = 0;
+    state.hiddenEndingPendingTimer = 0;
     ui.feverFrame.classList.add('hidden');
     Sound.play('evolution');
     const rec = updateBestRecord(state);
@@ -1354,6 +1380,7 @@
         elapsed: state.elapsed,
         kills: state.kills,
         bosses: state.bossesDefeated,
+        isHiddenEnding: isHiddenEnding ? 1 : 0,
         teamStats: endData.teamStats,
         byP: endData.byP
       });
@@ -1366,17 +1393,40 @@
     saveData.hardUnlocked = true;
     if (!saveData.clearedChars[charId]) saveData.clearedChars[charId] = {};
     saveData.clearedChars[charId][state.diffId] = true;
+    if (isHiddenEnding) {
+      saveData.clearedChars[charId].hidden80 = true;
+    }
     persistSave();
 
-    ui.victorySub.textContent = `${charDef.icon} ${charDef.name} (${DIFFICULTIES[state.diffId].name})로 60스테이지를 돌파했습니다!`;
-    if (newlyUnlockedHard) {
-      ui.victoryUnlockNote.textContent = '🔥 하드 모드(HARD MODE) 해금 완료!';
+    const vicModal = ui.victoryOverlay && ui.victoryOverlay.querySelector('.victory-modal');
+    if (vicModal) vicModal.classList.toggle('true-ending', !!isHiddenEnding);
+
+    if (isHiddenEnding) {
+      if (ui.victoryKicker) ui.victoryKicker.textContent = '👑 TRUE ENDING // 80 STAGE HIDDEN CLEAR 👑';
+      if (ui.victoryTitle) ui.victoryTitle.textContent = 'OMEGA ZERO DESTROYED!';
+      ui.victorySub.textContent = `${charDef.icon} ${charDef.name} (${DIFFICULTIES[state.diffId].name})로 무한모드 80스테이지 히든 최종 보스를 완전 격파했습니다!`;
+      ui.victoryUnlockNote.textContent = '👑 네온 코어의 진정한 지배자! 히든 최종 보스 클리어 보너스 +50,000점!';
       ui.victoryUnlockNote.classList.remove('hidden');
+      if (ui.btnEndless) {
+        ui.btnEndless.textContent = '♾ 81+ 무한 모드 계속하기';
+        ui.btnEndless.classList.toggle('hidden', !!state.isCoop);
+      }
     } else {
-      ui.victoryUnlockNote.classList.add('hidden');
+      if (ui.victoryKicker) ui.victoryKicker.textContent = '★ MISSION COMPLETE // 60 STAGE CLEAR ★';
+      if (ui.victoryTitle) ui.victoryTitle.textContent = 'ECLIPSE CORE DESTROYED!';
+      ui.victorySub.textContent = `${charDef.icon} ${charDef.name} (${DIFFICULTIES[state.diffId].name})로 60스테이지를 돌파했습니다!`;
+      if (newlyUnlockedHard) {
+        ui.victoryUnlockNote.textContent = '🔥 하드 모드(HARD MODE) 해금 완료!';
+        ui.victoryUnlockNote.classList.remove('hidden');
+      } else {
+        ui.victoryUnlockNote.classList.add('hidden');
+      }
+      if (ui.btnEndless) {
+        ui.btnEndless.textContent = '♾ 무한 모드 계속하기 (80F 히든 보스 도전)';
+        ui.btnEndless.classList.toggle('hidden', !!state.isCoop);
+      }
     }
 
-    if (ui.btnEndless) ui.btnEndless.classList.toggle('hidden', !!state.isCoop);
     const bestSc = (saveData.bestRecord && saveData.bestRecord.score) || rec.score;
     if (ui.victoryScoreBox) {
       ui.victoryScoreBox.innerHTML = rec.isNewBest
@@ -1393,10 +1443,18 @@
   function continueEndlessMode() {
     if (!state) return;
     state.endless = true;
+    state.victoryPendingTimer = 0;
+    state.hiddenEndingPendingTimer = 0;
+    state.spawnTimer = 0.35;
     state.mode = 'playing';
     ui.victoryOverlay.classList.add('hidden');
     Sound.setBgmMode('normal');
-    showBanner('♾ 무한 모드 진입! 61스테이지 이후에 도전하세요!', 'wave');
+    showBanner(
+      state.hiddenBossDefeated
+        ? '♾ 81+ 초월 무한 모드 진입! 최고 기록에 도전하세요!'
+        : '♾ 무한 모드 진입! 80스테이지 히든 최종 보스에 도전하세요!',
+      'wave'
+    );
     updateHud();
   }
 
@@ -1469,7 +1527,7 @@
       <div class="stat-box"><div class="stat-label">총 처치</div><div class="stat-value">${st.kills.toLocaleString()}</div></div>
       <div class="stat-box"><div class="stat-label">레벨</div><div class="stat-value">LV. ${st.level}</div></div>
       <div class="stat-box"><div class="stat-label">평균 DPS</div><div class="stat-value">${avgDps.toLocaleString()}</div></div>
-      <div class="stat-box"><div class="stat-label">공격력 / 치명타</div><div class="stat-value">${Math.round(s.dmgMult * 100)}% / ${Math.round(s.critChance * 100)}%</div></div>
+      <div class="stat-box"><div class="stat-label">공격 / 치명 / 방어</div><div class="stat-value">${Math.round(s.dmgMult * 100)}% / ${Math.round(s.critChance * 100)}% / ${Math.round((s.armorDr || 0) * 100)}%</div></div>
     `;
 
     if (slotInfoEl) {
@@ -1727,7 +1785,7 @@
     const mb = state.maxBonuses;
     const caps = CONFIG.MAX_BONUS_CAPS || {
       dmgMult: 0.40, critDmg: 0.40, reactionDmg: 0.60,
-      maxHpAdd: 150, moveSpeedMult: 0.35, cdrAdd: 0.10, luckAdd: 0.30
+      maxHpAdd: 60, moveSpeedMult: 0.35, cdrAdd: 0.10, luckAdd: 0.30
     };
     state.maxBonusCount = (state.maxBonusCount || 0) + 1;
 
@@ -1744,7 +1802,7 @@
       Combat.recomputeStats(state);
       Combat.addFever(state, 15, true);
     } else if (bonusDef.id === 'max_nanorepair') {
-      mb.maxHpAdd = Math.min(caps.maxHpAdd, (mb.maxHpAdd || 0) + 15);
+      mb.maxHpAdd = Math.min(caps.maxHpAdd, (mb.maxHpAdd || 0) + 6);
       Combat.recomputeStats(state);
       const heal = Math.round(state.player.maxHp * 0.25);
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
@@ -1786,7 +1844,7 @@
 
   function buildCardChoices() {
     const choices = [];
-    const baseSlots = 4 + ((state.stats && state.stats.extraLevelChoices) || 0);
+    const baseSlots = 4;
     const { weapons, passives } = getSlotCounts();
     const wFull = weapons >= state.stats.weaponSlots;
     const pFull = passives >= state.stats.passiveSlots;
@@ -1941,7 +1999,7 @@
           lvlText = cur >= cap ? 'MAX CAP' : `+${cur}% / ${cap}%`;
         } else if (item.data.id === 'max_nanorepair') {
           const cur = Math.round(mb.maxHpAdd || 0);
-          const cap = caps.maxHpAdd || 150;
+          const cap = caps.maxHpAdd || 60;
           lvlText = cur >= cap ? 'MAX CAP' : `+${cur} / ${cap} HP`;
         } else if (item.data.id === 'max_overdrive') {
           const cur = Math.round((mb.moveSpeedMult || 0) * 1000) / 10;
@@ -2737,6 +2795,33 @@
     }
   }
 
+  function triggerXpAmpLevelBonus() {
+    if (!state) return;
+    const alive = Combat.getAlivePlayers(state);
+    for (const pl of alive) {
+      const st = pl.stats || {};
+      const healRatio = st.xpLevelHealRatio || 0;
+      const dmgBoost = st.xpOverchargeDmg || 0;
+      if (healRatio <= 0 && dmgBoost <= 0) continue;
+      let healAmt = 0;
+      if (healRatio > 0 && pl.hp < pl.maxHp) {
+        healAmt = Math.max(1, Math.round(pl.maxHp * healRatio));
+        pl.hp = Math.min(pl.maxHp, pl.hp + healAmt);
+      }
+      if (dmgBoost > 0) {
+        pl.xpOverchargeTimer = 6.0;
+      }
+      Combat.addEffect(state, {
+        type: 'ring', x: pl.x, y: pl.y, r: 14, maxR: 88,
+        color: '#38bdf8', life: 0.34, maxLife: 0.34
+      });
+      const label = healAmt > 0
+        ? `💎 +${healAmt}HP · ATK+${Math.round(dmgBoost * 100)}%`
+        : `💎 OVERCHARGE +${Math.round(dmgBoost * 100)}%`;
+      Combat.addFloatText(state, pl.x, pl.y - 24, label, '#7dd3fc', 13, true, { ownerId: pl.id });
+    }
+  }
+
   function updateFieldObjects(dt) {
     const alive = Combat.getAlivePlayers(state);
     for (let i = state.fieldObjects.length - 1; i >= 0; i--) {
@@ -2763,6 +2848,7 @@
             for (const g of state.gems) g.magnetized = true;
             state.level++;
             state.pendingLevelUps++;
+            triggerXpAmpLevelBonus();
             Sound.play('evolution');
             Combat.addEffect(state, { type: 'shockwave', x: fo.x, y: fo.y, r: 16, maxR: 180, color: '#00f0ff', life: 0.4, maxLife: 0.4 });
             const msg = '📡 보급 포드 해킹 완료! 체력 회복 + 전체 자석 + 무료 강화!';
@@ -3013,10 +3099,11 @@
   }
 
   function spawnBossForStage(stageNum) {
+    const isHidden = !!(state.endless && stageNum === (CONFIG.HIDDEN_BOSS_STAGE || 80) && HIDDEN_BOSS);
     const idx = Math.floor(stageNum / CONFIG.BOSS_INTERVAL) - 1;
-    const def = BOSSES[idx % BOSSES.length];
-    const loopTier = Math.floor(idx / BOSSES.length) + 1;
-    const tierSuffix = loopTier > 1 ? ` Mk.${loopTier}` : '';
+    const def = isHidden ? HIDDEN_BOSS : BOSSES[idx % BOSSES.length];
+    const loopTier = isHidden ? 1 : (Math.floor(idx / BOSSES.length) + 1);
+    const tierSuffix = (!isHidden && loopTier > 1) ? ` Mk.${loopTier}` : '';
     const pos = pickSpawnPos(480, 620, { allowFront: true });
 
     const scale = getTimeScaling(state.elapsed, state.diffId, state.stage);
@@ -3025,49 +3112,78 @@
     const baseHp = Math.round(def.baseHp * Math.pow(1.42, loopTier - 1) * (0.75 + scale.bossHpMult * 0.45) * worldMods.enemyHpMult * coopSc.enemyHp);
 
     const avgDps = Combat.getAverageDps(state);
-    const dpsTargetSec = def.isFinal ? CONFIG.BOSS_TARGET_FIGHT_SEC * 1.45 : CONFIG.BOSS_TARGET_FIGHT_SEC;
+    const maxPhase = def.maxPhase || 1;
+    // 다중 페이즈 보스는 페이즈별 HP 리필을 고려해 1페이즈 기준 시간 조정
+    const dpsTargetSec = isHidden
+      ? CONFIG.BOSS_TARGET_FIGHT_SEC * 0.72
+      : (def.isFinal && stageNum === CONFIG.FINAL_STAGE
+        ? CONFIG.BOSS_TARGET_FIGHT_SEC * 0.78
+        : CONFIG.BOSS_TARGET_FIGHT_SEC);
     const dpsHp = Math.round(avgDps * CONFIG.BOSS_DPS_WEIGHT * dpsTargetSec * (state.diffId === 'hard' ? 1.25 : 1.0));
     const maxHpCap = Math.round(baseHp * CONFIG.BOSS_HP_CAP_MULT);
     const finalHp = clamp(Math.max(baseHp, dpsHp), baseHp, maxHpCap);
-    const shield = def.shieldRatio ? Math.round(finalHp * def.shieldRatio) : 0;
+    const initShieldRatio = Array.isArray(def.phaseShieldRatios) ? (def.phaseShieldRatios[0] || 0) : (def.shieldRatio || 0);
+    const shield = initShieldRatio > 0 ? Math.round(finalHp * initShieldRatio) : 0;
+
+    // v6.991 보스 전용 적응형 장갑 & 폭딜 소프트 감쇠 수치
+    const stageTier = Math.max(0, Math.floor(stageNum / CONFIG.BOSS_INTERVAL) - 1);
+    const rawBossArmor = (CONFIG.BOSS_ARMOR_BASE ?? 0.18) + stageTier * (CONFIG.BOSS_ARMOR_PER_10ST ?? 0.045);
+    const bossArmor = isHidden
+      ? (CONFIG.BOSS_ARMOR_CAP ?? 0.48)
+      : Math.min(CONFIG.BOSS_ARMOR_CAP ?? 0.48, rawBossArmor);
+    const burstCapRatio = isHidden ? 0.060 : (def.isFinal ? 0.065 : (CONFIG.BOSS_BURST_CAP_RATIO ?? 0.075));
 
     const boss = {
       eid: (state.nextEntityId = (state.nextEntityId || 1) + 1),
       type: 'boss',
       isBoss: true,
       isFinal: !!def.isFinal && stageNum === CONFIG.FINAL_STAGE,
+      isHiddenBoss: isHidden,
       bossStage: stageNum,
       name: `${def.name}${tierSuffix}`,
       x: pos.x, y: pos.y, r: def.r,
       hp: finalHp, maxHp: finalHp, shield, maxShield: shield,
+      phase: 1,
+      maxPhase,
+      phaseBaseHp: finalHp,
+      phaseHpMults: def.phaseHpMults ? [...def.phaseHpMults] : [1.0],
+      phaseShieldRatios: def.phaseShieldRatios ? [...def.phaseShieldRatios] : [initShieldRatio],
+      phaseColors: def.phaseColors ? [...def.phaseColors] : null,
+      bossArmor,
+      burstCapRatio,
       shieldRegenCount: 0,
       shieldRegenRatio: def.shieldRegenRatio ?? CONFIG.BOSS_SHIELD_REGEN_RATIO,
       maxShieldRegens: def.maxShieldRegens ?? CONFIG.BOSS_SHIELD_REGEN_MAX,
       spd: def.spd * Math.min(1.5, scale.spdMult) * worldMods.enemySpdMult,
       dmg: Math.round(def.dmg * (0.75 + scale.dmgMult * 0.35) * worldMods.enemyDmgMult),
-      xp: 240 + idx * 110,
+      xp: isHidden ? 1500 : (240 + idx * 110),
       color: def.color,
       hasSatellites: !!def.hasSatellites,
+      satelliteCount: def.satelliteCount || 4,
       satellites: [],
       patterns: [...def.patterns],
       phase2Patterns: def.phase2Patterns ? [...def.phase2Patterns] : null,
+      phase3Patterns: def.phase3Patterns ? [...def.phase3Patterns] : null,
       phase2: false,
+      phase3: false,
       patternIdx: 0, patternCd: 1.5,
       hitFlash: 0, hitScale: 1, orbCd: 0,
       status: {}, reactCd: {}
     };
 
     state.enemies.push(boss);
-    state.bossIntroArrowTimer = 2.2;
+    state.bossIntroArrowTimer = isHidden ? 3.0 : 2.2;
     Sound.setBgmMode('boss');
     Sound.play('boss');
-    state.camera.shake = boss.isFinal ? 20 : 14;
-    const bossBanner = boss.isFinal
-      ? `⚠ FINAL BOSS // ${boss.name} 강림! ⚠`
-      : `⚠ STAGE ${stageNum} BOSS // ${boss.name} 출현!`;
+    state.camera.shake = isHidden ? 26 : (boss.isFinal ? 20 : 14);
+    const bossBanner = isHidden
+      ? `☠ HIDDEN FINAL BOSS // ${boss.name} 강림! (3 PHASE) ☠`
+      : (boss.isFinal
+        ? `⚠ FINAL BOSS // ${boss.name} 강림! (2 PHASE) ⚠`
+        : `⚠ STAGE ${stageNum} BOSS // ${boss.name} 출현!`);
     showBanner(bossBanner, 'boss');
     if (state.isCoop && state.isHost) {
-      handleHostNetEvent({ t: 'boss_spawn', name: boss.name, stage: stageNum, isFinal: boss.isFinal ? 1 : 0, msg: bossBanner });
+      handleHostNetEvent({ t: 'boss_spawn', name: boss.name, stage: stageNum, isFinal: (boss.isFinal || isHidden) ? 1 : 0, isHidden: isHidden ? 1 : 0, msg: bossBanner });
     }
   }
 
@@ -3127,7 +3243,17 @@
     if (state.victoryPendingTimer > 0) {
       state.victoryPendingTimer -= rawDt;
       if (state.victoryPendingTimer <= 0) {
-        openVictoryModal();
+        state.victoryPendingTimer = 0;
+        openVictoryModal(false);
+        return;
+      }
+    }
+
+    if (state.hiddenEndingPendingTimer > 0) {
+      state.hiddenEndingPendingTimer -= rawDt;
+      if (state.hiddenEndingPendingTimer <= 0) {
+        state.hiddenEndingPendingTimer = 0;
+        openVictoryModal(true);
         return;
       }
     }
@@ -3327,7 +3453,7 @@
       }
     }
 
-    if (!timeStopped && !state.victoryPendingTimer) {
+    if (!timeStopped && state.victoryPendingTimer <= 0 && state.hiddenEndingPendingTimer <= 0) {
       spawnWave(dt);
     }
 
@@ -3518,6 +3644,7 @@
           state.level++;
           state.xpNext = Math.round(getXpForNextLevel(state.level) * coopScaleNow.xpReq);
           state.pendingLevelUps++;
+          triggerXpAmpLevelBonus();
         }
       }
     }
@@ -3677,11 +3804,25 @@
     }
     if (activeBoss) {
       setHidden('bsH', ui.bossHud, false);
-      if (hc.bsP2 !== !!activeBoss.phase2) {
-        hc.bsP2 = !!activeBoss.phase2;
+      const bPhase = activeBoss.phase || (activeBoss.phase3 ? 3 : (activeBoss.phase2 ? 2 : 1));
+      const bMaxPhase = activeBoss.maxPhase || (activeBoss.isHiddenBoss ? 3 : (activeBoss.isFinal ? 2 : 1));
+      if (hc.bsP2 !== (bPhase === 2)) {
+        hc.bsP2 = (bPhase === 2);
         ui.bossHud.classList.toggle('phase2', hc.bsP2);
       }
-      setTxt('bsTag', ui.bossTag, activeBoss.phase2 ? '⚠ PHASE 2' : (activeBoss.isFinal ? 'FINAL BOSS' : 'BOSS'));
+      if (hc.bsP3 !== (bPhase >= 3)) {
+        hc.bsP3 = (bPhase >= 3);
+        ui.bossHud.classList.toggle('phase3', hc.bsP3);
+      }
+      let tagStr = 'BOSS';
+      if (activeBoss.isHiddenBoss) {
+        tagStr = bPhase >= 3 ? '🔥 FINAL PHASE 3/3' : (bPhase === 2 ? '⚠ HIDDEN PHASE 2/3' : '☠ HIDDEN BOSS · 1/3');
+      } else if (bMaxPhase > 1) {
+        tagStr = bPhase >= 2 ? `⚠ FINAL PHASE ${bPhase}/${bMaxPhase}` : `FINAL BOSS · 1/${bMaxPhase}`;
+      } else if (activeBoss.isFinal) {
+        tagStr = 'FINAL BOSS';
+      }
+      setTxt('bsTag', ui.bossTag, tagStr);
       setTxt('bsNm', ui.bossName, activeBoss.name);
       setW('bsHpW', ui.bossHpFill, clamp((activeBoss.hp / activeBoss.maxHp) * 100, 0, 100));
       const sPct = activeBoss.maxShield > 0 ? clamp(((activeBoss.shield || 0) / activeBoss.maxShield) * 100, 0, 100) : 0;
@@ -4313,8 +4454,18 @@
     const mainCol = e.hitFlash > 0 ? '#ffffff' : e.color;
 
     if (e.isBoss) {
-      // 보스: 이중 역회전 기하학 링 + 다층 코어 + 2페이즈 각성 오라
-      if (e.phase2) {
+      const bPhase = e.phase || (e.phase3 ? 3 : (e.phase2 ? 2 : 1));
+      // 보스: 이중/삼중 역회전 기하학 링 + 다층 코어 + 2·3페이즈 각성 오라
+      if (bPhase >= 3) {
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.72)';
+        ctx.lineWidth = 3.5;
+        drawPolygon(e.x, e.y, rDraw + 22 + Math.sin(t * 14) * 4, 8, t * 1.9);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255, 209, 102, 0.65)';
+        ctx.lineWidth = 2.5;
+        drawPolygon(e.x, e.y, rDraw + 14 + Math.cos(t * 11) * 3, 6, -t * 2.1);
+        ctx.stroke();
+      } else if (bPhase >= 2) {
         ctx.strokeStyle = 'rgba(255, 42, 133, 0.55)';
         ctx.lineWidth = 3;
         drawPolygon(e.x, e.y, rDraw + 14 + Math.sin(t * 10) * 3, 6, -t * 1.4);
@@ -4332,17 +4483,18 @@
       ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#14081f';
       ctx.strokeStyle = mainCol;
       ctx.lineWidth = 3.5;
-      drawPolygon(e.x, e.y, rDraw, e.isFinal ? 10 : 8, t * (e.phase2 ? 1.5 : 0.75));
+      const outerSides = e.isHiddenBoss ? 12 : (e.isFinal ? 10 : 8);
+      drawPolygon(e.x, e.y, rDraw, outerSides, t * (bPhase >= 3 ? 2.1 : (bPhase >= 2 ? 1.5 : 0.75)));
       ctx.fill();
       ctx.stroke();
 
       // 중간 회전 프레임
       ctx.fillStyle = mainCol;
-      drawPolygon(e.x, e.y, rDraw * 0.66, e.isFinal ? 5 : 4, -t * 1.3);
+      drawPolygon(e.x, e.y, rDraw * 0.66, e.isHiddenBoss ? 6 : (e.isFinal ? 5 : 4), -t * (bPhase >= 3 ? 2.2 : 1.3));
       ctx.fill();
 
       // 맥동하는 코어 눈
-      ctx.fillStyle = e.phase2 ? '#ff2a85' : '#ffffff';
+      ctx.fillStyle = bPhase >= 3 ? '#ffd166' : (bPhase >= 2 ? '#ff2a85' : '#ffffff');
       ctx.beginPath();
       ctx.arc(e.x, e.y, rDraw * (0.28 + Math.sin(t * 7) * 0.04), 0, Math.PI * 2);
       ctx.fill();
@@ -6362,10 +6514,11 @@
       state.camera.shake = evt.isFinal ? 20 : 14;
       showBanner(evt.msg || `⚠ BOSS // ${evt.name} 출현!`, 'boss');
     } else if (evt.t === 'boss_p2') {
-      state.screenFlash = { color: '#ff2a85', alpha: 0.55 };
-      state.camera.shake = 20;
+      const isP3 = (evt.phase || 2) >= 3;
+      state.screenFlash = { color: isP3 ? '#00f0ff' : '#ff2a85', alpha: isP3 ? 0.65 : 0.55 };
+      state.camera.shake = isP3 ? 26 : 20;
       Sound.play('boss');
-      showBanner(evt.msg || `⚠ ${evt.name} 2페이즈 결계 전개!`, 'boss');
+      showBanner(evt.msg || (isP3 ? `🔥 ${evt.name} 최종 3페이즈 각성!` : `⚠ ${evt.name} 2페이즈 결계 전개!`), 'boss');
     } else if (evt.t === 'boss_def') {
       state.bossesDefeated++;
       Sound.setBgmMode('normal');
@@ -6377,7 +6530,12 @@
         tryUnlockCharacter('operator', '30스테이지 보스');
         if (!saveData.boss30Cleared) { saveData.boss30Cleared = true; persistSave(); }
       }
-      showBanner(evt.isFinal ? '🏆 ECLIPSE CORE 격파! 미션 완료!' : `🏆 ${evt.name} 격파! 유물 상자를 주우세요!`, 'evo');
+      showBanner(
+        evt.isHidden
+          ? '👑 HIDDEN BOSS OMEGA ZERO 격파! TRUE ENDING 달성!'
+          : (evt.isFinal ? '🏆 ECLIPSE CORE 격파! 미션 완료!' : `🏆 ${evt.name} 격파! 유물 상자를 주우세요!`),
+        'evo'
+      );
     } else if (evt.t === 'biome') {
       const bm = window.GAME_DATA.BIOMES[evt.idx];
       if (bm) state.biome = bm;
@@ -6503,7 +6661,8 @@
       }
       if (evt.t === 'end_vic') {
         state.victoryAchieved = true;
-        openVictoryModal();
+        if (evt.isHiddenEnding) state.hiddenBossDefeated = true;
+        openVictoryModal(!!evt.isHiddenEnding);
       } else {
         handlePlayerDeath();
       }

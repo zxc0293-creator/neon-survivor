@@ -1,7 +1,8 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.95 - Combat & Reaction Engine (combat.js)
+   NEON CORE SURVIVOR v6.991 - Combat & Reaction Engine (combat.js)
    6인 파일럿 × 6슬롯 (36무기·36패시브·36진화) / 액티브 8종 /
-   보스 유물 12종 단일 통일 / 부활 안전화 & 피격 무적 보강
+   보스 적응형 장갑 & 폭딜 소프트 캡 · 진짜 2·3페이즈 시스템 /
+   체력 150·100 & 방어력 상향 / 이지스 배시 범위 최적화 / 경험치 과충전
    ========================================================= */
 
 window.CombatSystem = (() => {
@@ -407,17 +408,17 @@ window.CombatSystem = (() => {
     const mbDmg = Math.min(caps.dmgMult ?? 0.40, mb.dmgMult || 0);
     const mbCritDmg = Math.min(caps.critDmg ?? 0.40, mb.critDmg || 0);
     const mbReaction = Math.min(caps.reactionDmg ?? 0.60, mb.reactionDmg || 0);
-    const mbMaxHp = Math.min(caps.maxHpAdd ?? 150, mb.maxHpAdd || 0);
+    const mbMaxHp = Math.min(caps.maxHpAdd ?? 60, mb.maxHpAdd || 0);
     const mbMoveSpd = Math.min(caps.moveSpeedMult ?? 0.35, mb.moveSpeedMult || 0);
     const mbCdr = Math.min(caps.cdrAdd ?? 0.10, mb.cdrAdd || 0);
     const mbLuck = Math.min(caps.luckAdd ?? 0.30, mb.luckAdd || 0);
 
-    // v6.81 노-메타 표준 단일 밸런스 공식 (기본 치명타 8% · 근접 특화 스탯)
+    // v6.991 노-메타 표준 밸런스 공식 (근접 150 / 비근접 100 · 기본 방어력 8% · 방어력 상향)
     let dmgMult = 1.0 + lv('power_core') * 0.12 + mbDmg + (state.goldenSupplyCount || 0) * 0.08;
     let cdrAdd = (cs.cdrAdd || 0) + lv('cd_accel') * 0.09 + mbCdr;
     let moveSpeedMult = 1.0 + (cs.moveSpeedMult || 0) + lv('booster') * 0.14 + mbMoveSpd;
-    let maxHp = CONFIG.PLAYER_BASE_HP + (cs.maxHpAdd || 0) + lv('vitality') * 35 + mbMaxHp;
-    let armorDr = (cs.armorDrAdd || 0) + lv('armor') * 0.10;
+    let maxHp = CONFIG.PLAYER_BASE_HP + (cs.maxHpAdd || 0) + lv('vitality') * 15 + mbMaxHp;
+    let armorDr = (CONFIG.PLAYER_BASE_ARMOR || 0.08) + (cs.armorDrAdd || 0) + lv('armor') * 0.12;
     const regenFlat = lv('regen') * 0.8;
     const regenPct = lv('regen') * 0.004;
     let regenMult = 1.0;
@@ -427,8 +428,10 @@ window.CombatSystem = (() => {
     let statusMult = 1.0 + (cs.statusMult || 0);
     let reactionDmgMult = 1.0 + (cs.statusMult || 0) + lv('tag_elemental') * 0.24 + mbReaction;
     let pickupMult = 1.0 + lv('magnet') * 0.35;
-    let xpMult = 1.0 + (cs.xpMult || 0) + lv('xpamp') * 0.18;
-    const extraLevelChoices = lv('xpamp') >= 5 ? 2 : (lv('xpamp') >= 3 ? 1 : 0);
+    const xpLv = lv('xpamp');
+    let xpMult = 1.0 + (cs.xpMult || 0) + xpLv * 0.18;
+    const xpLevelHealRatio = xpLv > 0 ? (0.02 + xpLv * 0.02) : 0;   // Lv.1~5: 4% ~ 12% 회복
+    const xpOverchargeDmg = xpLv > 0 ? (0.06 + xpLv * 0.04) : 0;    // Lv.1~5: +10% ~ +26% (6초)
     let luck = (cs.luckAdd || 0) + lv('luck') * 0.22 + mbLuck;
     let bossDmgMult = 1.0 + (cs.bossDmgMultAdd || 0);
     let shieldDmgMult = 1.0 + (cs.shieldDmgMultAdd || 0);
@@ -510,7 +513,7 @@ window.CombatSystem = (() => {
       evoDmgMult += rlv('relic_evo_catalyst') * 0.18;
     }
     if (rlv('relic_vamp_heart') > 0) {
-      maxHp += rlv('relic_vamp_heart') * 80;
+      maxHp += rlv('relic_vamp_heart') * 30;
       vampBonus += rlv('relic_vamp_heart') * 0.10;
     }
     if (rlv('relic_overdrive') > 0) {
@@ -527,7 +530,7 @@ window.CombatSystem = (() => {
       critMult += rlv('relic_chrono_edge') * 0.30;
     }
     if (rlv('relic_aegis_core') > 0) {
-      armorDr += rlv('relic_aegis_core') * 0.15;
+      armorDr += rlv('relic_aegis_core') * 0.20;
       shieldCdMult *= Math.max(0.45, 1 - rlv('relic_aegis_core') * 0.30);
     }
     if (rlv('relic_prismatic') > 0) {
@@ -590,7 +593,7 @@ window.CombatSystem = (() => {
       cdrMult,
       moveSpeed,
       maxHp,
-      armorDr: Math.min(0.62, armorDr),
+      armorDr: Math.min(0.72, armorDr),
       regen,
       critChance: Math.min(0.88, critChance),
       critMult,
@@ -599,7 +602,8 @@ window.CombatSystem = (() => {
       reactionDmgMult,
       pickupRadius,
       xpMult,
-      extraLevelChoices,
+      xpLevelHealRatio,
+      xpOverchargeDmg,
       luck,
       bossDmgMult,
       shieldDmgMult,
@@ -1175,13 +1179,17 @@ window.CombatSystem = (() => {
       dmg *= (1 + berserkRatio * 0.45);
     }
     // 🔥 광전사 코어(blood_frenzy) 패시브: 잃은 체력 비례 공격력 & 치명타 증가
-    const missingNorm = clamp(Math.max(0, (state.player.maxHp || 150) - state.player.hp) / Math.max(1, state.player.maxHp || 150) / 0.70, 0, 1);
+    const missingNorm = clamp(Math.max(0, (state.player.maxHp || CONFIG.PLAYER_BASE_HP) - state.player.hp) / Math.max(1, state.player.maxHp || CONFIG.PLAYER_BASE_HP) / 0.70, 0, 1);
     if ((stats.frenzyDmgMax || 0) > 0 && missingNorm > 0) {
       dmg *= (1 + missingNorm * stats.frenzyDmgMax);
     }
     // 💨 위상 회피기(evasion_thruster): 그레이즈 후 2.5초간 공격력 증가
     if ((state.player.grazeDmgTimer || 0) > 0 && (stats.grazeDmgBonus || 0) > 0) {
       dmg *= (1 + stats.grazeDmgBonus);
+    }
+    // 💎 경험치 증폭기(xpamp): 레벨업 후 6초간 공격력 과충전
+    if ((state.player.xpOverchargeTimer || 0) > 0 && (stats.xpOverchargeDmg || 0) > 0) {
+      dmg *= (1 + stats.xpOverchargeDmg);
     }
     // 💀 처형 모듈(execute_module): 체력 40% 이하 적에게 추가 피해
     if ((stats.executeDmgBonus || 0) > 0 && enemy.hp <= (enemy.maxHp || 1) * 0.40) {
@@ -1201,6 +1209,28 @@ window.CombatSystem = (() => {
     }
 
     dmg *= (CONFIG.GLOBAL_DMG_MULT || 1);
+
+    // v6.991 보스 전용 적응형 장갑 & 초당 폭딜 소프트 감쇠 (잡몹 호쾌함 100% 유지)
+    if (enemy.isBoss) {
+      if ((enemy.bossArmor || 0) > 0) {
+        dmg *= (1 - enemy.bossArmor);
+      }
+      const nowT = state.elapsed || 0;
+      if (enemy._dpsWinStart === undefined || nowT - enemy._dpsWinStart >= 1.0) {
+        enemy._dpsWinStart = nowT;
+        enemy._dpsWinDmg = 0;
+      }
+      const burstCap = Math.max(100, (enemy.maxHp || 1000) * (enemy.burstCapRatio || CONFIG.BOSS_BURST_CAP_RATIO || 0.075));
+      const overflowMult = CONFIG.BOSS_BURST_OVERFLOW_MULT || 0.30;
+      const prevWin = enemy._dpsWinDmg || 0;
+      if (prevWin >= burstCap) {
+        dmg *= overflowMult;
+      } else if (prevWin + dmg > burstCap) {
+        dmg = (burstCap - prevWin) + (prevWin + dmg - burstCap) * overflowMult;
+      }
+      enemy._dpsWinDmg = prevWin + dmg;
+    }
+
     dmg = Math.max(1, Math.round(dmg));
     enemy.hitFlash = 0.12;
     enemy.hitScale = isCrit ? 1.26 : 1.15;
@@ -1306,6 +1336,11 @@ window.CombatSystem = (() => {
     }
 
     if (enemy.hp <= 0) {
+      // v6.991 다중 페이즈 보스(60스테이지 2페이즈 · 80스테이지 히든 3페이즈) 브레이크 게이트
+      if (enemy.isBoss && (enemy.phase || 1) < (enemy.maxPhase || 1)) {
+        triggerBossPhaseTransition(state, enemy);
+        return false;
+      }
       if (opts.source === 'lance' || opts.source === 'evo_blood_reaper') {
         const heal = opts.source === 'evo_blood_reaper' ? 4 : (2.2 + (state.upgrades.lance || 1) * 0.8);
         state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
@@ -1516,19 +1551,21 @@ window.CombatSystem = (() => {
 
     // 보스 처치 슬로우모션 + 연쇄 폭발 + 유물 상자 드롭
     if (enemy.isBoss) {
-      state.slowMo = { timer: enemy.isFinal ? 1.35 : 0.72, scale: 0.22 };
-      state.camera.shake = Math.max(state.camera.shake, enemy.isFinal ? 26 : 16);
-      state.screenFlash = { color: enemy.isFinal ? '#ffd166' : enemy.color, alpha: 0.45 };
+      const isEpicBoss = enemy.isFinal || enemy.isHiddenBoss;
+      state.slowMo = { timer: enemy.isHiddenBoss ? 1.65 : (enemy.isFinal ? 1.35 : 0.72), scale: 0.22 };
+      state.camera.shake = Math.max(state.camera.shake, enemy.isHiddenBoss ? 30 : (enemy.isFinal ? 26 : 16));
+      state.screenFlash = { color: enemy.isHiddenBoss ? '#00f0ff' : (enemy.isFinal ? '#ffd166' : enemy.color), alpha: enemy.isHiddenBoss ? 0.62 : 0.45 };
 
-      for (let k = 0; k < 4; k++) {
-        const ang = (Math.PI * 2 * k) / 4 + Math.random() * 0.5;
+      const expCnt = enemy.isHiddenBoss ? 6 : 4;
+      for (let k = 0; k < expCnt; k++) {
+        const ang = (Math.PI * 2 * k) / expCnt + Math.random() * 0.5;
         addEffect(state, {
           type: 'explosion',
-          x: enemy.x + Math.cos(ang) * 28,
-          y: enemy.y + Math.sin(ang) * 28,
-          r: 14, maxR: enemy.isFinal ? 190 : 120,
+          x: enemy.x + Math.cos(ang) * (enemy.isHiddenBoss ? 40 : 28),
+          y: enemy.y + Math.sin(ang) * (enemy.isHiddenBoss ? 40 : 28),
+          r: 14, maxR: enemy.isHiddenBoss ? 230 : (isEpicBoss ? 190 : 120),
           color: k % 2 === 0 ? '#ffd166' : enemy.color,
-          life: 0.52, maxLife: 0.52
+          life: 0.56, maxLife: 0.56
         });
       }
 
@@ -1536,7 +1573,11 @@ window.CombatSystem = (() => {
       state.bossHazards = [];
       state.enemies.forEach(other => { if (other.isDecoy) other.dead = true; });
 
-      if (!enemy.isFinal || state.endless) {
+      if (enemy.isHiddenBoss) {
+        // 80스테이지 히든 보스 격파 시: 엔딩 이후에도 계속할 경우를 대비해 유물 상자 2개 드롭
+        state.chests.push({ x: clamp(enemy.x - 28, 36, CONFIG.WORLD_SIZE - 36), y: enemy.y, r: 17, bob: 0, bossStage: enemy.bossStage || state.stage });
+        state.chests.push({ x: clamp(enemy.x + 28, 36, CONFIG.WORLD_SIZE - 36), y: enemy.y, r: 17, bob: 1.5, bossStage: enemy.bossStage || state.stage });
+      } else if (!enemy.isFinal || state.endless) {
         state.chests.push({ x: enemy.x, y: enemy.y, r: 17, bob: 0, bossStage: enemy.bossStage || state.stage });
       }
 
@@ -1689,7 +1730,7 @@ window.CombatSystem = (() => {
     }
 
     const bashGuardDr = (p.bashGuardTimer || 0) > 0 ? 0.15 : 0;
-    const totalDr = Math.min(0.72, (state.stats.armorDr || 0) + bashGuardDr);
+    const totalDr = Math.min(0.78, (state.stats.armorDr || 0) + bashGuardDr);
     const dmg = Math.max(1, Math.round(rawDmg * (1 - totalDr)));
     p.hp -= dmg;
     p.invuln = 0.78;
@@ -3232,12 +3273,13 @@ window.CombatSystem = (() => {
       if (t.aegis_bash <= 0) {
         const isEvo = !!evo.evo_titan_aegis;
         t.aegis_bash = (isEvo ? 1.10 : Math.max(0.95, 1.75 - bashLv * 0.16)) * cdr;
-        const bashR = (isEvo ? 250 : (150 + bashLv * 18)) * area * meleeArea;
+        const effectiveArea = Math.min(2.1, area * meleeArea);
+        const bashR = (isEvo ? 165 : (102 + bashLv * 11)) * effectiveArea;
         const nearTarget = findNearestEnemy(state, p.x, p.y, bashR * 1.55);
         const faceA = nearTarget
           ? Math.atan2(nearTarget.y - p.y, nearTarget.x - p.x)
           : Math.atan2(p.facingY || 0, p.facingX || 1);
-        const arc = isEvo ? Math.PI : 1.35; // 약 155도 광폭 방패 충격파
+        const arc = isEvo ? Math.PI : 1.05; // 약 120도 컴팩트 방패 충격파
 
         // 기본 상태에서도 부채꼴 내 적 탄환 완전 소거(패링)
         let clearedBullets = 0;
@@ -3490,7 +3532,7 @@ window.CombatSystem = (() => {
         const isEvo = !!evo.evo_crimson_eclipse;
         t.blood_scythe = (isEvo ? 0.72 : Math.max(0.75, 1.50 - scytheLv * 0.14)) * cdr;
         const range = (isEvo ? 230 : (148 + scytheLv * 17)) * area * meleeArea;
-        const missingNorm = clamp(Math.max(0, (p.maxHp || 150) - p.hp) / Math.max(1, p.maxHp || 150) / 0.70, 0, 1);
+        const missingNorm = clamp(Math.max(0, (p.maxHp || CONFIG.PLAYER_BASE_HP) - p.hp) / Math.max(1, p.maxHp || CONFIG.PLAYER_BASE_HP) / 0.70, 0, 1);
         const bloodScale = 1 + missingNorm * (isEvo ? 0.75 : 0.45);
         const dmg = Math.round((isEvo ? 112 : (46 + scytheLv * 18)) * bloodScale);
         const nearTarget = findNearestEnemy(state, p.x, p.y, range * 1.6);
@@ -3713,6 +3755,7 @@ window.CombatSystem = (() => {
     if ((p._deadeyeCdrCd || 0) > 0) p._deadeyeCdrCd = Math.max(0, p._deadeyeCdrCd - dt);
     if ((p.overdriveBurstTimer || 0) > 0) p.overdriveBurstTimer = Math.max(0, p.overdriveBurstTimer - dt);
     if ((p.grazeDmgTimer || 0) > 0) p.grazeDmgTimer = Math.max(0, p.grazeDmgTimer - dt);
+    if ((p.xpOverchargeTimer || 0) > 0) p.xpOverchargeTimer = Math.max(0, p.xpOverchargeTimer - dt);
     if ((p._grazeThornsCd || 0) > 0) p._grazeThornsCd = Math.max(0, p._grazeThornsCd - dt);
     if ((p._execCdRefundCd || 0) > 0) p._execCdRefundCd = Math.max(0, p._execCdRefundCd - dt);
     if ((p._batHealCd || 0) > 0) p._batHealCd = Math.max(0, p._batHealCd - dt);
@@ -4974,55 +5017,108 @@ window.CombatSystem = (() => {
     }
   }
 
+  function triggerBossPhaseTransition(state, boss) {
+    const nextPhase = (boss.phase || 1) + 1;
+    boss.phase = nextPhase;
+    boss.phase2 = nextPhase >= 2;
+    boss.phase3 = nextPhase >= 3;
+
+    const basePhaseHp = boss.phaseBaseHp || boss.maxHp || 10000;
+    const hpMults = Array.isArray(boss.phaseHpMults) ? boss.phaseHpMults : [1.0, 1.25, 1.35];
+    const shieldRatios = Array.isArray(boss.phaseShieldRatios) ? boss.phaseShieldRatios : [0.30, 0.30, 0.35];
+    const phaseCols = Array.isArray(boss.phaseColors) ? boss.phaseColors : null;
+
+    const nextMaxHp = Math.round(basePhaseHp * (hpMults[nextPhase - 1] || 1.25));
+    const nextShield = Math.round(nextMaxHp * (shieldRatios[nextPhase - 1] || 0.30));
+
+    boss.maxHp = nextMaxHp;
+    boss.hp = nextMaxHp;
+    boss.shield = nextShield;
+    boss.maxShield = Math.max(1, nextShield);
+    boss._dpsWinDmg = 0;
+    boss._dpsWinStart = state.elapsed || 0;
+    boss.invulnTimer = 1.45;
+    boss.chargeWindup = 0;
+    boss.dashTime = 0;
+    boss.patternIdx = 0;
+    boss.patternCd = 1.65;
+
+    if (phaseCols && phaseCols[nextPhase - 1]) {
+      boss.color = phaseCols[nextPhase - 1];
+    }
+
+    if (nextPhase === 2) {
+      boss.patterns = boss.phase2Patterns ? [...boss.phase2Patterns] : boss.patterns;
+      boss.spd *= 1.18;
+    } else if (nextPhase >= 3) {
+      boss.patterns = boss.phase3Patterns ? [...boss.phase3Patterns] : (boss.phase2Patterns ? [...boss.phase2Patterns] : boss.patterns);
+      boss.spd *= 1.12;
+      boss.hasSatellites = true;
+      boss.satelliteCount = 6;
+    }
+
+    // 페이즈 전환 시 기존 적 탄막·위험 장판 정화 + 드라마틱 연출
+    state.eBullets = [];
+    state.bossHazards = [];
+    state.screenFlash = { color: nextPhase >= 3 ? '#00f0ff' : '#ff2a85', alpha: nextPhase >= 3 ? 0.68 : 0.58 };
+    state.camera.shake = Math.max(state.camera.shake, nextPhase >= 3 ? 28 : 22);
+    state.slowMo = { timer: 0.48, scale: 0.32 };
+    window.SoundEngine.play('boss');
+
+    addEffect(state, {
+      type: 'shockwave',
+      x: boss.x, y: boss.y,
+      r: boss.r, maxR: boss.r + (nextPhase >= 3 ? 340 : 260),
+      color: boss.color, life: 0.60, maxLife: 0.60
+    });
+    addFloatText(
+      state, boss.x, boss.y - boss.r - 18,
+      nextPhase >= 3 ? '🔥 FINAL PHASE 3!' : '⚠ PHASE 2 AWAKENING!',
+      nextPhase >= 3 ? '#00f0ff' : '#ff2a85', 18, true
+    );
+
+    // 2페이즈 결계 전개 / 3페이즈 결계 수축 + 외부 동료 안전 내부 소환
+    const arenaR = nextPhase >= 3 ? 415 : (boss.isHiddenBoss ? 460 : 450);
+    state.bossArena = {
+      x: clamp(boss.x, 480, CONFIG.WORLD_SIZE - 480),
+      y: clamp(boss.y, 480, CONFIG.WORLD_SIZE - 480),
+      r: arenaR,
+      active: true
+    };
+    const ar = state.bossArena;
+    const activePlayers = getActivePlayers(state);
+    for (let idx = 0; idx < activePlayers.length; idx++) {
+      const pl = activePlayers[idx];
+      if (pl.eliminated) continue;
+      const d = Math.hypot(pl.x - ar.x, pl.y - ar.y);
+      if (d > ar.r - 36) {
+        const ang = (Math.PI * 2 * idx) / Math.max(1, activePlayers.length);
+        pl.x = ar.x + Math.cos(ang) * (ar.r * 0.62);
+        pl.y = ar.y + Math.sin(ang) * (ar.r * 0.62);
+        pl.invuln = Math.max(pl.invuln || 0, 1.2);
+        addEffect(state, { type: 'ring', x: pl.x, y: pl.y, r: 12, maxR: 70, color: '#ffd166', life: 0.35, maxLife: 0.35 });
+      }
+    }
+
+    if (state.callbacks && state.callbacks.onBossPhaseChange) {
+      state.callbacks.onBossPhaseChange(boss, nextPhase);
+    } else if (nextPhase === 2 && state.callbacks && state.callbacks.onBossPhase2) {
+      state.callbacks.onBossPhase2(boss);
+    }
+  }
+
   function updateBossAI(state, boss, dt) {
     const p = findNearestAlivePlayer(state, boss.x, boss.y);
     if (!p) return false;
 
-    if (boss.isFinal && !boss.phase2 && boss.hp <= boss.maxHp * 0.50) {
-      boss.phase2 = true;
-      boss.patterns = boss.phase2Patterns || boss.patterns;
-      boss.shield = Math.round(boss.maxHp * 0.25);
-      boss.maxShield = Math.max(boss.maxShield || 1, boss.shield);
-      boss.spd *= 1.18;
-      boss.patternCd = 0.8;
-
-      state.screenFlash = { color: '#ff2a85', alpha: 0.62 };
-      state.camera.shake = 22;
-      window.SoundEngine.play('boss');
-
-      state.bossArena = {
-        x: clamp(boss.x, 480, CONFIG.WORLD_SIZE - 480),
-        y: clamp(boss.y, 480, CONFIG.WORLD_SIZE - 480),
-        r: 450, active: true
-      };
-
-      // v6.0 60스테이지 결계 전개 시 결계 밖 동료 전원 내부 소환
-      const ar = state.bossArena;
-      const activePlayers = getActivePlayers(state);
-      for (let idx = 0; idx < activePlayers.length; idx++) {
-        const pl = activePlayers[idx];
-        if (pl.eliminated) continue;
-        const d = Math.hypot(pl.x - ar.x, pl.y - ar.y);
-        if (d > ar.r - 36) {
-          const ang = (Math.PI * 2 * idx) / Math.max(1, activePlayers.length);
-          pl.x = ar.x + Math.cos(ang) * (ar.r * 0.62);
-          pl.y = ar.y + Math.sin(ang) * (ar.r * 0.62);
-          pl.invuln = Math.max(pl.invuln || 0, 1.0);
-          addEffect(state, { type: 'ring', x: pl.x, y: pl.y, r: 12, maxR: 70, color: '#ffd166', life: 0.35, maxLife: 0.35 });
-        }
-      }
-
-      if (state.callbacks && state.callbacks.onBossPhase2) {
-        state.callbacks.onBossPhase2(boss);
-      }
-    }
-
     if (boss.hasSatellites) {
-      boss.satAngle = (boss.satAngle || 0) + dt * 2.1;
+      const satCount = boss.satelliteCount || 4;
+      const satSpeed = (boss.phase || 1) >= 3 ? 2.85 : 2.1;
+      boss.satAngle = (boss.satAngle || 0) + dt * satSpeed;
       boss.satellites = [];
       const alive = getAlivePlayers(state);
-      for (let i = 0; i < 4; i++) {
-        const a = boss.satAngle + (Math.PI * 2 * i) / 4;
+      for (let i = 0; i < satCount; i++) {
+        const a = boss.satAngle + (Math.PI * 2 * i) / satCount;
         const sx = boss.x + Math.cos(a) * (boss.r + 48);
         const sy = boss.y + Math.sin(a) * (boss.r + 48);
         boss.satellites.push({ x: sx, y: sy, r: 10 });
@@ -5062,11 +5158,12 @@ window.CombatSystem = (() => {
       pattern = boss.patterns[boss.patternIdx % boss.patterns.length];
       boss.patternIdx++;
     }
-    boss.patternCd = boss.phase2 ? 1.65 : Math.max(1.50, 2.55 - state.stage * 0.015);
+    const bPhase = boss.phase || (boss.phase2 ? 2 : 1);
+    boss.patternCd = bPhase >= 3 ? 1.28 : (bPhase >= 2 ? 1.55 : Math.max(1.50, 2.55 - state.stage * 0.015));
     const bDmg = boss.dmg * 0.82;
 
     if (pattern === 'ring') {
-      const count = 14 + Math.min(10, Math.floor(state.stage / 10) * 2);
+      const count = 14 + Math.min(12, Math.floor(state.stage / 10) * 2) + (bPhase >= 3 ? 4 : 0);
       const offset = Math.random() * Math.PI * 2;
       for (let i = 0; i < count; i++) {
         const a = offset + (Math.PI * 2 * i) / count;
@@ -5076,7 +5173,7 @@ window.CombatSystem = (() => {
         });
       }
     } else if (pattern === 'spiral') {
-      const arms = boss.phase2 ? 8 : 6;
+      const arms = bPhase >= 3 ? 10 : (bPhase >= 2 ? 8 : 6);
       const base = boss.spiralAngle || 0;
       boss.spiralAngle = base + 0.55;
       for (let k = 0; k < 2; k++) {
@@ -5162,6 +5259,17 @@ window.CombatSystem = (() => {
         telegraph: 0.85, maxTelegraph: 0.85, fired: false,
         dmg: boss.dmg * 1.15, life: 1.25
       });
+    } else if (pattern === 'cross_sniper') {
+      const baseA = Math.atan2(p.y - boss.y, p.x - boss.x);
+      for (let k = 0; k < 4; k++) {
+        const a = baseA + (Math.PI * 0.5) * k;
+        state.bossHazards.push({
+          type: 'sniper', x1: boss.x, y1: boss.y,
+          x2: boss.x + Math.cos(a) * 960, y2: boss.y + Math.sin(a) * 960,
+          telegraph: 0.95, maxTelegraph: 0.95, fired: false,
+          dmg: boss.dmg * 1.10, life: 1.35
+        });
+      }
     } else if (pattern === 'void_well') {
       const a = Math.random() * Math.PI * 2;
       state.bossHazards.push({
@@ -5171,7 +5279,7 @@ window.CombatSystem = (() => {
         r: 175, dmg: bDmg, life: 4.5, maxLife: 4.5
       });
     } else if (pattern === 'meteor_zone') {
-      const count = boss.phase2 ? 6 : 4;
+      const count = bPhase >= 3 ? 8 : (bPhase >= 2 ? 6 : 4);
       for (let i = 0; i < count; i++) {
         const a = Math.random() * Math.PI * 2;
         const d = i === 0 ? 15 : 70 + Math.random() * 190;
@@ -5188,10 +5296,12 @@ window.CombatSystem = (() => {
         state.bossHazards.push({
           type: 'rot_laser', boss, x: boss.x, y: boss.y,
           angle: Math.atan2(p.y - boss.y, p.x - boss.x) + 0.4,
-          arms: 4, len: 560, rotSpeed: boss.phase2 ? 0.82 : 0.56,
+          arms: bPhase >= 3 ? 6 : (bPhase >= 2 ? 5 : 4),
+          len: 560,
+          rotSpeed: bPhase >= 3 ? 0.96 : (bPhase >= 2 ? 0.78 : 0.56),
           telegraph: 0.85, dmg: boss.dmg * 0.9, life: 4.2
         });
-        boss.patternCd = 4.5;
+        boss.patternCd = bPhase >= 3 ? 3.8 : 4.5;
       }
     }
 

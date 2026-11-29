@@ -603,6 +603,19 @@ html, body {
   box-shadow: 0 0 28px rgba(255, 59, 92, 0.7);
 }
 
+.boss-hud.phase3 {
+  border-color: #00f0ff;
+  box-shadow: 0 0 32px rgba(0, 240, 255, 0.78), inset 0 0 14px rgba(255, 209, 102, 0.22);
+}
+
+.boss-hud.phase3 .boss-tag {
+  color: #00f0ff;
+}
+
+.boss-hud.phase3 .boss-fill {
+  background: linear-gradient(90deg, #9333ea, #00f0ff, #ffd166);
+}
+
 .boss-header {
   display: flex;
   justify-content: space-between;
@@ -1975,6 +1988,17 @@ html, body {
   font-size: 22px;
   font-weight: 900;
   margin-bottom: 6px;
+}
+.victory-modal.true-ending {
+  border-color: #00f0ff;
+  box-shadow: 0 0 42px rgba(0, 240, 255, 0.36), 0 0 80px rgba(192, 132, 252, 0.25);
+}
+.victory-modal.true-ending .victory-kicker {
+  color: #00f0ff;
+}
+.victory-modal.true-ending h2 {
+  color: #e0f2fe;
+  text-shadow: 0 0 18px rgba(0, 240, 255, 0.75);
 }
 
 .pause-sound-row {
