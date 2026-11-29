@@ -3755,7 +3755,11 @@
     const scale = getTimeScaling(state.elapsed, state.diffId, state.stage);
     const coopSc = getCoopScale(state);
     const worldMods = state.teamWorldMods || state.stats;
-    const baseHp = Math.round(def.baseHp * Math.pow(1.42, loopTier - 1) * (0.75 + scale.bossHpMult * 0.45) * worldMods.enemyHpMult * coopSc.enemyHp);
+    // v7.2 밸런스: 엔드리스 70층+ 보스가 순환 첫 보스(센티넬 2,700 × 1.42)로 급락해 60층 최종 보스(21,500)의 1/10이 되던 문제 → 순환 최종 보스 HP 기준 +18%/구간 바닥값 보장
+    const tierBaseHp = def.baseHp * Math.pow(1.42, loopTier - 1);
+    const lastBossDef = BOSSES[BOSSES.length - 1];
+    const endlessFloorHp = (!isHidden && loopTier >= 2) ? lastBossDef.baseHp * (1 + 0.18 * (idx - (BOSSES.length - 1))) : 0;
+    const baseHp = Math.round(Math.max(tierBaseHp, endlessFloorHp) * (0.75 + scale.bossHpMult * 0.45) * worldMods.enemyHpMult * coopSc.enemyHp);
 
     const avgDps = Combat.getAverageDps(state);
     const maxPhase = def.maxPhase || 1;

@@ -767,7 +767,7 @@ window.CombatSystem = (() => {
     let dmgMult = 1.0 + lv('power_core') * 0.12 + mbDmg + (state.goldenSupplyCount || 0) * 0.08;
     let cdrAdd = (cs.cdrAdd || 0) + lv('cd_accel') * 0.09 + mbCdr;
     let moveSpeedMult = 1.0 + (cs.moveSpeedMult || 0) + lv('booster') * 0.14 + mbMoveSpd;
-    let maxHp = CONFIG.PLAYER_BASE_HP + (cs.maxHpAdd || 0) + lv('vitality') * 4 + mbMaxHp;
+    let maxHp = CONFIG.PLAYER_BASE_HP + (cs.maxHpAdd || 0) + lv('vitality') * 10 + mbMaxHp; // v7.2: 체력 코어 레벨당 +4 -> +10 (Lv.5 +50)
     let armorDr = (CONFIG.PLAYER_BASE_ARMOR || 0.08) + (cs.armorDrAdd || 0) + lv('armor') * 0.08;
     let critChance = 0.08 + (cs.critAdd || 0) + lv('crit') * 0.10 + lv('luck') * 0.03;
     let critMult = 1.65 + (cs.critDmgAdd || 0) + lv('crit_dmg') * 0.35 + mbCritDmg;
@@ -1168,7 +1168,8 @@ window.CombatSystem = (() => {
       biomeMult = 1.20;
     }
 
-    const rMult = (state.stats.reactionDmgMult || 1) * biomeMult * (state.fever && state.fever.active > 0 ? 1.25 : 1);
+    // v7.2 밸런스: 피버 1.25배는 damageEnemy에서 이미 1회 적용되므로 여기서 중복 곱하지 않음 (기존 1.25 × 1.25 = 1.56배 이중 적용 수정)
+    const rMult = (state.stats.reactionDmgMult || 1) * biomeMult;
     const rScale = rMult * 1.18;
     const area = state.stats.areaMult * (state.stats.reactionAreaMult || 1);
     const nextDepth = chainDepth + 1;
@@ -1390,21 +1391,22 @@ window.CombatSystem = (() => {
       cur.time = Math.max(cur.time, dur);
       const maxPoisStacks = (STATUS_META.poison.maxStacks || 5) + ((state && state.stats && state.stats.poisonMaxStacksAdd) || 0);
       cur.stacks = Math.min(maxPoisStacks, cur.stacks + 1);
-      const newDps = (extra.dps || 6) * stMult;
+      // v7.2 밸런스: statusMult는 지속시간(dur)에만 적용 (초당 피해까지 곱해 총 피해가 statusMult² 되던 이중 적용 수정)
+      const newDps = (extra.dps || 6);
       if (newDps >= cur.dps) { cur.dps = newDps; cur.ownerId = casterId; }
       enemy.status.poison = cur;
     } else if (type === 'burn') {
       const cur = enemy.status.burn || { time: 0, dps: 0, ownerId: casterId };
       const burnDur = dur * ((state && state.stats && state.stats.burnDurMult) || 1);
       cur.time = Math.max(cur.time, burnDur);
-      const newDps = (extra.dps || 10) * stMult;
+      const newDps = (extra.dps || 10);
       if (newDps >= cur.dps) { cur.dps = newDps; cur.ownerId = casterId; }
       enemy.status.burn = cur;
     } else if (type === 'shock') {
       const cur = enemy.status.shock || { time: 0, tick: 0.4, dmg: 0, ownerId: casterId };
       const shockDur = dur * ((state && state.stats && state.stats.shockDurMult) || 1);
       cur.time = Math.max(cur.time, shockDur);
-      const newDmg = (extra.dmg || 10) * stMult;
+      const newDmg = (extra.dmg || 10);
       if (newDmg >= cur.dmg) { cur.dmg = newDmg; cur.ownerId = casterId; }
       enemy.status.shock = cur;
     } else if (type === 'mark') {
@@ -1516,7 +1518,7 @@ window.CombatSystem = (() => {
     }
 
     const stats = state.stats;
-    const feverDmg = state.fever && state.fever.active > 0 ? 1.25 : 1.0;
+    const feverDmg = (state.fever && state.fever.active > 0 && !(opts.isSharedDamage && opts.skipDmgMult)) ? 1.25 : 1.0; // v7.2: 블러드 바인더 공유(전이) 피해는 원본 피해에 피버가 이미 반영돼 있으므로 이중 적용 제외
     const srcTags = getSourceTags(opts.source);
     const isMeleeSrc = srcTags.includes('melee');
     let tagMult = 1.0;
@@ -1527,13 +1529,9 @@ window.CombatSystem = (() => {
         tagMult *= (stats.meleeDmgMult || 1);
         tagCritAdd += 0.05; // v6.992 근접 고유 메리트: 치명타 +5%
       }
-      if (srcTags.includes('aoe')) tagMult *= (stats.aoeDmgMult || 1);
+      // v7.2 레거시 정리: 어디서도 설정되지 않던 6.x 시절 스탯(aoeDmgMult / summonCritAdd / elemDmgMult) 참조 제거 (동작 변화 없음)
       if (srcTags.includes('summon')) {
         tagMult *= (stats.summonDmgMult || 1);
-        tagCritAdd += (stats.summonCritAdd || 0);
-      }
-      if (srcTags.includes('fire') || srcTags.includes('volt') || srcTags.includes('ice') || srcTags.includes('poison')) {
-        tagMult *= (stats.elemDmgMult || 1);
       }
       // 🧬 공명 매트릭스: 최다 보유 역할 태그 무기 피해 보너스 (무기당 1회)
       if ((stats.resonanceBonus || 0) > 0 && stats.resonanceTags && stats.resonanceTags.length > 0) {
@@ -1771,7 +1769,13 @@ window.CombatSystem = (() => {
         if (enemy._shrapHits >= reqHits) {
           enemy._shrapHits = 0;
           if (isMineEvo) {
-            spawnSlagMines(state, enemy.x, enemy.y, 6);
+            // v7.2 밸런스: 보스 상시 타격으로 지뢰 6발이 연속 살포돼 보스전 DPS가 폭증하던 문제 → 보스 대상 지뢰 살포 내부 쿨 1.0초
+            const mineOwner = state._boundPlayer || state.player;
+            const mineNow = state.elapsed || 0;
+            if (!enemy.isBoss || !mineOwner || mineNow - (mineOwner._lastBossMineT || -99) >= 1.0) {
+              if (mineOwner && enemy.isBoss) mineOwner._lastBossMineT = mineNow;
+              spawnSlagMines(state, enemy.x, enemy.y, 6);
+            }
           } else {
             spawnShrapnelBurst(state, enemy, shrapLv, isEvoFrag, -1);
             const procDmg = isEvoFrag ? 74 : Math.round((14 + shrapLv * 7) * 1.5);
@@ -2289,7 +2293,7 @@ window.CombatSystem = (() => {
     if (state.evolutions.evo_fortress && state.pylons && state.pylons.length > 0) {
       const insideFortress = state.pylons.some(py => distSq(p.x, p.y, py.x, py.y) <= 180 * 180);
       if (insideFortress) {
-        const pulseR = 165 * state.stats.areaMult * (state.stats.aoeAreaMult || 1);
+        const pulseR = 165 * state.stats.areaMult;
         window.SoundEngine.play('thunder');
         for (const py of state.pylons) {
           addEffect(state, { type: 'shockwave', x: py.x, y: py.y, r: 12, maxR: pulseR, color: '#fde047', life: 0.30, maxLife: 0.30 });
@@ -2821,7 +2825,7 @@ window.CombatSystem = (() => {
     const isFluxSplit = !isClone && !!state.evolutions.evo_flux_splitter;
     const isMirror = isClone && !!state.evolutions.evo_mirror;
     const pSpeed = isClone ? 1 : (state.stats.projSpeedMult || 1);
-    const pSize = isClone ? 1 : (state.stats.projSizeMult || 1);
+    const pSize = 1; // v7.2 레거시 정리: projSizeMult 스탯은 정의된 적이 없어 상수 1로 고정
 
     const ocKey = isClone ? 'clone' : 'pulse';
     const ocCount = getOcCountAdd(state, ocKey);
@@ -2836,7 +2840,7 @@ window.CombatSystem = (() => {
     const speed = (isMinigun ? 690 : (isFluxSplit ? 620 : (isMirror ? 560 : 515))) * (1 + pierceLv * 0.10) * pSpeed;
     const dmg = isClone
       ? (isMirror ? 44 : (15 + cloneLv * 7 + pulseLv * 3))
-      : (isMinigun ? 25 : (isFluxSplit ? 42 : Math.round(18 * Math.pow(1.22, Math.max(0, pulseLv - 1)))));
+      : (isMinigun ? 16 : (isFluxSplit ? 42 : Math.round(18 * Math.pow(1.22, Math.max(0, pulseLv - 1)))));
 
     const ownerId = state.player ? state.player.id : 0;
     for (let i = 0; i < count; i++) {
@@ -2970,7 +2974,7 @@ window.CombatSystem = (() => {
 
   function triggerMeteorImpact(state, x, y, blastR, dmg, isEvo) {
     const src = isEvo ? 'evo_armageddon' : 'meteor_strike';
-    const burnDps = (isEvo ? 36 : 16) * state.stats.dmgMult * (isEvo ? 2.0 : 1.0);
+    const burnDps = (isEvo ? 36 : 16) * state.stats.dmgMult * (isEvo ? 1.6 : 1.0); // v7.2: 아마겟돈 화상 배율 2.0 -> 1.6
     playLocalSfx(state, 'explosion');
     shakeLocalCamera(state, isEvo ? 7 : 4);
     addEffect(state, {
@@ -3087,12 +3091,12 @@ window.CombatSystem = (() => {
     const cdr = Math.max(0.22, state.stats.cdrMult * comboCdr * feverCdr * linkCdr * berserkCdr * burstCdr * bloodAuraCdr * beaconCdr * grazeCdr);
     const area = state.stats.areaMult;
     const meleeArea = state.stats.meleeAreaMult || 1;
-    const aoeArea = state.stats.aoeAreaMult || 1;
+    const aoeArea = 1; // v7.2 레거시 정리: aoeAreaMult 스탯은 정의된 적이 없어 상수 1로 고정
     // v6.992 근접 전용 범위 배율 (광역 범위는 50% 효율 합산 + 엄격한 상한 적용으로 원거리 역전 방지)
     const meleeScale = Math.min(1.35, 1 + Math.max(0, area - 1) * 0.5 + Math.max(0, meleeArea - 1));
     const bashScale = Math.min(1.25, 1 + Math.max(0, area - 1) * 0.4 + Math.max(0, meleeArea - 1));
     const pSpeed = state.stats.projSpeedMult || 1;
-    const pSize = state.stats.projSizeMult || 1;
+    const pSize = 1; // v7.2 레거시 정리: projSizeMult 상수 1 고정
     const sumCd = state.stats.summonCdMult || 1;
     const sumAdd = state.stats.summonCountAdd || 0;
     const sumDur = state.stats.summonDurMult || 1;
@@ -3109,7 +3113,7 @@ window.CombatSystem = (() => {
         const target = findNearestEnemy(state, p.x, p.y, isMinigun ? 640 : 560);
         if (target) {
           t.pulse = (isMinigun
-            ? Math.max(0.07, 0.14 * cdr)
+            ? Math.max(0.08, 0.16 * cdr)
             : Math.max(0.10, (0.45 / (1 + (pulseLv - 1) * 0.12)) * cdr)) * getOcCdrMult(state, 'pulse');
           firePulseShot(state, p.x, p.y, target, false);
           playLocalSfx(state, 'shoot');
@@ -3408,7 +3412,7 @@ window.CombatSystem = (() => {
     if (laserLv > 0) {
       if (evo.evo_rotary_laser) {
         // v7.0 로터리 레이저 어레이(A): 4갈래 레이저가 플레이어 중심으로 상시 회전 절단
-        t.rotaryAngle = (t.rotaryAngle || 0) + dt * (1.55 / Math.max(0.55, cdr));
+        t.rotaryAngle = (t.rotaryAngle || 0) + dt * (1.15 / Math.max(0.55, cdr)); // v7.2: 회전 속도 1.55 -> 1.15 rad/s (단일 보스 체류 시간 증가)
         let rotaryCount = 0;
         for (let bi = 0; bi < state.beams.length; bi++) {
           const bm = state.beams[bi];
@@ -3417,7 +3421,7 @@ window.CombatSystem = (() => {
             bm.maxLife = 0.25;
             bm.angle = t.rotaryAngle + bm.rotaryIdx * (Math.PI * 0.5);
             bm.len = 365 * Math.sqrt(area * aoeArea);
-            bm.width = 16 * area * aoeArea;
+            bm.width = 20 * area * aoeArea; // v7.2: 16 -> 20
             rotaryCount++;
           }
         }
@@ -3436,8 +3440,8 @@ window.CombatSystem = (() => {
               x2: p.x + Math.cos(ang) * len,
               y2: p.y + Math.sin(ang) * len,
               len,
-              width: 16 * area * aoeArea,
-              dmg: 32,
+              width: 20 * area * aoeArea,
+              dmg: 48, // v7.2: 32 -> 48 (회전 절단 1:1 성능 보정)
               bonusCrit: 0.20,
               tickTimer: 0,
               life: 0.25,
@@ -3537,15 +3541,16 @@ window.CombatSystem = (() => {
           if (isEvoB) {
             // v7.0 킬 체인 리볼버(B): 4방향 동시 사격 · 표식 처치 시 전이 + 쿨 50% 반환 (하한 35%)
             t._killchainRefunded = false;
-            t._revolverBaseCd = 1.15 * cdr;
-            t.mark_revolver = t._revolverBaseCd;
+            // v7.2 밸런스: 4방향 분산으로 1:1 보스전 성능이 Lv.4 대비 -73%였던 문제 → 타겟 조준 집중탄 2발(128) + 측면 3발(62) 구성, 쿨 1.15 -> 1.05
+            t.mark_revolver = t._revolverBaseCd = 1.05 * cdr;
             const baseA = Math.atan2(nearEnemy.y - p.y, nearEnemy.x - p.x);
             const spd = 840 * pSpeed;
             const ocArea = getOcAreaMult(state, 'mark_revolver');
             const ocPierce = getOcPierceAdd(state, 'mark_revolver');
-            for (let k = 0; k < 4; k++) {
+            for (let k = 0; k < 5; k++) {
               if (state.bullets.length >= 280) break;
-              const a = baseA + k * (Math.PI * 0.5);
+              const focused = k < 2;
+              const a = focused ? baseA + (k === 0 ? -0.035 : 0.035) : baseA + (k - 1) * (Math.PI * 0.5);
               state.bullets.push({
                 kind: 'revolver',
                 source: 'evo_killchain_revolver',
@@ -3554,7 +3559,7 @@ window.CombatSystem = (() => {
                 x: p.x, y: p.y,
                 vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
                 r: 5.8 * pSize * ocArea,
-                dmg: 62,
+                dmg: focused ? 128 : 62,
                 bonusCrit: 0.40,
                 pierce: 2 + pierceLv + ocPierce,
                 life: 1.05,
@@ -3593,7 +3598,7 @@ window.CombatSystem = (() => {
         if (target) {
           if (isEvoB) {
             // v7.0 오버로드 디스크(B): 거대 원반 1개 · 도탄마다 크기 +10%·피해 +15% · 10회째 대폭발
-            t.ricochet_disc = 1.10 * cdr;
+            t.ricochet_disc = 0.95 * cdr; // v7.2: 1.10 -> 0.95
             const baseA = Math.atan2(target.y - p.y, target.x - p.x);
             const spd = 560 * pSpeed;
             if (state.bullets.length < 260) {
@@ -3606,7 +3611,7 @@ window.CombatSystem = (() => {
                 vx: Math.cos(baseA) * spd, vy: Math.sin(baseA) * spd,
                 speed: spd,
                 r: 12.5 * pSize,
-                dmg: 88,
+                dmg: 118, // v7.2: 88 -> 118 (Lv.4 도탄 2발 대비 1:1 성능 보정)
                 bouncesLeft: 10,
                 bounceAmp: 0.15,
                 sizeAmp: 0.10,
@@ -3682,10 +3687,10 @@ window.CombatSystem = (() => {
               }
             }
           } else {
-            t.meteor_strike = (isEvoA ? 1.85 : Math.max(1.55, 3.10 - mtLv * 0.30)) * cdr * getOcCdrMult(state, 'meteor_strike');
+            t.meteor_strike = (isEvoA ? 2.05 : Math.max(1.55, 3.10 - mtLv * 0.30)) * cdr * getOcCdrMult(state, 'meteor_strike'); // v7.2: 아마겟돈 쿨 1.85 -> 2.05
             const drops = (isEvoA ? 4 : (1 + Math.floor(mtLv / 2))) + getOcCountAdd(state, 'meteor_strike');
             const blastR = (isEvoA ? 132 : (76 + mtLv * 12)) * area * aoeArea * getOcAreaMult(state, 'meteor_strike');
-            const dmg = isEvoA ? 148 : (44 + mtLv * 20);
+            const dmg = isEvoA ? 120 : (44 + mtLv * 20); // v7.2: 아마겟돈 피해 148 -> 120
             if (!state.pendingMeteors) state.pendingMeteors = [];
             for (let i = 0; i < drops; i++) {
               if (state.pendingMeteors.length >= 36) break;
@@ -3910,7 +3915,7 @@ window.CombatSystem = (() => {
         const isEvoA = !!evo.evo_railgun_turret;
         const isEvoB = !!evo.evo_tactical_beacon;
         t.turret = (isEvoB ? 4.2 : (isEvoA ? 3.8 : Math.max(4.4, 8.8 - turLv * 0.8))) * cdr * sumCd;
-        const maxTurrets = (isEvoB ? 2 : (isEvoA ? 4 : (1 + Math.floor(turLv / 2)))) + sumAdd;
+        const maxTurrets = isEvoB ? (2 + Math.min(1, sumAdd)) : ((isEvoA ? 4 : (1 + Math.floor(turLv / 2))) + sumAdd); // v7.2: 전술 거점(B) 소환 과부하 추가 +1 상한
         let ownedTurrets = 0;
         let oldestOwnedIdx = -1;
         for (let ti = 0; ti < state.turrets.length; ti++) {
@@ -4186,9 +4191,12 @@ window.CombatSystem = (() => {
         }
       }
 
+      // v7.2 밸런스: 이속 × 쿨감 무제한 중첩으로 방전이 프레임당 1회까지 폭주하던 문제 → 최소 방전 간격 0.24초 + 이월 거리 1회분 상한
+      t.coilCd = (t.coilCd || 0) - dt;
       const threshold = Math.max(60, 130 - coilLv * 12) * cdr * voltCdr;
-      if ((p.kineticDist || 0) >= threshold) {
-        p.kineticDist -= threshold;
+      if ((p.kineticDist || 0) >= threshold && t.coilCd <= 0) {
+        p.kineticDist = Math.min(p.kineticDist - threshold, threshold);
+        t.coilCd = 0.24;
         state.kineticDist = p.kineticDist;
         p.coilSpeedTimer = Math.max(p.coilSpeedTimer || 0, 1.5);
 
@@ -4444,7 +4452,7 @@ window.CombatSystem = (() => {
         const isEvoB = !!evo.evo_frost_impale;
         const target = findNearestEnemy(state, p.x, p.y, (isEvoA || isEvoB) ? 660 : 600);
         if (target) {
-          t.icicle = (isEvoA ? 0.38 : (isEvoB ? 0.52 : Math.max(0.73, 1.05 - (icLv - 1) * 0.08))) * cdr * getOcCdrMult(state, 'icicle');
+          t.icicle = (isEvoA ? 0.48 : (isEvoB ? 0.52 : Math.max(0.73, 1.05 - (icLv - 1) * 0.08))) * cdr * getOcCdrMult(state, 'icicle'); // v7.2: 글레이셔 배라지 쿨 0.38 -> 0.48
           const count = isEvoA ? (3 + Math.floor(multiLv / 2)) : (isEvoB ? (2 + Math.floor(multiLv / 2)) : (1 + Math.floor(multiLv / 2)));
           const baseA = Math.atan2(target.y - p.y, target.x - p.x);
           const spread = (isEvoA || isEvoB) ? 0.15 : 0.12;
@@ -4459,7 +4467,7 @@ window.CombatSystem = (() => {
               x: p.x, y: p.y,
               vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
               r: (isEvoB ? 7.8 : (isEvoA ? 7.2 : 5.4)) * pSize,
-              dmg: isEvoB ? 72 : (isEvoA ? 64 : (26 + icLv * 12)),
+              dmg: isEvoB ? 72 : (isEvoA ? 56 : (26 + icLv * 12)), // v7.2: 글레이셔 배라지 피해 64 -> 56
               pierce: (isEvoB ? 4 : (isEvoA ? 5 : (2 + Math.floor(icLv / 2)))) + pierceLv,
               life: (isEvoA || isEvoB) ? 1.35 : 1.25,
               color: isEvoB ? '#7dd3fc' : (isEvoA ? '#a5f3fc' : '#38bdf8'),
@@ -4627,9 +4635,9 @@ window.CombatSystem = (() => {
         const isEvoB = !!evo.evo_magnet_disc;
         const target = findNearestEnemy(state, p.x, p.y, 560);
         if (target || isEvoA || isEvoB) {
-          t.arc_boomerang = ((isEvoA || isEvoB) ? 1.50 : Math.max(1.25, 2.25 - boomLv * 0.20)) * cdr * getOcCdrMult(state, 'arc_boomerang');
+          t.arc_boomerang = ((isEvoA || isEvoB) ? 1.35 : Math.max(1.25, 2.25 - boomLv * 0.20)) * cdr * getOcCdrMult(state, 'arc_boomerang'); // v7.2: 진화 쿨 1.50 -> 1.35
           const baseA = target ? Math.atan2(target.y - p.y, target.x - p.x) : Math.atan2(p.facingY || 0, p.facingX || 1);
-          const count = isEvoA ? (3 + Math.floor(multiLv / 2)) : (isEvoB ? (2 + Math.floor(multiLv / 2)) : (1 + Math.floor((boomLv + multiLv) / 2)));
+          const count = isEvoA ? (3 + Math.floor(multiLv / 2)) : (isEvoB ? (3 + Math.floor(multiLv / 2)) : (1 + Math.floor((boomLv + multiLv) / 2))); // v7.2: 마그넷 차크람 2 -> 3개
           const speed = ((isEvoA || isEvoB) ? 560 : 490) * pSpeed;
           for (let i = 0; i < count; i++) {
             if (state.bullets.length >= 260) break;
@@ -4649,7 +4657,7 @@ window.CombatSystem = (() => {
               phaseTimer: (isEvoA || isEvoB) ? 0.56 : 0.56,
               hoverTick: 0,
               r: (isEvoB ? 15 : (isEvoA ? 16 : (10 + boomLv * 1.1))) * area * pSize,
-              dmg: isEvoB ? 58 : (isEvoA ? 54 : (26 + boomLv * 12)),
+              dmg: isEvoB ? 86 : (isEvoA ? 92 : (26 + boomLv * 12)), // v7.2: 진화 피해 58/54 -> 86/92 (Lv.4 74 미만 -> 상회)
               pierce: 999,
               life: (isEvoA || isEvoB) ? 3.8 : 2.8,
               color: isEvoB ? '#34d399' : (isEvoA ? '#ffd166' : '#38bdf8'),
@@ -4745,7 +4753,7 @@ window.CombatSystem = (() => {
           // v7.0 블러드 바인더(B): 자해 삭제 · 가장 가까운 적 주변 최대 6기 혈사슬 결박(감속 60%·기절 1초·피해 35% 공유)
           const anchor = findNearestEnemy(state, p.x, p.y, 400);
           if (anchor) {
-            t.blood_whip = 1.65 * cdr;
+            t.blood_whip = 1.35 * cdr; // v7.2: 1.65 -> 1.35 (Lv.4 대비 1:1 성능 보정)
             const cands = [];
             forEachEnemyNear(state, anchor.x, anchor.y, 230, (e) => {
               if (e !== anchor && (e.invulnTimer || 0) <= 0) {
@@ -4762,8 +4770,8 @@ window.CombatSystem = (() => {
             const nowT = state.elapsed || 0;
             state._hasActiveBinds = true;
             const missingNorm = clamp(Math.max(0, (p.maxHp || CONFIG.PLAYER_BASE_HP) - p.hp) / Math.max(1, p.maxHp || CONFIG.PLAYER_BASE_HP) / 0.70, 0, 1);
-            const dmg = Math.round(74 * (1 + missingNorm * 0.55));
-            const poisonDps = 18 * state.stats.dmgMult;
+            const dmg = Math.round(112 * (1 + missingNorm * 0.55)); // v7.2: 74 -> 112
+            const poisonDps = 26 * state.stats.dmgMult; // v7.2: 18 -> 26
             addEffect(state, {
               type: 'whip_lash', x1: p.x, y1: p.y, x2: anchor.x, y2: anchor.y, r: 16,
               isEvo: true, color: '#ff2a85', life: 0.28, maxLife: 0.28
@@ -4969,7 +4977,7 @@ window.CombatSystem = (() => {
         if (bestTarget) {
           if (isEvoB) {
             // v7.0 솔라 자벨린(B): 거대 단일 태양 자벨린 무한 관통 · 적 관통마다 크기·피해 +15% + 화상
-            t.photon_crossbow = 1.45 * cdr * getOcCdrMult(state, 'photon_crossbow');
+            t.photon_crossbow = 1.25 * cdr * getOcCdrMult(state, 'photon_crossbow'); // v7.2: 1.45 -> 1.25
             const baseA = Math.atan2(bestTarget.y - p.y, bestTarget.x - p.x);
             const speed = 860 * pSpeed;
             state.bullets.push({
@@ -4979,7 +4987,7 @@ window.CombatSystem = (() => {
               x: p.x, y: p.y,
               vx: Math.cos(baseA) * speed, vy: Math.sin(baseA) * speed,
               r: 14 * pSize,
-              dmg: 145,
+              dmg: 215, // v7.2: 145 -> 215 (Lv.4 2연발 대비 1:1 성능 보정)
               bonusCrit: 0.45,
               pierce: 999,
               pierceCount: 0,
@@ -5041,13 +5049,15 @@ window.CombatSystem = (() => {
           if (isEvoB) {
             // v7.0 새틀라이트 배러지(B): 표식·고체력 적 최대 8기 머리 위 동시 이온탄 낙하 · 실드 파괴 + 감전
             t.ion_cannon = 1.65 * cdr;
-            const strikes = Math.min(8, targets.length);
+            // v7.2 밸런스: 대상이 적을 때(보스전) 낙하 수가 1발로 줄어 Lv.4 대비 -63%였던 문제 → 최소 4발 낙하(부족분은 우선순위 대상에 분산 집중)
+            const strikes = Math.max(4, Math.min(8, targets.length));
             const blastR = 72 * area * aoeArea;
-            const baseDmg = 94;
+            const baseDmg = 104;
             for (let s = 0; s < strikes; s++) {
-              const pick = targets[s].e;
-              const tx = clamp(pick.x, 32, CONFIG.WORLD_SIZE - 32);
-              const ty = clamp(pick.y, 32, CONFIG.WORLD_SIZE - 32);
+              const pick = targets[s % targets.length].e;
+              const jitter = s >= targets.length ? 30 : 0;
+              const tx = clamp(pick.x + (jitter ? (Math.random() - 0.5) * jitter : 0), 32, CONFIG.WORLD_SIZE - 32);
+              const ty = clamp(pick.y + (jitter ? (Math.random() - 0.5) * jitter : 0), 32, CONFIG.WORLD_SIZE - 32);
               addEffect(state, { type: 'ion_beam', x: tx, y: ty, r: blastR, isEvo: true, color: '#38bdf8', life: 0.32, maxLife: 0.32 });
               addEffect(state, { type: 'explosion', x: tx, y: ty, r: 10, maxR: blastR, color: '#7dd3fc', life: 0.24, maxLife: 0.24 });
               forEachEnemyNear(state, tx, ty, blastR, (e) => {
@@ -5230,7 +5240,7 @@ window.CombatSystem = (() => {
           for (let bi = 0; bi < state.blackholes.length; bi++) {
             if (state.blackholes[bi].isPhantomDecoy && (state.blackholes[bi].ownerId ?? 0) === p.id) activeDecoys++;
           }
-          const maxDecoys = 2 + sumAdd;
+      const maxDecoys = 2 + Math.min(1, sumAdd); // v7.2: 소수정예 B분기 진화는 소환 과부하 추가 마릿수 +1 상한 (기존 최대 2기 -> 5기 폭증 방지)
           for (let di = activeDecoys; di < maxDecoys; di++) {
             const ang = (Math.PI * 2 * di) / Math.max(1, maxDecoys) + Math.random() * 0.6;
             const dx = clamp(p.x + Math.cos(ang) * 95, 36, CONFIG.WORLD_SIZE - 36);
@@ -5345,7 +5355,7 @@ window.CombatSystem = (() => {
                 shieldPierce: true,
                 x: p.x, y: p.y,
                 vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-                r: 6.2 * (state.stats.projSizeMult || 1),
+                r: 6.2,
                 dmg: rv.dmg,
                 bonusCrit: 0.50,
                 pierce: 8 + pierceLv,
@@ -5370,7 +5380,7 @@ window.CombatSystem = (() => {
                 x: p.x, y: p.y,
                 vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
                 speed: spd,
-                r: 4.8 * (state.stats.projSizeMult || 1),
+                r: 4.8,
                 dmg: rv.dmg,
                 blastR: 40 * area,
                 life: 2.6,
@@ -5414,7 +5424,7 @@ window.CombatSystem = (() => {
             // v7.0 피의 추적 가시(B): 대상 추적 후 거대 혈가시 분출 (사망 시 다음 고체력 적 전이)
             const tgt = (rv.targetRef && !rv.targetRef.dead) ? rv.targetRef : findPriorityTarget(state, p.x, p.y, 580);
             if (tgt) {
-              const spikeR = 68 * area * (state.stats.aoeAreaMult || 1);
+              const spikeR = 68 * area;
               addEffect(state, {
                 type: 'blood_spike', x: tgt.x, y: tgt.y, r: spikeR,
                 isEvo: true, color: '#ff2a85', life: 0.36, maxLife: 0.36
@@ -5455,7 +5465,7 @@ window.CombatSystem = (() => {
                 isFinisher: rv.isFinisher,
                 x: p.x, y: p.y,
                 vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-                r: (rv.isFinisher ? 7.5 : (rv.isEvo ? 5.5 : 4.5)) * (state.stats.projSizeMult || 1) * ocArea,
+                r: (rv.isFinisher ? 7.5 : (rv.isEvo ? 5.5 : 4.5)) * ocArea,
                 dmg: rv.dmg,
                 bonusCrit: rv.isEvo ? 0.35 : 0.25,
                 pierce: (rv.isEvo ? 2 : 1) + pierceLv + ocPierce,
@@ -5777,13 +5787,13 @@ window.CombatSystem = (() => {
         if (bt.biteCd <= 0) {
           const biteR = isBehemoth ? 76 * area : (isVampSwarm ? 34 : 24);
           let bitCount = 0;
-          const maxBites = isBehemoth ? 8 : (isVampSwarm ? 3 : 1);
+          const maxBites = isBehemoth ? 8 : (isVampSwarm ? 2 : 1); // v7.2: 뱀파이어 편대 동시 물기 3 -> 2
           forEachEnemyNear(state, bt.x, bt.y, biteR, (hitEnemy) => {
             if (bitCount >= maxBites) return false;
             if ((hitEnemy.invulnTimer || 0) > 0) return;
             if (distSq(bt.x, bt.y, hitEnemy.x, hitEnemy.y) > (biteR + hitEnemy.r) * (biteR + hitEnemy.r)) return;
             bitCount++;
-            let bDmg = isBehemoth ? 88 : (isVampSwarm ? 42 : (17 + batLv * 7));
+            let bDmg = isBehemoth ? 88 : (isVampSwarm ? 30 : (17 + batLv * 7)); // v7.2: 뱀파이어 편대 물기 피해 42 -> 30
             if ((isVampSwarm || isBehemoth) && hitEnemy.hp <= (hitEnemy.maxHp || 1) * 0.40) bDmg *= 1.35;
             damageEnemy(state, hitEnemy, bDmg, {
               source: isBehemoth ? 'evo_blood_behemoth' : (isVampSwarm ? 'evo_vampire_swarm' : 'crimson_bat'),
@@ -5801,7 +5811,7 @@ window.CombatSystem = (() => {
             if (isBehemoth) {
               addEffect(state, { type: 'slash', x: bt.x, y: bt.y, angle: bt.angle, r: biteR * 0.9, arc: 1.6, isEvo: true, color: '#ff2a85', life: 0.18, maxLife: 0.18 });
             }
-            bt.biteCd = (isBehemoth ? 0.48 : (isVampSwarm ? 0.32 : Math.max(0.32, 0.56 - batLv * 0.05))) * cdr * sumCd;
+            bt.biteCd = (isBehemoth ? 0.48 : (isVampSwarm ? 0.40 : Math.max(0.32, 0.56 - batLv * 0.05))) * cdr * sumCd; // v7.2: 뱀파이어 편대 물기 쿨 0.32 -> 0.40
             if ((p._batHealCd || 0) <= 0 && p.hp < p.maxHp) {
               p._batHealCd = isBehemoth ? 0.95 : (isVampSwarm ? 0.85 : 1.15);
               const heal = isBehemoth ? 3.0 : (isVampSwarm ? 2.0 : 1.5);

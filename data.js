@@ -16,8 +16,8 @@ window.GAME_DATA = (() => {
     WAVE_EVENT_INTERVAL: 38,    // 38초마다 웨이브 이벤트 (12분 템포 보정)
     FIELD_OBJECT_INTERVAL: 42,  // 42초마다 보급 포드 / 붉은 제단 출현
     BOSS_TARGET_FIGHT_SEC: 40,  // v7.0 평균 DPS 연동 보스 체력 기준(초)
-    BOSS_DPS_WEIGHT: 0.88,      // 광역 평균 DPS -> 1:1 보스 환산 계수
-    BOSS_HP_CAP_MULT: 8.5,      // v7.0 보스 최대 체력 상한 배수 (baseHp 기준)
+    BOSS_DPS_WEIGHT: 0.60,      // v7.2 광역 평균 DPS -> 1:1 보스 환산 계수 (0.88 -> 0.60, 웨이브 AoE 합산 DPS 과대 반영 완화)
+    BOSS_HP_CAP_MULT: 7.0,      // v7.2 보스 최대 체력 상한 배수 (baseHp 기준 · 8.5 -> 7.0)
     BOSS_ARMOR_BASE: 0.18,      // 10스테이지 보스 기본 피해 경감 (18%)
     BOSS_ARMOR_PER_10ST: 0.045, // 10스테이지마다 보스 장갑 +4.5%
     BOSS_ARMOR_CAP: 0.48,       // 보스 기본 피해 경감 상한 (48%)
@@ -124,11 +124,13 @@ window.GAME_DATA = (() => {
     const min = Math.max(0, elapsedSec / 60);
     const biomeIdx = getBiomeIndexForStage(stage);
     const biomeHpMult = Math.pow(CONFIG.BIOME_HP_STEP_MULT, biomeIdx);
+    // v7.2 밸런스: 6분(30스테이지) 이후 적 대미지 성장률을 65%로 완화 (60~80층 적 원샷 180~278 -> 약 17~22% 감소)
+    const dmgMin = min <= 6 ? min : 6 + (min - 6) * 0.65;
     return {
       hpMult:     Math.pow(1 + min * 0.58, 1.49) * biomeHpMult * diff.enemyHpMult,
       bossHpMult: Math.pow(1 + min * 0.65, 1.48) * diff.enemyHpMult,
       biomeHpMult,
-      dmgMult:    Math.pow(1 + min * 0.33, 1.25) * diff.enemyDmgMult,
+      dmgMult:    Math.pow(1 + dmgMin * 0.33, 1.25) * diff.enemyDmgMult,
       spdMult:    Math.min(diffId === 'hard' ? 2.05 : 1.90, Math.pow(1 + min * 0.090, 1.16) * diff.enemySpdMult)
     };
   }
@@ -716,7 +718,7 @@ window.GAME_DATA = (() => {
     // --- 방어·광폭 패시브 (7종) ---
     { id: 'vitality', name: '체력 코어', icon: '❤️', category: 'defense', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0, owner: null,
-      desc: '최대 체력 +4 (즉시 회복)' },
+      desc: '최대 체력 +10 (즉시 회복)' },
     { id: 'armor', name: '나노 장갑', icon: '🛡️', category: 'defense', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0, owner: null,
       desc: '받는 피해 -8% (기본 방어 상한 52%)' },

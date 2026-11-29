@@ -283,14 +283,6 @@ window.NetClient = (() => {
     } else if (event === 'evt') {
       if (!isHost) lastHostPacketAt = performance.now();
       if (handlers.onEvent) handlers.onEvent(payload);
-    } else if (event === 'local_ping') {
-      if (isHost) rawSend('local_pong', { to: payload._from, hostId: clientId });
-    } else if (event === 'local_pong') {
-      if (!isHost && payload.to === clientId && pendingPingResolver) {
-        const res = pendingPingResolver;
-        pendingPingResolver = null;
-        res(true);
-      }
     }
   }
 
@@ -385,7 +377,6 @@ window.NetClient = (() => {
   // 4. 방 생성 / 참가 / 퇴장 (Supabase Realtime + Local Fallback)
   // =========================================================
   let pendingJoinResolver = null;
-  let pendingPingResolver = null;
 
   async function createRoom(profile) {
     await leaveRoom(true);
@@ -608,7 +599,6 @@ window.NetClient = (() => {
     lastIx = 0;
     lastIy = 0;
     pendingJoinResolver = null;
-    pendingPingResolver = null;
 
     if (supaChannel) {
       try { await supaChannel.untrack(); } catch { /* ignore */ }
@@ -1163,8 +1153,8 @@ window.NetClient = (() => {
   // =========================================================
   const BULLET_COLOR_MAP = {
     pulse: '#00f0ff', minigun: '#ffd166', homing: '#ff6b8b', cluster: '#ffd166',
-    shrapnel: '#fb923c', lance: '#f43f5e', icicle: '#67e8f9', solar_flare: '#fde047',
-    plague_needle: '#4ade80', turret: '#60a5fa', ignis: '#fb923c',
+    shrapnel: '#fb923c', lance: '#f43f5e', icicle: '#67e8f9',
+    plague_needle: '#4ade80', turret: '#60a5fa',
     boomerang: '#38bdf8', rail: '#fde047', ricochet: '#00f0ff', revolver: '#34d399',
     flux_split: '#67e8f9', katana_wave: '#38bdf8', solar_javelin: '#fbbf24',
     soul_scythe: '#ff2a85', reflected: '#fef08a', blood_wave: '#f43f5e'
