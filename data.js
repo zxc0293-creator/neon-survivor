@@ -236,7 +236,7 @@ window.GAME_DATA = (() => {
   ];
 
   // =========================================================
-  // 1-2. 플레이어 외형 스킨 5종 (기본 메카 + 픽셀 스프라이트 4종 · 전원 즉시 선택 가능)
+  // 1-2. 플레이어 외형 스킨 8종 (기본 메카 + 픽셀 스프라이트 7종 · 전원 즉시 선택 가능)
   // =========================================================
   const SKINS = [
     {
@@ -286,6 +286,36 @@ window.GAME_DATA = (() => {
       rows: 4,
       drawSize: 36,
       accent: '#e11d48'
+    },
+    {
+      id: 'jiyun',
+      name: '지윤',
+      sub: '네온 코어 오퍼레이터',
+      src: 'assets/skins/jiyun.png',
+      cols: 4,
+      rows: 4,
+      drawSize: 36,
+      accent: '#38bdf8'
+    },
+    {
+      id: 'eunha',
+      name: '은하',
+      sub: '열혈 고글 파일럿',
+      src: 'assets/skins/eunha.png',
+      cols: 4,
+      rows: 4,
+      drawSize: 36,
+      accent: '#fb923c'
+    },
+    {
+      id: 'harin',
+      name: '하린',
+      sub: '네온 캣 트윈테일',
+      src: 'assets/skins/harin.png',
+      cols: 4,
+      rows: 4,
+      drawSize: 36,
+      accent: '#ec4899'
     }
   ];
 
