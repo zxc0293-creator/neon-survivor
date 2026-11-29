@@ -2,7 +2,7 @@
    NEON CORE SURVIVOR v6.95 - Service Worker (sw.js)
    네트워크 우선(최신 업데이트 즉시 반영) + 오프라인 캐시 폴백
    ========================================================= */
-const CACHE_NAME = 'neon-survivor-v6.95';
+const CACHE_NAME = 'neon-survivor-v6.95-icon1';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,11 @@ const CORE_ASSETS = [
   './combat.js?v=6.95',
   './engine.js?v=6.95',
   './manifest.json',
+  './assets/icons/favicon-32.png',
+  './assets/icons/apple-touch-icon.png',
+  './assets/icons/icon-192.png',
+  './assets/icons/icon-512.png',
+  './assets/icons/icon-512-maskable.png',
   './assets/skins/musashi.png',
   './assets/skins/nabi.png',
   './assets/skins/jin.png',

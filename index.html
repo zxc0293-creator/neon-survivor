@@ -7,7 +7,14 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="네온코어" />
+  <meta property="og:title" content="네온 코어 서바이버" />
+  <meta property="og:description" content="원소 연쇄 반응과 장착 스킬로 빌드를 터뜨리는 모바일 로그라이트 서바이벌 슈터" />
+  <meta property="og:image" content="./assets/icons/icon-512.png" />
   <title>네온 코어 서바이버 v6.95</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
   <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -140,10 +147,17 @@
           </div>
         </div>
 
-        <h1 class="game-title">NEON CORE <span>SURVIVOR</span></h1>
-        <p class="game-desc lobby-subtitle">
-          <strong>원소 연쇄 반응</strong> · <strong>3인 협동</strong>으로 60스테이지 <strong>이클립스 코어</strong>를 격파하세요!
-        </p>
+        <div class="lobby-brand-row">
+          <div class="lobby-app-emblem">
+            <img src="./assets/icons/icon-192.png" alt="네온 코어 서바이버 앱 아이콘" class="lobby-app-icon" />
+          </div>
+          <div class="lobby-brand-text">
+            <h1 class="game-title">NEON CORE <span>SURVIVOR</span></h1>
+            <p class="game-desc lobby-subtitle">
+              <strong>원소 연쇄 반응</strong> · <strong>3인 협동</strong>으로 60스테이지 <strong>이클립스 코어</strong>를 격파하세요!
+            </p>
+          </div>
+        </div>
 
         <!-- v6.0 모드 분기: [ 1인 출격 | 방 만들기 | 방 참가 | ⚙ ] -->
         <div id="lobbyModeBar" class="lobby-mode-bar">
