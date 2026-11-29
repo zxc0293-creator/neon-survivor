@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.991 - Visual Polish & Co-op Engine (engine.js)
+   NEON CORE SURVIVOR v6.992 - Visual Polish & Co-op Engine (engine.js)
    보스 적응형 장갑 & 다중 페이즈(60F 2페이즈 · 80F 히든 3페이즈 엔딩) /
-   무한모드 스폰 버그 수정 / 체력 150·100 & 방어력 상향 / 경험치 과충전
+   근접 사거리·넉백·탄환소거 리밸런싱 / 최대 체력 하향 / 화염방사기 화염 비주얼 개편
    ========================================================= */
 
 (() => {
@@ -1785,7 +1785,7 @@
     const mb = state.maxBonuses;
     const caps = CONFIG.MAX_BONUS_CAPS || {
       dmgMult: 0.40, critDmg: 0.40, reactionDmg: 0.60,
-      maxHpAdd: 60, moveSpeedMult: 0.35, cdrAdd: 0.10, luckAdd: 0.30
+      maxHpAdd: 10, moveSpeedMult: 0.35, cdrAdd: 0.10, luckAdd: 0.30
     };
     state.maxBonusCount = (state.maxBonusCount || 0) + 1;
 
@@ -1802,7 +1802,7 @@
       Combat.recomputeStats(state);
       Combat.addFever(state, 15, true);
     } else if (bonusDef.id === 'max_nanorepair') {
-      mb.maxHpAdd = Math.min(caps.maxHpAdd, (mb.maxHpAdd || 0) + 6);
+      mb.maxHpAdd = Math.min(caps.maxHpAdd, (mb.maxHpAdd || 0) + 1);
       Combat.recomputeStats(state);
       const heal = Math.round(state.player.maxHp * 0.25);
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
@@ -1999,7 +1999,7 @@
           lvlText = cur >= cap ? 'MAX CAP' : `+${cur}% / ${cap}%`;
         } else if (item.data.id === 'max_nanorepair') {
           const cur = Math.round(mb.maxHpAdd || 0);
-          const cap = caps.maxHpAdd || 60;
+          const cap = caps.maxHpAdd || 10;
           lvlText = cur >= cap ? 'MAX CAP' : `+${cur} / ${cap} HP`;
         } else if (item.data.id === 'max_overdrive') {
           const cur = Math.round((mb.moveSpeedMult || 0) * 1000) / 10;
@@ -5287,7 +5287,10 @@
         if (pOrbs.length > 0 && pl.upgrades && (pl.upgrades.orbital || 0) > 0) {
           const orbLv = pl.upgrades.orbital || 0;
           const isEvo = !!(pl.evolutions && pl.evolutions.evo_sawstorm);
-          const dist1 = (isEvo ? 96 : (86 + orbLv * 8)) * ((pl.stats && pl.stats.areaMult) || 1) * ((pl.stats && pl.stats.meleeAreaMult) || 1);
+          const orbArea = (pl.stats && pl.stats.areaMult) || 1;
+          const orbMeleeArea = (pl.stats && pl.stats.meleeAreaMult) || 1;
+          const orbScale = Math.min(1.35, 1 + Math.max(0, orbArea - 1) * 0.5 + Math.max(0, orbMeleeArea - 1));
+          const dist1 = (isEvo ? 64 : (58 + orbLv * 4)) * orbScale;
           ctx.strokeStyle = isEvo ? 'rgba(255, 209, 102, 0.16)' : 'rgba(0, 240, 255, 0.14)';
           ctx.lineWidth = 1.5;
           ctx.beginPath();
@@ -5295,7 +5298,7 @@
           ctx.stroke();
           if (isEvo) {
             ctx.beginPath();
-            ctx.arc(pl.x, pl.y, 152 * ((pl.stats && pl.stats.areaMult) || 1) * ((pl.stats && pl.stats.meleeAreaMult) || 1), 0, Math.PI * 2);
+            ctx.arc(pl.x, pl.y, 102 * orbScale, 0, Math.PI * 2);
             ctx.stroke();
           }
         }
@@ -5575,18 +5578,106 @@
         ctx.stroke();
         ctx.restore();
       } else if (ef.type === 'flame_cone') {
+        const R = Math.max(24, ef.r || 120);
+        const halfA = ef.arc || 0.42;
+        const isEvo = !!ef.isEvo;
+        const flT = (state.elapsed || 0) * 26 + (ef.angle || 0) * 3.7;
+        const visAlpha = clamp(alpha * 1.15, 0, 1);
+
         ctx.save();
-        ctx.globalAlpha = alpha * 0.42;
-        ctx.fillStyle = ef.color || '#fb923c';
+        ctx.translate(ef.x, ef.y);
+        ctx.rotate(ef.angle || 0);
+        ctx.globalCompositeOperation = 'lighter';
+
+        // 1) 외곽 일렁이는 화염 본체 (딱딱한 부채꼴 테두리 제거 · 7개 불꽃 혀)
+        const outerGrad = ctx.createRadialGradient(8, 0, 3, R * 0.35, 0, R * 0.85);
+        if (isEvo) {
+          outerGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.86)');
+          outerGrad.addColorStop(0.28, 'rgba(125, 211, 252, 0.72)');
+          outerGrad.addColorStop(0.65, 'rgba(14, 165, 233, 0.46)');
+          outerGrad.addColorStop(1.0, 'rgba(79, 70, 229, 0.0)');
+        } else {
+          outerGrad.addColorStop(0.0, 'rgba(255, 251, 215, 0.86)');
+          outerGrad.addColorStop(0.30, 'rgba(251, 146, 60, 0.74)');
+          outerGrad.addColorStop(0.68, 'rgba(239, 68, 68, 0.48)');
+          outerGrad.addColorStop(1.0, 'rgba(185, 28, 28, 0.0)');
+        }
+        ctx.globalAlpha = visAlpha * 0.88;
+        ctx.fillStyle = outerGrad;
         ctx.beginPath();
-        ctx.moveTo(ef.x, ef.y);
-        ctx.arc(ef.x, ef.y, ef.r, ef.angle - ef.arc, ef.angle + ef.arc);
+        ctx.moveTo(8, -4);
+        const tongues = 7;
+        for (let k = 0; k <= tongues * 2; k++) {
+          const u = k / (tongues * 2);
+          const a = -halfA + u * halfA * 2;
+          const isTip = (k % 2 === 1);
+          const wave = Math.sin(flT + k * 2.15 + progress * 5.0);
+          const edgeFade = 1 - Math.abs(u - 0.5) * 0.36;
+          const lenMult = (isTip ? (0.94 + wave * 0.11) : (0.72 + wave * 0.08)) * edgeFade;
+          const rad = R * lenMult;
+          ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx.lineTo(8, 4);
         ctx.closePath();
         ctx.fill();
-        ctx.globalAlpha = alpha * 0.72;
-        ctx.strokeStyle = ef.isEvo ? '#bae6fd' : '#fde047';
-        ctx.lineWidth = 2;
-        ctx.stroke();
+
+        // 2) 노즐에서 끝단으로 뿜어져 나가는 뭉게뭉게 화염구 8개
+        const puffCount = 8;
+        for (let pi = 0; pi < puffCount; pi++) {
+          const frac = (pi + 0.35 + progress * 0.9) / (puffCount + 0.25);
+          if (frac <= 0.02 || frac >= 1.02) continue;
+          const lane = ((pi % 3) - 1) * 0.55 + Math.sin(flT * 0.65 + pi * 2.4) * 0.24;
+          const pa = clamp(lane, -0.92, 0.92) * halfA;
+          const pd = 14 + frac * (R - 18);
+          const px = Math.cos(pa) * pd;
+          const py = Math.sin(pa) * pd;
+          const pr = Math.max(9, (0.14 + frac * 0.27) * R * Math.sin(halfA) * 1.15);
+          const pAlpha = Math.sin(clamp(frac, 0, 1) * Math.PI) * visAlpha * 0.78;
+          const pGrad = ctx.createRadialGradient(px, py, pr * 0.08, px, py, pr);
+          if (isEvo) {
+            pGrad.addColorStop(0.0, 'rgba(240, 249, 255, 0.92)');
+            pGrad.addColorStop(0.42, 'rgba(56, 189, 248, 0.58)');
+            pGrad.addColorStop(1.0, 'rgba(99, 102, 241, 0.0)');
+          } else {
+            pGrad.addColorStop(0.0, 'rgba(254, 249, 195, 0.94)');
+            pGrad.addColorStop(0.42, 'rgba(249, 115, 22, 0.62)');
+            pGrad.addColorStop(1.0, 'rgba(220, 38, 38, 0.0)');
+          }
+          ctx.globalAlpha = pAlpha;
+          ctx.fillStyle = pGrad;
+          ctx.beginPath();
+          ctx.arc(px, py, pr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 3) 노즐 직후 고온 백열 코어 제트
+        const coreR = R * 0.52;
+        const coreArc = halfA * 0.52;
+        const coreGrad = ctx.createRadialGradient(6, 0, 1, coreR * 0.35, 0, coreR);
+        if (isEvo) {
+          coreGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.96)');
+          coreGrad.addColorStop(0.50, 'rgba(186, 230, 253, 0.62)');
+          coreGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0.0)');
+        } else {
+          coreGrad.addColorStop(0.0, 'rgba(255, 255, 245, 0.96)');
+          coreGrad.addColorStop(0.48, 'rgba(253, 224, 71, 0.68)');
+          coreGrad.addColorStop(1.0, 'rgba(249, 115, 22, 0.0)');
+        }
+        ctx.globalAlpha = visAlpha * 0.92;
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.moveTo(6, -2.5);
+        for (let ck = 0; ck <= 8; ck++) {
+          const cu = ck / 8;
+          const ca = -coreArc + cu * coreArc * 2;
+          const cw = (ck % 2 === 1 ? 1.0 : 0.78) + Math.sin(flT * 1.3 + ck * 1.9) * 0.09;
+          const cr = coreR * cw * (1 - Math.abs(cu - 0.5) * 0.3);
+          ctx.lineTo(Math.cos(ca) * cr, Math.sin(ca) * cr);
+        }
+        ctx.lineTo(6, 2.5);
+        ctx.closePath();
+        ctx.fill();
+
         ctx.restore();
       } else if (ef.type === 'frost_cone') {
         const waveR = ef.r * (0.25 + progress * 0.75);
