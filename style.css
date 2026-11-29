@@ -2927,3 +2927,239 @@ html, body {
 @media (min-width: 721px) {
   .coop-slots-grid { grid-template-columns: repeat(3, 1fr); }
 }
+
+
+/* =========================================================
+   v7.0 A/B 2택 진화 모달 · 전용 무기 배지 · 태그 세트 보너스 UI
+   ========================================================= */
+#evoChoiceOverlay { z-index: 36; }
+
+.evo-choice-modal {
+  max-width: 680px;
+  border-color: rgba(255, 209, 102, 0.55);
+  box-shadow: 0 0 38px rgba(255, 209, 102, 0.22), 0 0 28px rgba(0, 240, 255, 0.16);
+}
+
+.evo-choice-kicker {
+  color: var(--gold);
+  letter-spacing: 1.4px;
+}
+
+.evo-choice-compare {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #fef08a;
+  background: linear-gradient(90deg, rgba(0, 240, 255, 0.16), rgba(255, 42, 133, 0.18));
+  border: 1px solid rgba(255, 209, 102, 0.45);
+}
+
+.evo-choice-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .evo-choice-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+}
+
+.evo-branch-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 14px 13px;
+  border-radius: 14px;
+  text-align: left;
+  cursor: pointer;
+  color: #f8fafc;
+  background: linear-gradient(155deg, rgba(13, 24, 52, 0.96), rgba(8, 13, 30, 0.98));
+  border: 1.5px solid rgba(0, 240, 255, 0.55);
+  box-shadow: 0 6px 22px rgba(0, 240, 255, 0.14);
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.evo-branch-card.branch-b {
+  border-color: rgba(244, 114, 182, 0.6);
+  background: linear-gradient(155deg, rgba(34, 13, 46, 0.96), rgba(14, 10, 28, 0.98));
+  box-shadow: 0 6px 22px rgba(255, 42, 133, 0.16);
+}
+
+.evo-branch-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #fff3b0;
+  box-shadow: 0 8px 28px rgba(255, 209, 102, 0.34);
+}
+
+.evo-branch-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.evo-route-pill {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 240, 255, 0.22);
+  color: #67e8f9;
+}
+
+.evo-branch-card.branch-b .evo-route-pill {
+  background: rgba(244, 114, 182, 0.24);
+  color: #f9a8d4;
+}
+
+.evo-role-pill {
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 209, 102, 0.2);
+  color: #fde68a;
+  border: 1px solid rgba(255, 209, 102, 0.45);
+}
+
+.evo-branch-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.evo-branch-icon {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.evo-branch-name {
+  font-size: 16px;
+  font-weight: 900;
+  color: #ffe58f;
+}
+
+.evo-branch-summary {
+  font-size: 12px;
+  font-weight: 800;
+  color: #bae6fd;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.evo-branch-card.branch-b .evo-branch-summary {
+  color: #fbcfe8;
+}
+
+.evo-branch-desc {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.evo-branch-cta {
+  margin-top: auto;
+  padding-top: 6px;
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--gold);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* 레벨업 카드 태그 세트 진행 배지 & 전용 무기 표시 */
+.tag-set-prog-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.tag-set-prog {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #bae6fd;
+}
+
+.tag-set-prog.triggers-tier {
+  background: linear-gradient(90deg, rgba(255, 209, 102, 0.26), rgba(249, 115, 22, 0.22));
+  border-color: rgba(255, 209, 102, 0.8);
+  color: #fef08a;
+  box-shadow: 0 0 8px rgba(255, 209, 102, 0.25);
+}
+
+.tag-owner-exclusive {
+  background: rgba(255, 209, 102, 0.18);
+  border: 1px solid rgba(255, 209, 102, 0.55);
+  color: #fef08a;
+}
+
+/* 일시정지 화면 활성 태그 세트 섹션 */
+.tag-set-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tag-set-chip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: rgba(15, 28, 56, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  font-size: 11px;
+}
+
+.tag-set-chip.tier-high {
+  border-color: rgba(255, 209, 102, 0.65);
+  background: rgba(34, 24, 12, 0.85);
+}
+
+.tag-set-chip-name {
+  font-weight: 900;
+  color: #ffe58f;
+  white-space: nowrap;
+}
+
+.tag-set-chip-desc {
+  color: #cbd5e1;
+  font-weight: 700;
+  text-align: right;
+}
+
+/* 도감 A/B 루트 배지 */
+.codex-route-badge {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 9.5px;
+  font-weight: 900;
+  background: rgba(0, 240, 255, 0.2);
+  color: #67e8f9;
+  vertical-align: middle;
+}
+.codex-route-badge.route-b {
+  background: rgba(244, 114, 182, 0.22);
+  color: #f9a8d4;
+}

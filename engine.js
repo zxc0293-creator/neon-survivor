@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.9993 - Visual Polish & Co-op Engine (engine.js)
-   무기 Lv.5 자동 진화(촉매 시 Lv.4 즉시 MAX) · 자유 패시브 /
-   6인 파일럿 × 6슬롯 & 렌더링·멀티플레이 최적화
+   NEON CORE SURVIVOR v7.0 - Visual Polish & Co-op Engine (engine.js)
+   36무기·72진화 (Lv.5 강화 대체 A/B 2택) · 전용 23/공용 13 무기 풀 /
+   무기 태그 세트 보너스 & 6인 파일럿·멀티플레이 최적화
    ========================================================= */
 
 (() => {
@@ -10,7 +10,9 @@
     CHARACTERS, CHAR_MAP, SKINS, SKIN_MAP, ACTIVE_SKILLS, SKILL_MAP,
     getBiomeForStage, CATEGORY_META, TAG_META,
     UPGRADES, UPGRADE_MAP, REACTIONS,
-    EVOLUTIONS, EVO_MAP, CURSES, CURSE_MAP,
+    EVOLUTIONS, EVO_MAP, WEAPON_EVO_BRANCHES, TAG_SET_BONUSES,
+    getWeaponEvoBranches, getActiveWeaponEvo, hasWeaponEvolved,
+    CURSES, CURSE_MAP,
     RELICS, RELIC_MAP, GOLDEN_SUPPLY_RELIC,
     MAX_LEVEL_BONUSES,
     ENEMIES, WAVE_EVENTS, BOSSES, HIDDEN_BOSS, NET_TABLES,
@@ -197,12 +199,21 @@
     coopRelicStatus: document.getElementById('coopRelicStatus'),
     relicContainer: document.getElementById('relicContainer'),
 
+    evoChoiceOverlay: document.getElementById('evoChoiceOverlay'),
+    evoChoiceTitle: document.getElementById('evoChoiceTitle'),
+    coopEvoStatus: document.getElementById('coopEvoStatus'),
+    evoChoiceCompare: document.getElementById('evoChoiceCompare'),
+    evoChoiceQueueInfo: document.getElementById('evoChoiceQueueInfo'),
+    evoChoiceContainer: document.getElementById('evoChoiceContainer'),
+
     pauseOverlay: document.getElementById('pauseOverlay'),
     pauseModeNote: document.getElementById('pauseModeNote'),
     btnBgm: document.getElementById('btnBgm'),
     btnSfx: document.getElementById('btnSfx'),
     btnAmbient: document.getElementById('btnAmbient'),
     pauseStats: document.getElementById('pauseStats'),
+    pauseTagSetsWrap: document.getElementById('pauseTagSetsWrap'),
+    pauseTagSets: document.getElementById('pauseTagSets'),
     pauseSlotInfo: document.getElementById('pauseSlotInfo'),
     pauseBuild: document.getElementById('pauseBuild'),
     pauseDetailBox: document.getElementById('pauseDetailBox'),
@@ -301,14 +312,15 @@
       const mergedUnlocked = createDefaultUnlockedUpgrades();
       const mergedChars = createDefaultUnlockedChars();
 
-      // 구 진화 ID -> v6.995 신규 진화 도감 자동 승계
+      // 구 진화 ID -> v7.0 신규 진화 도감 자동 승계
       const EVO_MIGRATION_MAP = {
         evo_prism: 'evo_cyber_ricochet',
         evo_solar_flare: 'evo_cyber_ricochet',
         evo_hunter_mine: 'evo_death_magnum',
         evo_astral_lash: 'evo_crimson_chains',
         evo_supernova: 'evo_crimson_cataclysm',
-        evo_venom_swarm: 'evo_hemorrhage_domain'
+        evo_venom_swarm: 'evo_hemorrhage_domain',
+        evo_hyperbeam: 'evo_rotary_laser'
       };
       const cleanEvos = {};
       if (parsed.discoveredEvos && typeof parsed.discoveredEvos === 'object') {
@@ -410,6 +422,10 @@
   let codexFilter = 'all'; // 'all' | 'known' | 'unknown'
   let currentCards = [];
   let currentRelics = [];
+  let currentEvoWeaponId = null;
+  let currentEvoBranches = [];
+  let coopEvoContext = null;
+  const FREE_WEAPON_POOL_MODE = false; // 추후 전체 36무기 자유 모드 토글 확장용
   let bannerTimer = null;
   let cutinTimer = null;
   let cutinUnlockAt = 0;
@@ -728,14 +744,17 @@
         const w = UPGRADE_MAP[e.weapon];
         const card = document.createElement('div');
         card.className = `codex-card ${known ? '' : 'unknown'}`;
-        const recCh = w && w.recChar ? CHAR_MAP[w.recChar] : null;
-        const recBadge = recCh
-          ? `<span class="tag-pill tag-rec-other" style="--rec-col:${recCh.color}">${recCh.icon} ${recCh.shortName || recCh.name} 추천</span>`
-          : '';
+        const ownerCh = w && w.owner ? CHAR_MAP[w.owner] : null;
+        const ownerBadge = ownerCh
+          ? `<span class="tag-pill tag-rec-other" style="--rec-col:${ownerCh.color}">${ownerCh.icon} ${ownerCh.shortName || ownerCh.name} 전용</span>`
+          : '<span class="tag-pill">🌐 공용</span>';
+        const routeCls = e.branch === 'B' ? ' route-b' : '';
+        const routeBadge = `<span class="codex-route-badge${routeCls}">루트 ${e.branch || 'A'}</span>`;
+        const roleTagBadge = e.roleTag ? `<span class="tag-pill">${e.roleTag}</span>` : '';
         card.innerHTML = `
-          <div class="codex-head">${known ? `${e.icon} ${e.name}` : '❓ ???'} ${recBadge}</div>
-          <div class="codex-formula">${w ? `${w.icon} ${w.name}` : e.weapon} Lv.${e.weaponReq || 5} → ⚙️ 광역 / 🎯 극딜 / ⚗️ 원소 주입 3택</div>
-          <div class="codex-desc">${known ? e.desc : '해당 무기를 Lv.5까지 강화해 진화하면 도감에 해금됩니다.'}</div>
+          <div class="codex-head">${routeBadge}${known ? `${e.icon} ${e.name}` : '❓ ???'} ${roleTagBadge} ${ownerBadge}</div>
+          <div class="codex-formula">${w ? `${w.icon} ${w.name}` : e.weapon} Lv.${e.weaponReq || 5} 도달 시 A/B 2택 진화</div>
+          <div class="codex-desc">${known ? e.desc : '해당 무기를 Lv.5(촉매 시 Lv.4)까지 강화해 루트를 선택하면 도감에 해금됩니다.'}</div>
         `;
         ui.codexEvoGrid.appendChild(card);
       }
@@ -951,6 +970,7 @@
       xp: 0,
       xpNext: Math.round(getXpForNextLevel(1) * coopScale.xpReq),
       pendingLevelUps: 0,
+      pendingEvoQueue: [],
       kills: 0,
 
       rerolls: localP.rerolls,
@@ -1129,6 +1149,10 @@
     ui.startOverlay.classList.add('hidden');
     ui.levelupOverlay.classList.add('hidden');
     ui.relicOverlay.classList.add('hidden');
+    if (ui.evoChoiceOverlay) ui.evoChoiceOverlay.classList.add('hidden');
+    currentEvoWeaponId = null;
+    currentEvoBranches = [];
+    coopEvoContext = null;
     ui.pauseOverlay.classList.add('hidden');
     ui.victoryOverlay.classList.add('hidden');
     ui.gameoverOverlay.classList.add('hidden');
@@ -1627,6 +1651,43 @@
       slotInfoEl.innerHTML = `<span class="slot-weapon">⚔️ 무기 ${weapons}/${s.weaponSlots}</span><span class="slot-sep">·</span><span class="slot-passive">🧩 패시브 ${passives}/${s.passiveSlots}</span>`;
     }
 
+    if (statsEl === ui.pauseStats && ui.pauseTagSetsWrap && ui.pauseTagSets) {
+      const ts = s.tagSets || (Combat.calcWeaponTagSets ? Combat.calcWeaponTagSets(st.upgrades) : null);
+      const chips = [];
+      if (ts) {
+        for (const r of (ts.activeRoles || [])) {
+          chips.push({
+            name: `${r.icon} ${r.name} ${r.count}세트`,
+            desc: r.tier.label,
+            high: r.count >= 4
+          });
+        }
+        for (const el of (ts.activeElements || [])) {
+          chips.push({
+            name: `${el.icon} ${el.name} ${el.count}세트`,
+            desc: el.tier.label,
+            high: el.count >= 3
+          });
+        }
+        if (ts.activeFusion) {
+          chips.push({
+            name: `${ts.activeFusion.icon} ${ts.activeFusion.name} ${ts.activeFusion.count}종`,
+            desc: ts.activeFusion.tier.label,
+            high: ts.activeFusion.count >= 3
+          });
+        }
+      }
+      if (chips.length > 0) {
+        ui.pauseTagSetsWrap.classList.remove('hidden');
+        ui.pauseTagSets.innerHTML = chips.map(c =>
+          `<div class="tag-set-chip${c.high ? ' tier-high' : ''}"><span class="tag-set-chip-name">${c.name}</span><span class="tag-set-chip-desc">${c.desc}</span></div>`
+        ).join('');
+      } else {
+        ui.pauseTagSetsWrap.classList.add('hidden');
+        ui.pauseTagSets.innerHTML = '';
+      }
+    }
+
     const items = [];
 
     for (const sk of st.activeSkills) {
@@ -1838,17 +1899,33 @@
     return { weapons, passives };
   }
 
-  const WEAPON_EVO_MAP = Object.fromEntries(EVOLUTIONS.map(e => [e.weapon, e]));
-
-  function getWeaponEvoDef(weaponId) {
-    return WEAPON_EVO_MAP[weaponId] || null;
+  function getWeaponEvoReqLv(weaponId, st = state) {
+    const branches = getWeaponEvoBranches(weaponId);
+    if (!branches || !branches.length) return 99;
+    const disc = (st && st.stats && st.stats.evoPassiveDiscount) || 0;
+    return Math.max(1, (branches[0].weaponReq || 5) - disc);
   }
 
-  function getWeaponEvoReqLv(weaponId, st = state) {
-    const evoDef = getWeaponEvoDef(weaponId);
-    if (!evoDef) return 99;
-    const disc = (st && st.stats && st.stats.evoPassiveDiscount) || 0;
-    return Math.max(1, (evoDef.weaponReq || 5) - disc);
+  function isWeaponEvolvedForState(weaponId, st = state) {
+    if (!st || !st.evolutions) return false;
+    return hasWeaponEvolved(st.evolutions, weaponId);
+  }
+
+  function getReadyEvoWeaponsForCatalyst(st = state) {
+    if (!st || !st.upgrades) return [];
+    const list = [];
+    for (const [wid, lv] of Object.entries(st.upgrades)) {
+      if (lv <= 0) continue;
+      const u = UPGRADE_MAP[wid];
+      if (!u || u.slotType !== 'weapon') continue;
+      const branches = getWeaponEvoBranches(wid);
+      if (!branches || !branches.length) continue;
+      if (isWeaponEvolvedForState(wid, st)) continue;
+      if (lv >= getWeaponEvoReqLv(wid, st)) {
+        list.push(wid);
+      }
+    }
+    return list;
   }
 
   function isUpgradeMaxedForState(u, st = state) {
@@ -1856,14 +1933,19 @@
     const curLv = (st.upgrades && st.upgrades[u.id]) || 0;
     if (curLv >= u.maxLv) return true;
     if (u.slotType === 'weapon') {
-      const evoDef = getWeaponEvoDef(u.id);
-      if (evoDef && st.evolutions && st.evolutions[evoDef.id]) return true;
+      if (isWeaponEvolvedForState(u.id, st)) return true;
     }
     return false;
   }
 
-  function isUpgradeAvailableInPool(u) {
-    return !!u;
+  // v7.0 전용(23종)/공용(13종) 무기 풀 단일 필터 함수 (추후 전체 36무기 자유 모드 토글 지원)
+  function isUpgradeAvailableInPool(u, st = state) {
+    if (!u) return false;
+    if (u.slotType !== 'weapon') return true;
+    if (FREE_WEAPON_POOL_MODE) return true;
+    if (!u.owner) return true;
+    const curCharId = st && ((st.player && st.player.charId) || st.charId);
+    return u.owner === curCharId;
   }
 
   function isFullBuildMaxed() {
@@ -1941,12 +2023,169 @@
   }
 
   function processPendingLevelUps() {
+    if (state && !state.isCoop && state.pendingEvoQueue && state.pendingEvoQueue.length > 0) {
+      openNextEvoChoiceModal();
+      return;
+    }
     if (state.pendingLevelUps > 0) {
       if (state.isCoop) openCoopLevelUpModal();
       else openLevelUpModal();
     } else {
       state.mode = 'playing';
     }
+  }
+
+  function renderEvoChoiceModal(weaponId, queueRemaining = 1, isCoopInline = false) {
+    if (!ui.evoChoiceOverlay || !ui.evoChoiceContainer) return;
+    const wDef = UPGRADE_MAP[weaponId];
+    const branches = getWeaponEvoBranches(weaponId);
+    currentEvoWeaponId = weaponId;
+    currentEvoBranches = branches;
+
+    if (ui.evoChoiceTitle) {
+      ui.evoChoiceTitle.textContent = wDef
+        ? `${wDef.icon} ${wDef.name} 진화 루트 선택`
+        : '무기 진화 루트 선택';
+    }
+    if (ui.evoChoiceCompare) {
+      const cmp = (branches[0] && branches[0].compare) || '루트 A vs 루트 B';
+      ui.evoChoiceCompare.textContent = `⚔️ ${cmp}`;
+    }
+    if (ui.evoChoiceQueueInfo) {
+      if (queueRemaining > 1) {
+        ui.evoChoiceQueueInfo.textContent = `✨ 연속 진화 대기: ${queueRemaining}개 남음`;
+        ui.evoChoiceQueueInfo.classList.remove('hidden');
+      } else {
+        ui.evoChoiceQueueInfo.classList.add('hidden');
+      }
+    }
+    if (ui.coopEvoStatus && !isCoopInline) {
+      ui.coopEvoStatus.classList.add('hidden');
+    }
+
+    ui.evoChoiceContainer.innerHTML = '';
+    branches.forEach((evo, idx) => {
+      const isB = evo.branch === 'B' || idx === 1;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `evo-branch-card ${isB ? 'branch-b' : 'branch-a'}`;
+      btn.innerHTML = `
+        <div class="evo-branch-top">
+          <span class="evo-route-pill">ROUTE ${evo.branch || (isB ? 'B' : 'A')}</span>
+          <span class="evo-role-pill">${evo.roleTag || '특화'}</span>
+        </div>
+        <div class="evo-branch-head">
+          <span class="evo-branch-icon">${evo.icon}</span>
+          <span class="evo-branch-name">${evo.name}</span>
+        </div>
+        <div class="evo-branch-summary">${formatCardDescHtml(evo.summary || evo.desc)}</div>
+        <div class="evo-branch-desc">${formatCardDescHtml(evo.desc)}</div>
+        <div class="evo-branch-cta">
+          <span>★ 선택 즉시 진화 완료 (MAX)</span>
+          <span class="kbd-hint">${idx + 1}</span>
+        </div>
+      `;
+      btn.addEventListener('click', () => selectEvoBranch(idx));
+      ui.evoChoiceContainer.appendChild(btn);
+    });
+
+    ui.evoChoiceOverlay.classList.remove('hidden');
+  }
+
+  function openNextEvoChoiceModal() {
+    if (!state || !state.pendingEvoQueue || state.pendingEvoQueue.length === 0) {
+      processPendingLevelUps();
+      return;
+    }
+    // 이미 진화된 무기는 건너뜀
+    while (state.pendingEvoQueue.length > 0 && isWeaponEvolvedForState(state.pendingEvoQueue[0], state)) {
+      state.pendingEvoQueue.shift();
+    }
+    if (state.pendingEvoQueue.length === 0) {
+      processPendingLevelUps();
+      return;
+    }
+    closePauseIfOpen();
+    clearActiveInputs();
+    localModalLocked = false;
+    state.mode = 'evo_choice';
+    const wid = state.pendingEvoQueue[0];
+    Sound.play('evolution');
+    renderEvoChoiceModal(wid, state.pendingEvoQueue.length, false);
+  }
+
+  function selectEvoBranch(branchIdx) {
+    if (!state || !currentEvoBranches || !currentEvoBranches.length) return;
+    const chosen = currentEvoBranches[branchIdx] || currentEvoBranches[0];
+    if (!chosen) return;
+
+    // 1) 협동 모드 인라인 A/B 2택 처리
+    if (coopEvoContext && (state.mode === 'coop_levelup' || state.mode === 'coop_relic')) {
+      const ctx = coopEvoContext;
+      const wid = ctx.queue.shift();
+      ctx.picks[wid] = chosen.id;
+
+      if (ctx.queue.length > 0) {
+        Sound.play('pickup');
+        renderEvoChoiceModal(ctx.queue[0], ctx.queue.length, true);
+        return;
+      }
+
+      // 모든 협동 진화 2택 완료 -> 호스트에 전송
+      coopEvoContext = null;
+      currentEvoWeaponId = null;
+      currentEvoBranches = [];
+      if (ui.evoChoiceOverlay) ui.evoChoiceOverlay.classList.add('hidden');
+
+      if (ctx.kind === 'levelup') {
+        if (state.isHost) {
+          handleHostCoopLevelUpAction(state.localPlayerId, 'pick', ctx.cardIdx, chosen.id);
+        } else if (Net) {
+          state.upgrades[wid] = getWeaponEvoReqLv(wid, state);
+          state.evolutions[chosen.id] = true;
+          saveData.discoveredEvos[chosen.id] = true;
+          persistSave();
+          Sound.play('evolution');
+          Net.sendEvent({ t: 'lu_act', id: state.localPlayerId, act: 'pick', idx: ctx.cardIdx, evoId: chosen.id });
+          disableLocalModalWaiting(ui.cardContainer);
+        }
+      } else if (ctx.kind === 'relic') {
+        if (state.isHost) {
+          handleHostCoopRelicPick(state.localPlayerId, ctx.relicIdx, ctx.picks);
+        } else if (Net) {
+          state.relics.relic_evo_catalyst = (state.relics.relic_evo_catalyst || 0) + 1;
+          for (const [, evoId] of Object.entries(ctx.picks)) {
+            state.evolutions[evoId] = true;
+            saveData.discoveredEvos[evoId] = true;
+          }
+          persistSave();
+          Sound.play('evolution');
+          Net.sendEvent({ t: 'rel_pick', id: state.localPlayerId, idx: ctx.relicIdx, evoPicks: ctx.picks });
+          disableLocalModalWaiting(ui.relicContainer);
+        }
+      }
+      return;
+    }
+
+    // 2) 솔로 모드 A/B 2택 확정
+    if (state.mode !== 'evo_choice') return;
+    const wid = state.pendingEvoQueue && state.pendingEvoQueue.shift();
+    if (wid) {
+      const reqLv = getWeaponEvoReqLv(wid, state);
+      state.upgrades[wid] = Math.max(state.upgrades[wid] || 0, reqLv);
+    }
+    state.evolutions[chosen.id] = true;
+    saveData.discoveredEvos[chosen.id] = true;
+    persistSave();
+
+    currentEvoWeaponId = null;
+    currentEvoBranches = [];
+    if (ui.evoChoiceOverlay) ui.evoChoiceOverlay.classList.add('hidden');
+
+    Sound.play('evolution');
+    Combat.recomputeStats(state);
+    triggerEvoCutin(chosen, true);
+    updateHud();
   }
 
   function buildCardChoices() {
@@ -1959,7 +2198,7 @@
     const banished = state.banishedIds || {};
     const pool = UPGRADES.filter(u => {
       if (banished[u.id]) return false;
-      if (!isUpgradeAvailableInPool(u)) return false;
+      if (!isUpgradeAvailableInPool(u, state)) return false;
       if (isUpgradeMaxedForState(u, state)) return false;
       const curLv = state.upgrades[u.id] || 0;
       if (curLv === 0) {
@@ -1969,26 +2208,34 @@
       return true;
     });
 
-    // 공정 1회 스코어링 (진화 직전 무기 약간 우선 + 패시브는 완전 자유 랜덤)
+    // v7.0 가중 랜덤 추첨: 현재 파일럿 전용 무기 등장 가중치 2.0배 + 보유/진화 직전 보정
     const curCharId = (state.player && state.player.charId) || state.charId;
-    const scoredPool = pool.map(u => {
-      let s = Math.random() * 1.4;
+    const weighted = pool.map(u => {
+      let w = 1.0;
       const curLv = state.upgrades[u.id] || 0;
-      if (curLv > 0) s += 0.16;
       if (u.slotType === 'weapon') {
-        const evoDef = getWeaponEvoDef(u.id);
-        if (evoDef && !state.evolutions[evoDef.id] && curLv + 1 >= getWeaponEvoReqLv(u.id, state)) {
-          s += 0.45;
+        if (u.owner && u.owner === curCharId) w *= 2.0;
+        const branches = getWeaponEvoBranches(u.id);
+        if (branches.length > 0 && !isWeaponEvolvedForState(u.id, state) && curLv + 1 >= getWeaponEvoReqLv(u.id, state)) {
+          w *= 1.75;
         }
-        if (u.recChar && u.recChar === curCharId) s += 0.10;
       }
-      return { u, s };
+      if (curLv > 0) w *= 1.25;
+      return { u, w };
     });
-    scoredPool.sort((a, b) => b.s - a.s);
 
-    for (const entry of scoredPool) {
-      if (choices.length >= baseSlots) break;
-      choices.push({ kind: 'upgrade', data: entry.u });
+    const remain = weighted.slice();
+    while (choices.length < baseSlots && remain.length > 0) {
+      let totalW = 0;
+      for (let i = 0; i < remain.length; i++) totalW += remain[i].w;
+      let r = Math.random() * totalW;
+      let pickIdx = remain.length - 1;
+      for (let i = 0; i < remain.length; i++) {
+        r -= remain[i].w;
+        if (r <= 0) { pickIdx = i; break; }
+      }
+      choices.push({ kind: 'upgrade', data: remain[pickIdx].u });
+      remain.splice(pickIdx, 1);
     }
 
     // 만렙 도달 시 MAX_LEVEL_BONUSES 4종 중 랜덤 선택지 출력 (경험치 증폭기 보너스 반영)
@@ -2012,7 +2259,7 @@
     return choices;
   }
 
-  function renderTagPillsHtml(tags, recCharId = null) {
+  function renderTagPillsHtml(tags, ownerCharId = null) {
     const pills = [];
     if (tags && tags.length) {
       for (const t of tags) {
@@ -2020,11 +2267,9 @@
         if (tm) pills.push(`<span class="tag-pill ${tm.css}">${tm.label}</span>`);
       }
     }
-    if (recCharId && CHAR_MAP[recCharId]) {
-      const ch = CHAR_MAP[recCharId];
-      const curCharId = state && ((state.player && state.player.charId) || state.charId);
-      const isMatch = curCharId === recCharId;
-      pills.push(`<span class="tag-pill ${isMatch ? 'tag-rec-match' : 'tag-rec-other'}" style="--rec-col:${ch.color}">${isMatch ? '★ ' : ''}${ch.icon} ${ch.shortName || ch.name} 추천</span>`);
+    if (ownerCharId && CHAR_MAP[ownerCharId]) {
+      const ch = CHAR_MAP[ownerCharId];
+      pills.push(`<span class="tag-pill tag-owner-exclusive" style="--rec-col:${ch.color}">★ ${ch.icon} ${ch.shortName || ch.name} 전용</span>`);
     }
     if (!pills.length) return '';
     return `<div class="card-tags">${pills.join('')}</div>`;
@@ -2070,15 +2315,15 @@
 
     const hasEvoReadyCard = currentCards.some(c => {
       if (c.kind !== 'upgrade' || !c.data || c.data.slotType !== 'weapon') return false;
-      const evoDef = getWeaponEvoDef(c.data.id);
-      if (!evoDef || state.evolutions[evoDef.id]) return false;
+      const branches = getWeaponEvoBranches(c.data.id);
+      if (!branches.length || isWeaponEvolvedForState(c.data.id, state)) return false;
       return ((state.upgrades[c.data.id] || 0) + 1) >= getWeaponEvoReqLv(c.data.id, state);
     });
 
     if (state.banishMode) {
       ui.levelupSub.textContent = '🚫 제외할 카드를 탭하세요! (이번 런에서 다시 등장하지 않습니다)';
     } else if (hasEvoReadyCard) {
-      ui.levelupSub.textContent = '⚡ 진화 가능 무기가 있습니다! 선택 즉시 무기 진화가 발동합니다!';
+      ui.levelupSub.textContent = '⚡ 진화 가능 무기가 있습니다! 선택 시 A/B 고유 2택 진화 창이 열립니다!';
     } else if (currentCards.some(c => c.kind === 'max_bonus')) {
       ui.levelupSub.textContent = '★ 만렙 달성! 영구 강화 보너스를 선택하세요';
     } else {
@@ -2126,22 +2371,26 @@
         meta = CATEGORY_META[item.data.category] || CATEGORY_META.attack;
         const cur = state.upgrades[item.data.id] || 0;
         const isWeapon = item.data.slotType === 'weapon';
-        const evoDef = isWeapon ? getWeaponEvoDef(item.data.id) : null;
+        const branches = isWeapon ? getWeaponEvoBranches(item.data.id) : [];
         const reqLv = isWeapon ? getWeaponEvoReqLv(item.data.id, state) : item.data.maxLv;
-        isEvoReady = !!(isWeapon && evoDef && !state.evolutions[evoDef.id] && (cur + 1 >= reqLv));
+        isEvoReady = !!(isWeapon && branches.length > 0 && !isWeaponEvolvedForState(item.data.id, state) && (cur + 1 >= reqLv));
         if (isEvoReady) {
           meta = CATEGORY_META.evolution;
           extraCardCss = ' card-evo-ready';
-          lvlText = '⚡ 진화 가능!';
+          lvlText = '⚡ 진화 가능';
           pipsHtml = renderLevelPipsHtml(cur, reqLv);
-          const evoName = saveData.discoveredEvos[evoDef.id] ? `${evoDef.icon} ${evoDef.name}` : '???';
-          hintText = `⚡ 선택 시 ★ ${evoName} 즉시 진화 (MAX)!`;
+          const names = branches.map(e => (saveData.discoveredEvos[e.id] ? `${e.icon} ${e.name}` : '???')).join(' vs ');
+          hintText = `⚡ 선택 시 A/B 2택 진화 (${names})`;
         } else {
           lvlText = cur === 0 ? 'NEW' : `Lv.${cur} → ${cur + 1}`;
           pipsHtml = renderLevelPipsHtml(cur, isWeapon ? reqLv : item.data.maxLv);
         }
-        const baseTags = isWeapon ? (item.data.tags || []).slice(0, 2) : [];
-        tagsHtml = renderTagPillsHtml(baseTags, isWeapon ? (item.data.recChar || null) : null);
+        const baseTags = isWeapon ? (item.data.tags || []).slice(0, 3) : [];
+        tagsHtml = renderTagPillsHtml(baseTags, isWeapon ? (item.data.owner || null) : null);
+        if (isWeapon) {
+          const progHtml = renderTagSetProgressHtml(item.data.id, state.upgrades);
+          if (progHtml) tagsHtml += progHtml;
+        }
       }
 
       btn.className = `upgrade-card ${meta.css}${extraCardCss}${isBanishable ? ' banishable' : ''}`;
@@ -2165,6 +2414,46 @@
       btn.addEventListener('click', () => (state.banishMode ? banishCard(idx) : selectCard(idx)));
       ui.cardContainer.appendChild(btn);
     });
+  }
+
+  function renderTagSetProgressHtml(weaponId, upgradesObj) {
+    if (!Combat.calcWeaponTagSets || !TAG_SET_BONUSES) return '';
+    const wDef = UPGRADE_MAP[weaponId];
+    if (!wDef || wDef.slotType !== 'weapon') return '';
+    if ((upgradesObj[weaponId] || 0) > 0) return ''; // 이미 보유한 무기의 레벨업은 세트 카운트가 변하지 않음
+    const cur = Combat.calcWeaponTagSets(upgradesObj);
+    const pills = [];
+
+    const roleId = wDef.primaryRole || (wDef.tags && wDef.tags.find(t => TAG_SET_BONUSES.roles && TAG_SET_BONUSES.roles[t]));
+    if (roleId && TAG_SET_BONUSES.roles && TAG_SET_BONUSES.roles[roleId]) {
+      const rDef = TAG_SET_BONUSES.roles[roleId];
+      const before = (cur.roleCounts && cur.roleCounts[roleId]) || 0;
+      const after = before + 1;
+      const hitTier = rDef.tiers.some(t => t.count === after);
+      pills.push(`<span class="tag-set-prog${hitTier ? ' triggers-tier' : ''}">${rDef.icon} ${rDef.name} ${before}→${after}</span>`);
+    }
+
+    const elemKeys = ['fire', 'ice', 'volt', 'poison'];
+    let addsNewElem = false;
+    for (const ek of elemKeys) {
+      if (wDef.tags && wDef.tags.includes(ek) && TAG_SET_BONUSES.elements && TAG_SET_BONUSES.elements[ek]) {
+        const eDef = TAG_SET_BONUSES.elements[ek];
+        const before = (cur.elemCounts && cur.elemCounts[ek]) || 0;
+        const after = before + 1;
+        if (before === 0) addsNewElem = true;
+        const hitTier = eDef.tiers.some(t => t.count === after);
+        pills.push(`<span class="tag-set-prog${hitTier ? ' triggers-tier' : ''}">${eDef.icon} ${eDef.name} ${before}→${after}</span>`);
+      }
+    }
+
+    if (addsNewElem && TAG_SET_BONUSES.fusion) {
+      const beforeF = cur.distinctElems || 0;
+      const afterF = beforeF + 1;
+      const hitTier = TAG_SET_BONUSES.fusion.tiers.some(t => t.count === afterF);
+      pills.push(`<span class="tag-set-prog${hitTier ? ' triggers-tier' : ''}">⚗️ 융합 ${beforeF}→${afterF}</span>`);
+    }
+
+    return pills.length ? `<div class="tag-set-prog-row">${pills.join('')}</div>` : '';
   }
 
   function openLevelUpModal() {
@@ -2237,7 +2526,7 @@
     return map;
   }
 
-  function applyCardChoiceForPlayer(pl, item, isLocalViewer) {
+  function applyCardChoiceForPlayer(pl, item, isLocalViewer, chosenEvoId = null) {
     if (!pl || !item) return null;
     let evolvedDef = null;
     Combat.withPlayerContext(state, pl, () => {
@@ -2253,9 +2542,10 @@
       } else {
         const id = item.data.id;
         state.upgrades[id] = (state.upgrades[id] || 0) + 1;
-        const evoDef = item.data.slotType === 'weapon' ? getWeaponEvoDef(id) : null;
-        const reqLv = evoDef ? getWeaponEvoReqLv(id, state) : 99;
-        if (evoDef && !state.evolutions[evoDef.id] && state.upgrades[id] >= reqLv) {
+        const branches = item.data.slotType === 'weapon' ? getWeaponEvoBranches(id) : [];
+        const reqLv = branches.length > 0 ? getWeaponEvoReqLv(id, state) : 99;
+        if (branches.length > 0 && !isWeaponEvolvedForState(id, state) && state.upgrades[id] >= reqLv) {
+          const evoDef = (chosenEvoId && branches.find(b => b.id === chosenEvoId)) || branches[0];
           state.evolutions[evoDef.id] = true;
           evolvedDef = evoDef;
           if (isLocalViewer) {
@@ -2273,8 +2563,9 @@
     return evolvedDef;
   }
 
-  function applyRelicChoiceForPlayer(pl, r, isLocalViewer) {
-    if (!pl || !r) return;
+  function applyRelicChoiceForPlayer(pl, r, isLocalViewer, evoPicks = null) {
+    if (!pl || !r) return [];
+    const evolvedList = [];
     Combat.withPlayerContext(state, pl, () => {
       if (r.id === 'relic_golden_supply') {
         state.goldenSupplyCount = (state.goldenSupplyCount || 0) + 1;
@@ -2298,12 +2589,35 @@
           if (pl.id === state.localPlayerId) state.revives = (state.revives || 0) + 1;
         }
         Combat.recomputeStats(state, pl);
+        if (r.id === 'relic_evo_catalyst') {
+          const readyWeapons = getReadyEvoWeaponsForCatalyst(state);
+          for (const wid of readyWeapons) {
+            const branches = getWeaponEvoBranches(wid);
+            if (!branches.length) continue;
+            const pickedId = evoPicks && evoPicks[wid];
+            const evoDef = (pickedId && branches.find(b => b.id === pickedId)) || branches[0];
+            state.evolutions[evoDef.id] = true;
+            evolvedList.push(evoDef);
+            if (isLocalViewer) {
+              saveData.discoveredEvos[evoDef.id] = true;
+            }
+          }
+          if (evolvedList.length > 0) {
+            Combat.recomputeStats(state, pl);
+            if (isLocalViewer) {
+              persistSave();
+              Sound.play('evolution');
+              triggerEvoCutin(evolvedList[evolvedList.length - 1], false);
+            }
+          }
+        }
         if (isLocalViewer) {
           Sound.play('pickup');
           showBanner(`👑 유물 획득: ${r.icon} ${r.name}!`, 'evo');
         }
       }
     });
+    return evolvedList;
   }
 
   function openCoopLevelUpModal() {
@@ -2437,6 +2751,10 @@
       localModalLocked = false;
       ui.levelupOverlay.classList.add('hidden');
       ui.relicOverlay.classList.add('hidden');
+      if (ui.evoChoiceOverlay) ui.evoChoiceOverlay.classList.add('hidden');
+      coopEvoContext = null;
+      currentEvoWeaponId = null;
+      currentEvoBranches = [];
       handleHostNetEvent({ t: finishedKind === 'levelup' ? 'lu_done' : 'rel_done', byP: syncByP });
       Combat.bindPlayerContext(state, getLocalPlayer(state));
 
@@ -2446,7 +2764,7 @@
     }
   }
 
-  function handleHostCoopLevelUpAction(playerId, act, idx) {
+  function handleHostCoopLevelUpAction(playerId, act, idx, chosenEvoId = null) {
     if (!state || !state.isHost || state.mode !== 'coop_levelup' || !state.coopPick) return;
     const cp = state.coopPick;
     if (cp.doneIds[playerId]) return;
@@ -2509,7 +2827,7 @@
       const cards = cp.cardsByPlayer[pl.id] || [];
       const item = cards[idx] || cards[0];
       if (item) {
-        const evolvedDef = applyCardChoiceForPlayer(pl, item, isLocal);
+        const evolvedDef = applyCardChoiceForPlayer(pl, item, isLocal, chosenEvoId);
         if (!isLocal && evolvedDef) {
           handleHostNetEvent({
             t: 'evo_cutin',
@@ -2524,7 +2842,7 @@
     }
   }
 
-  function handleHostCoopRelicPick(playerId, idx) {
+  function handleHostCoopRelicPick(playerId, idx, evoPicks = null) {
     if (!state || !state.isHost || state.mode !== 'coop_relic' || !state.coopPick) return;
     const cp = state.coopPick;
     if (cp.doneIds[playerId]) return;
@@ -2532,7 +2850,16 @@
     if (!pl || pl.disconnected) return;
     const list = cp.relicsByPlayer[pl.id] || [];
     const r = list[idx] || list[0];
-    if (r) applyRelicChoiceForPlayer(pl, r, pl.id === state.localPlayerId);
+    if (r) {
+      const evolvedList = applyRelicChoiceForPlayer(pl, r, pl.id === state.localPlayerId, evoPicks);
+      if (pl.id !== state.localPlayerId && evolvedList && evolvedList.length > 0) {
+        handleHostNetEvent({
+          t: 'evo_cutin',
+          id: pl.id,
+          evoId: evolvedList[evolvedList.length - 1].id
+        });
+      }
+    }
     cp.doneIds[pl.id] = true;
     if (pl.id === state.localPlayerId) disableLocalModalWaiting(ui.relicContainer);
     checkAndFinishCoopPick();
@@ -2648,17 +2975,25 @@
   function selectCard(index) {
     if (!state || localModalLocked) return;
     if (state.mode === 'coop_levelup') {
-      if (!currentCards[index]) return;
+      const picked = currentCards[index];
+      if (!picked) return;
+      if (picked.kind === 'upgrade' && picked.data.slotType === 'weapon') {
+        const wid = picked.data.id;
+        const branches = getWeaponEvoBranches(wid);
+        const curLv = state.upgrades[wid] || 0;
+        const reqLv = getWeaponEvoReqLv(wid, state);
+        if (branches.length > 0 && !isWeaponEvolvedForState(wid, state) && curLv + 1 >= reqLv) {
+          coopEvoContext = { kind: 'levelup', cardIdx: index, queue: [wid], picks: {} };
+          Sound.play('evolution');
+          renderEvoChoiceModal(wid, 1, true);
+          return;
+        }
+      }
       if (state.isHost) handleHostCoopLevelUpAction(state.localPlayerId, 'pick', index);
       else if (Net) {
-        const picked = currentCards[index];
-        if (picked && picked.kind === 'upgrade') {
+        if (picked.kind === 'upgrade') {
           state.upgrades[picked.data.id] = (state.upgrades[picked.data.id] || 0) + 1;
-          const evoDef = picked.data.slotType === 'weapon' ? getWeaponEvoDef(picked.data.id) : null;
-          if (evoDef && !state.evolutions[evoDef.id] && state.upgrades[picked.data.id] >= getWeaponEvoReqLv(picked.data.id, state)) {
-            state.evolutions[evoDef.id] = true;
-          }
-        } else if (picked && picked.kind === 'curse') {
+        } else if (picked.kind === 'curse') {
           state.curses[picked.data.id] = true;
         }
         Sound.play('pickup');
@@ -2680,21 +3015,22 @@
       applyMaxLevelBonus(item.data);
     } else {
       const id = item.data.id;
-      state.upgrades[id] = (state.upgrades[id] || 0) + 1;
-      const evoDef = item.data.slotType === 'weapon' ? getWeaponEvoDef(id) : null;
-      const reqLv = evoDef ? getWeaponEvoReqLv(id, state) : 99;
-      if (evoDef && !state.evolutions[evoDef.id] && state.upgrades[id] >= reqLv) {
-        state.evolutions[evoDef.id] = true;
-        saveData.discoveredEvos[evoDef.id] = true;
-        persistSave();
-        Sound.play('evolution');
-        Combat.recomputeStats(state);
+      const isWeapon = item.data.slotType === 'weapon';
+      const branches = isWeapon ? getWeaponEvoBranches(id) : [];
+      const curLv = state.upgrades[id] || 0;
+      const reqLv = branches.length > 0 ? getWeaponEvoReqLv(id, state) : 99;
+      // v7.0 Lv.5(촉매 시 Lv.4) 강화 대체 규칙: 일반 스탯 상승 대신 A/B 진화 2택 팝업 실행
+      if (branches.length > 0 && !isWeaponEvolvedForState(id, state) && curLv + 1 >= reqLv) {
+        state.upgrades[id] = reqLv;
+        if (!state.pendingEvoQueue) state.pendingEvoQueue = [];
+        if (!state.pendingEvoQueue.includes(id)) state.pendingEvoQueue.push(id);
         ui.levelupOverlay.classList.add('hidden');
         currentCards = [];
-        triggerEvoCutin(evoDef, true);
+        openNextEvoChoiceModal();
         updateHud();
         return;
       }
+      state.upgrades[id] = curLv + 1;
       Sound.play('pickup');
       Combat.recomputeStats(state);
     }
@@ -2702,8 +3038,7 @@
     ui.levelupOverlay.classList.add('hidden');
     currentCards = [];
 
-    if (state.pendingLevelUps > 0) processPendingLevelUps();
-    else state.mode = 'playing';
+    processPendingLevelUps();
     updateHud();
   }
 
@@ -2756,11 +3091,29 @@
   function selectRelic(index) {
     if (!state || localModalLocked) return;
     if (state.mode === 'coop_relic') {
-      if (!currentRelics[index]) return;
+      const picked = currentRelics[index];
+      if (!picked) return;
+      if (picked.id === 'relic_evo_catalyst') {
+        // 촉매 획득 시 이미 보유 중인 Lv.4 미진화 무기 즉시 A/B 2택 큐
+        const readyWeapons = [];
+        for (const [wid, lv] of Object.entries(state.upgrades || {})) {
+          if (lv < 4) continue;
+          const u = UPGRADE_MAP[wid];
+          if (!u || u.slotType !== 'weapon') continue;
+          if (getWeaponEvoBranches(wid).length > 0 && !isWeaponEvolvedForState(wid, state)) {
+            readyWeapons.push(wid);
+          }
+        }
+        if (readyWeapons.length > 0) {
+          coopEvoContext = { kind: 'relic', relicIdx: index, queue: readyWeapons, picks: {} };
+          Sound.play('evolution');
+          renderEvoChoiceModal(readyWeapons[0], readyWeapons.length, true);
+          return;
+        }
+      }
       if (state.isHost) handleHostCoopRelicPick(state.localPlayerId, index);
       else if (Net) {
-        const picked = currentRelics[index];
-        if (picked && picked.id !== 'relic_golden_supply') {
+        if (picked.id !== 'relic_golden_supply') {
           state.relics[picked.id] = (state.relics[picked.id] || 0) + 1;
         }
         Sound.play('pickup');
@@ -2799,6 +3152,15 @@
 
       Combat.recomputeStats(state);
 
+      // ✨ 진화 촉매 획득 시점 큐 처리: 보유 중인 Lv.4 미진화 무기 즉시 A/B 진화 2택 연속 실행
+      if (r.id === 'relic_evo_catalyst') {
+        const readyWeapons = getReadyEvoWeaponsForCatalyst(state);
+        if (!state.pendingEvoQueue) state.pendingEvoQueue = [];
+        for (const wid of readyWeapons) {
+          if (!state.pendingEvoQueue.includes(wid)) state.pendingEvoQueue.push(wid);
+        }
+      }
+
       Sound.play('pickup');
       showBanner(`👑 유물 획득: ${r.icon} ${r.name}!`, 'evo');
     }
@@ -2806,8 +3168,7 @@
     ui.relicOverlay.classList.add('hidden');
     currentRelics = [];
 
-    if (state.pendingLevelUps > 0) processPendingLevelUps();
-    else state.mode = 'playing';
+    processPendingLevelUps();
     updateHud();
   }
 
@@ -3547,10 +3908,15 @@
           pl.facingY = dy / len;
         }
 
+        const bloodAuraSpd = (pl.evolutions && pl.evolutions.evo_blood_aura)
+          ? (1 + clamp(Math.max(0, (pl.maxHp || CONFIG.PLAYER_BASE_HP) - pl.hp) / Math.max(1, pl.maxHp || CONFIG.PLAYER_BASE_HP) / 0.70, 0, 1) * 0.25)
+          : 1.0;
         const pMoveSpd = ((pl.stats && pl.stats.moveSpeed) || CONFIG.PLAYER_BASE_SPEED)
           * ((pl.skillSpeedTimer || 0) > 0 ? 1.35 : 1.0)
           * ((pl.coilSpeedTimer || 0) > 0 ? 1.18 : 1.0)
-          * ((pl.overdriveBurstTimer || 0) > 0 ? 1.25 : 1.0);
+          * ((pl.magnetSpeedTimer || 0) > 0 ? 1.22 : 1.0)
+          * ((pl.overdriveBurstTimer || 0) > 0 ? 1.25 : 1.0)
+          * bloodAuraSpd;
         const targetVx = dx * pMoveSpd * comboSpd * feverSpd;
         const targetVy = dy * pMoveSpd * comboSpd * feverSpd;
 
@@ -5001,7 +5367,7 @@
       const aMul = allyAlpha(z.ownerId);
       ctx.save();
       ctx.globalAlpha = aMul;
-      if (z.type === 'phoenix_wake' || z.type === 'fire_trail' || z.type === 'ignis_pool') {
+      if (z.type === 'phoenix_wake' || z.type === 'fire_trail' || z.type === 'ignis_pool' || z.type === 'ignition_trail') {
         // v6.993 가산 발광 방사형 화염 풀 + 일렁이는 불꽃 혀 이펙트
         const isPhoenix = z.type === 'phoenix_wake';
         const isPool = z.type === 'ignis_pool';
@@ -5071,6 +5437,65 @@
         ctx.arc(z.x, z.y, bpR * 0.92, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
+      } else if (z.type === 'thunder_anvil' || z.type === 'storm_cloud') {
+        const pulseR = z.r * (0.95 + Math.sin(state.elapsed * 12 + z.x) * 0.05);
+        const eGrad = ctx.createRadialGradient(z.x, z.y, pulseR * 0.1, z.x, z.y, pulseR);
+        eGrad.addColorStop(0.0, `rgba(103, 232, 249, ${fade * 0.34})`);
+        eGrad.addColorStop(0.65, `rgba(250, 204, 21, ${fade * 0.24})`);
+        eGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0.0)');
+        ctx.fillStyle = eGrad;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, pulseR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(253, 224, 71, ${fade * 0.72})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, pulseR * 0.94, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (z.type === 'permafrost') {
+        const iGrad = ctx.createRadialGradient(z.x, z.y, z.r * 0.1, z.x, z.y, z.r);
+        iGrad.addColorStop(0.0, `rgba(165, 243, 252, ${fade * 0.38})`);
+        iGrad.addColorStop(0.7, `rgba(56, 189, 248, ${fade * 0.22})`);
+        iGrad.addColorStop(1.0, 'rgba(14, 165, 233, 0.0)');
+        ctx.fillStyle = iGrad;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(186, 230, 253, ${fade * 0.65})`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (z.type === 'blight_cloud') {
+        const bGrad = ctx.createRadialGradient(z.x, z.y, z.r * 0.1, z.x, z.y, z.r);
+        bGrad.addColorStop(0.0, `rgba(163, 230, 53, ${fade * 0.42})`);
+        bGrad.addColorStop(0.65, `rgba(74, 222, 128, ${fade * 0.25})`);
+        bGrad.addColorStop(1.0, 'rgba(22, 163, 74, 0.0)');
+        ctx.fillStyle = bGrad;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(190, 242, 100, ${fade * 0.62})`;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (z.type === 'slag_mine') {
+        const armPulse = 0.85 + Math.sin(state.elapsed * 16 + z.x) * 0.15;
+        ctx.fillStyle = `rgba(249, 115, 22, ${fade * 0.32})`;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(253, 224, 71, ${fade * 0.90})`;
+        ctx.strokeStyle = `rgba(251, 146, 60, ${fade})`;
+        ctx.lineWidth = 2;
+        drawPolygon(z.x, z.y, 10 * armPulse, 6, state.elapsed * 2);
+        ctx.fill();
+        ctx.stroke();
       } else {
         const alpha = fade * 0.28;
         const isFire = z.type === 'hellfire' || z.type === 'napalm';
@@ -5309,7 +5734,25 @@
           }
         }
       }
+      const isTether = !!(pl.evolutions && pl.evolutions.evo_arc_tether);
       for (const py of pPylons) {
+        if (isTether && distSq(pl.x, pl.y, py.x, py.y) <= 420 * 420) {
+          ctx.save();
+          ctx.strokeStyle = '#67e8f9';
+          ctx.lineWidth = 4.5;
+          ctx.globalAlpha = 0.72 * allyAlpha(pl.id);
+          ctx.beginPath();
+          ctx.moveTo(pl.x, pl.y);
+          ctx.lineTo(py.x, py.y);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(pl.x, pl.y);
+          ctx.lineTo(py.x, py.y);
+          ctx.stroke();
+          ctx.restore();
+        }
         if (isFortress) {
           const fortSlowR = 150 * ((pl.stats && pl.stats.areaMult) || 1);
           ctx.save();
@@ -5378,6 +5821,38 @@
     for (const e of state.enemies) {
       if (Math.abs(e.x - cam.x) > halfW + 65 || Math.abs(e.y - cam.y) > halfH + 65) continue;
       drawEnemyEntity(e, p);
+    }
+
+    // 9-b) 🪝 블러드 바인더(evo_blood_binder) 결박 사슬 링크 렌더링
+    if (state.enemies.length > 1) {
+      const bindGroups = new Map();
+      const nowRenderT = state.elapsed || 0;
+      for (let ei = 0; ei < state.enemies.length; ei++) {
+        const e = state.enemies[ei];
+        if (!e.dead && e.bindGroupId && (e.bindUntil || 0) > nowRenderT) {
+          let arr = bindGroups.get(e.bindGroupId);
+          if (!arr) { arr = []; bindGroups.set(e.bindGroupId, arr); }
+          arr.push(e);
+        }
+      }
+      if (bindGroups.size > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 42, 133, 0.72)';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([6, 4]);
+        for (const grp of bindGroups.values()) {
+          if (grp.length < 2) continue;
+          const root = grp[0];
+          for (let gi = 1; gi < grp.length; gi++) {
+            ctx.beginPath();
+            ctx.moveTo(root.x, root.y);
+            ctx.lineTo(grp[gi].x, grp[gi].y);
+            ctx.stroke();
+          }
+        }
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
     }
 
     // 10) 모든 플레이어별 분신/드론/위습/오비탈 & 플레이어 코어
@@ -5481,9 +5956,30 @@
           ctx.fill();
         }
 
-        // 🦇 블러드 서번트 / 🧛 뱀파이어 로드 편대 렌더링
+        // 🦇 블러드 서번트 / 🧛 뱀파이어 로드 편대 / 👹 블러드 베히모스 렌더링
         const isVampLord = !!(pl.evolutions && pl.evolutions.evo_vampire_swarm);
+        const isBehemothPl = !!(pl.evolutions && pl.evolutions.evo_blood_behemoth);
         for (const bt of (pl.bats || [])) {
+          if (bt.isBehemoth || isBehemothPl) {
+            ctx.save();
+            ctx.translate(bt.x, bt.y);
+            ctx.rotate(Math.sin(state.elapsed * 5) * 0.14);
+            ctx.fillStyle = 'rgba(225, 29, 72, 0.35)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 26, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#be123c';
+            ctx.strokeStyle = '#fda4af';
+            ctx.lineWidth = 2.6;
+            drawPolygon(0, 0, 18, 6, 0);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#ffe4e6';
+            drawPolygon(0, 0, 7.5, 3, -Math.PI / 2);
+            ctx.fill();
+            ctx.restore();
+            continue;
+          }
           const evoB = isVampLord || bt.isEvo;
           const flap = Math.sin(state.elapsed * 18 + (bt.angle || 0)) * (evoB ? 5.5 : 4.2);
           ctx.save();
@@ -5671,6 +6167,36 @@
           drawPolygon(10, 0, 5.2, 4, 0);
           ctx.fill();
         }
+      } else if (b.kind === 'solar_javelin') {
+        const ang = Math.atan2(b.vy, b.vx);
+        const len = Math.max(38, b.r * 3.2);
+        ctx.translate(b.x, b.y);
+        ctx.rotate(ang);
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
+        ctx.beginPath();
+        ctx.arc(0, 0, b.r * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = Math.max(5, b.r * 0.65);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-len * 0.7, 0);
+        ctx.lineTo(len * 0.6, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#fffbeb';
+        ctx.beginPath();
+        ctx.moveTo(len * 0.85, 0);
+        ctx.lineTo(len * 0.15, -b.r * 0.65);
+        ctx.lineTo(len * 0.15, b.r * 0.65);
+        ctx.closePath();
+        ctx.fill();
+      } else if (b.kind === 'reflected') {
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.2;
+        drawPolygon(b.x, b.y, b.r * 1.25, 4, state.elapsed * 12);
+        ctx.fill();
+        ctx.stroke();
       } else if (b.kind === 'ignis' || b.kind === 'solar_flare') {
         const isSolar = b.kind === 'solar_flare';
         ctx.strokeStyle = isSolar ? '#fb923c' : '#f97316';
@@ -6450,6 +6976,11 @@
       }
       return;
     }
+    if (state.mode === 'evo_choice' || (coopEvoContext && ui.evoChoiceOverlay && !ui.evoChoiceOverlay.classList.contains('hidden'))) {
+      if (e.code === 'Digit1') selectEvoBranch(0);
+      else if (e.code === 'Digit2') selectEvoBranch(1);
+      return;
+    }
     if (state.mode === 'levelup' || state.mode === 'coop_levelup') {
       if (localModalLocked) return;
       if (e.code === 'Digit1') (state.banishMode ? banishCard(0) : selectCard(0));
@@ -6820,9 +7351,9 @@
     // 1) 방장이 클라이언트 액션을 수신하는 분기
     if (state.isHost) {
       if (evt.t === 'lu_act') {
-        handleHostCoopLevelUpAction(evt.id, evt.act, evt.idx);
+        handleHostCoopLevelUpAction(evt.id, evt.act, evt.idx, evt.evoId || null);
       } else if (evt.t === 'rel_pick') {
-        handleHostCoopRelicPick(evt.id, evt.idx);
+        handleHostCoopRelicPick(evt.id, evt.idx, evt.evoPicks || null);
       } else if (evt.t === 'p_sos') {
         const pl = state.players.find(p => p.id === evt.id);
         if (pl && pl.downed && !pl.eliminated && (pl.sosCd || 0) <= 0) {
@@ -6977,6 +7508,10 @@
       }
       ui.levelupOverlay.classList.add('hidden');
       ui.relicOverlay.classList.add('hidden');
+      if (ui.evoChoiceOverlay) ui.evoChoiceOverlay.classList.add('hidden');
+      coopEvoContext = null;
+      currentEvoWeaponId = null;
+      currentEvoBranches = [];
       currentCards = [];
       currentRelics = [];
       localModalLocked = false;

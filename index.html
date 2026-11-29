@@ -11,7 +11,7 @@
   <meta property="og:title" content="네온 코어 서바이버" />
   <meta property="og:description" content="원소 연쇄 반응과 장착 스킬로 빌드를 터뜨리는 모바일 로그라이트 서바이벌 슈터" />
   <meta property="og:image" content="./assets/icons/icon-512.png" />
-  <title>네온 코어 서바이버 v6.9993</title>
+  <title>네온 코어 서바이버 v7.0</title>
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Rajdhani:wght@600;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=6.9993" />
+  <link rel="stylesheet" href="style.css?v=7.0" />
 </head>
 <body>
   <!-- 메인 게임 캔버스 -->
@@ -140,7 +140,7 @@
     <div class="modal modal-shell start-modal">
       <div class="modal-sticky-head lobby-sticky-head">
         <div class="lobby-topbar">
-          <div class="title-kicker">CO-OP EDITION // v6.9993</div>
+          <div class="title-kicker">CO-OP EDITION // v7.0</div>
           <div class="lobby-quick-tools">
             <div class="core-wallet" title="최고 점수">🏆 <strong id="lobbyBestScoreText">0</strong></div>
             <button id="btnOpenCodex" type="button" class="quick-pill-btn codex-quick" title="진화·반응 도감">📖 도감</button>
@@ -328,6 +328,24 @@
   </div>
 
   <!-- =========================================================
+       v7.0 무기 진화 A/B 2택 선택 오버레이 (Lv.5 강화 대체 · 촉매 Lv.4)
+       ========================================================= -->
+  <div id="evoChoiceOverlay" class="overlay hidden">
+    <div class="modal modal-shell evo-choice-modal">
+      <div class="modal-sticky-head modal-header">
+        <div class="title-kicker evo-choice-kicker">★ WEAPON EVOLUTION // A vs B 2택</div>
+        <h2 id="evoChoiceTitle">무기 진화 루트 선택</h2>
+        <div id="coopEvoStatus" class="coop-pick-status hidden"></div>
+        <p id="evoChoiceCompare" class="evo-choice-compare"></p>
+        <div id="evoChoiceQueueInfo" class="levelup-slot-info hidden"></div>
+      </div>
+      <div class="modal-scroll-body">
+        <div id="evoChoiceContainer" class="evo-choice-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
        일시정지 & 빌드 인스펙터 (BGM/SFX 토글 + 모듈 탭 상세보기)
        ========================================================= -->
   <div id="pauseOverlay" class="overlay hidden">
@@ -346,6 +364,11 @@
 
       <div class="modal-scroll-body">
         <div id="pauseStats" class="stats-grid"></div>
+
+        <div id="pauseTagSetsWrap" class="build-section hidden">
+          <h3>🏷️ 활성 무기 태그 세트</h3>
+          <div id="pauseTagSets" class="tag-set-list"></div>
+        </div>
 
         <div class="build-section">
           <div class="build-head-row">
@@ -463,7 +486,7 @@
         <div class="lobby-topbar">
           <h2>📖 진화 · 원소 반응 도감</h2>
           <div class="modal-head-right">
-            <div id="codexProgress" class="core-wallet">진화 0 / 36</div>
+            <div id="codexProgress" class="core-wallet">진화 0 / 72</div>
             <button id="btnCodexCloseTop" type="button" class="modal-x-btn" aria-label="도감 닫기">✕</button>
           </div>
         </div>
@@ -473,7 +496,7 @@
         </div>
 
         <div id="codexTabs" class="codex-tabs">
-          <button type="button" class="codex-tab-btn active" data-codex-tab="evo">★ 무기 진화 (36)</button>
+          <button type="button" class="codex-tab-btn active" data-codex-tab="evo">★ 무기 진화 (72)</button>
           <button type="button" class="codex-tab-btn" data-codex-tab="reaction">⚗️ 원소 반응 (8)</button>
         </div>
 
@@ -485,10 +508,10 @@
       </div>
 
       <div class="modal-scroll-body">
-        <p class="game-desc">무기 Lv.5 달성 시 패시브 제한 없이 진화! ⚙️ 광역 · 🎯 극딜 · ⚗️ 원소 주입 3택 오버클럭을 선택하세요!</p>
+        <p class="game-desc">무기 Lv.5(촉매 시 Lv.4) 도달 시 일반 강화 대신 <strong>고유 진화 A/B 2택</strong>이 발동합니다!</p>
 
         <div id="codexEvoSection" class="codex-section">
-          <h3>★ 무기 진화 36종</h3>
+          <h3>★ 무기 진화 72종</h3>
           <div id="codexEvoGrid" class="codex-grid"></div>
         </div>
 
@@ -549,10 +572,11 @@
 
   <!-- Supabase JS v2 CDN (async로 오프라인/지연 시 로컬 게임 로딩 차단 방지) + 게임 스크립트 -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" async></script>
-  <script src="data.js?v=6.9993" defer></script>
-  <script src="audio.js?v=6.9993" defer></script>
-  <script src="net.js?v=6.9993" defer></script>
-  <script src="combat.js?v=6.9993" defer></script>
-  <script src="engine.js?v=6.9993" defer></script>
+  <script src="data.js?v=7.0" defer></script>
+  <script src="evolutions.js?v=7.0" defer></script>
+  <script src="audio.js?v=7.0" defer></script>
+  <script src="net.js?v=7.0" defer></script>
+  <script src="combat.js?v=7.0" defer></script>
+  <script src="engine.js?v=7.0" defer></script>
 </body>
 </html>

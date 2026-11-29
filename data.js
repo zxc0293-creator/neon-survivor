@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.9992 - Master Data Table (data.js)
-   무기 Lv.5 자동 진화(진화 촉매 시 Lv.4 즉시 MAX) · 자유 패시브 /
-   6인 파일럿 × 6슬롯 (36무기·36패시브·36진화)
+   NEON CORE SURVIVOR v7.0 - Master Data Table (data.js)
+   36무기·72진화 (Lv.5 강화 대체 A/B 2택) · 전용 23/공용 13 무기 풀 /
+   무기 태그 세트 보너스 & 6인 파일럿 밸런스
    ========================================================= */
 
 window.GAME_DATA = (() => {
@@ -12,12 +12,12 @@ window.GAME_DATA = (() => {
     FINAL_STAGE: 60,            // 60스테이지 최종 보스 격파 시 엔딩
     HIDDEN_BOSS_STAGE: 80,      // 무한모드 80스테이지 히든 최종 보스 (3페이즈)
     BIOME_STAGES: 12,           // 12스테이지마다 바이옴 전환 (총 5개)
-    BIOME_HP_STEP_MULT: 1.33,   // 새 바이옴 진입 시 잡몹 체력 +33% 계단식 점프
+    BIOME_HP_STEP_MULT: 1.38,   // v7.0 새 바이옴 진입 시 잡몹 체력 +38% 계단식 점프
     WAVE_EVENT_INTERVAL: 38,    // 38초마다 웨이브 이벤트 (12분 템포 보정)
     FIELD_OBJECT_INTERVAL: 42,  // 42초마다 보급 포드 / 붉은 제단 출현
-    BOSS_TARGET_FIGHT_SEC: 37,  // 평균 DPS 연동 보스 체력 기준(초)
+    BOSS_TARGET_FIGHT_SEC: 40,  // v7.0 평균 DPS 연동 보스 체력 기준(초)
     BOSS_DPS_WEIGHT: 0.88,      // 광역 평균 DPS -> 1:1 보스 환산 계수
-    BOSS_HP_CAP_MULT: 7.5,      // 보스 최대 체력 상한 배수 (baseHp 기준)
+    BOSS_HP_CAP_MULT: 8.5,      // v7.0 보스 최대 체력 상한 배수 (baseHp 기준)
     BOSS_ARMOR_BASE: 0.18,      // 10스테이지 보스 기본 피해 경감 (18%)
     BOSS_ARMOR_PER_10ST: 0.045, // 10스테이지마다 보스 장갑 +4.5%
     BOSS_ARMOR_CAP: 0.48,       // 보스 기본 피해 경감 상한 (48%)
@@ -106,10 +106,10 @@ window.GAME_DATA = (() => {
     hard: {
       id: 'hard',
       name: 'HARD',
-      enemyHpMult: 1.38,
-      enemyDmgMult: 1.32,
+      enemyHpMult: 1.48,
+      enemyDmgMult: 1.38,
       enemySpdMult: 1.12,
-      spawnMult: 1.20,
+      spawnMult: 1.24,
       relicChoices: 2,
       scoreMult: 1.75
     }
@@ -125,10 +125,10 @@ window.GAME_DATA = (() => {
     const biomeIdx = getBiomeIndexForStage(stage);
     const biomeHpMult = Math.pow(CONFIG.BIOME_HP_STEP_MULT, biomeIdx);
     return {
-      hpMult:     Math.pow(1 + min * 0.52, 1.45) * biomeHpMult * diff.enemyHpMult,
-      bossHpMult: Math.pow(1 + min * 0.58, 1.44) * diff.enemyHpMult,
+      hpMult:     Math.pow(1 + min * 0.58, 1.49) * biomeHpMult * diff.enemyHpMult,
+      bossHpMult: Math.pow(1 + min * 0.65, 1.48) * diff.enemyHpMult,
       biomeHpMult,
-      dmgMult:    Math.pow(1 + min * 0.30, 1.22) * diff.enemyDmgMult,
+      dmgMult:    Math.pow(1 + min * 0.33, 1.25) * diff.enemyDmgMult,
       spdMult:    Math.min(diffId === 'hard' ? 2.05 : 1.90, Math.pow(1 + min * 0.090, 1.16) * diff.enemySpdMult)
     };
   }
@@ -545,123 +545,123 @@ window.GAME_DATA = (() => {
   };
 
   // =========================================================
-  // 4. 업그레이드 72종 (무기 36종 / 패시브 36종 · 6인 × 6슬롯 올 진화 완성)
+  // 4. 업그레이드 72종 (무기 36종: 전용 23 + 공용 13 / 패시브 36종)
   // =========================================================
   const UPGRADES = [
     // --- ⚔️ 근접 무기 (9종 · 근접 치명+5% · 실드 파괴+18%) ---
     { id: 'orbital', name: '오비탈 블레이드', icon: '🪐', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['melee'],
+      tier: 0, unlockCost: 0, owner: 'aegis', primaryRole: 'melee', tags: ['melee'],
       desc: '근접 고속 회전 칼날 · 적 밀치기' },
     { id: 'katana', name: '네온 카타나', icon: '⚔️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['melee'],
+      tier: 0, unlockCost: 0, owner: 'aegis', primaryRole: 'melee', tags: ['melee'],
       desc: '자동 조준 근접 베기(직격 1.22배) + 짧은 관통 검기 파동 · 🎯 표식' },
     { id: 'hammer', name: '썬더 해머', icon: '🔨', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['melee', 'aoe', 'volt'],
+      tier: 0, unlockCost: 0, owner: 'aegis', primaryRole: 'melee', tags: ['melee', 'aoe', 'volt'],
       desc: '전방 직선 지진 균열 + 끝점 충격파 폭발 · 💫 기절 · ⚡ 감전' },
     { id: 'flamer', name: '플라즈마 화염방사기', icon: '🔥', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['melee', 'aoe', 'fire'],
+      tier: 0, unlockCost: 0, owner: null, primaryRole: 'melee', tags: ['melee', 'aoe', 'fire'],
       desc: '고온 화염 방사 · 화상 적 +35% 추가 피해 · 🔥 화상' },
     { id: 'coil', name: '키네틱 코일', icon: '⚡', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['melee', 'aoe', 'volt'],
+      tier: 0, unlockCost: 0, owner: null, primaryRole: 'melee', tags: ['melee', 'aoe', 'volt'],
       desc: '이동·시간 충전 → 고압 전격 링 + 1.5초 이속 +18% · ⚡ 감전' },
     { id: 'aegis_bash', name: '이지스 배시', icon: '🛡️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['melee', 'aoe'],
+      tier: 0, unlockCost: 0, owner: 'aegis', primaryRole: 'melee', tags: ['melee', 'aoe'],
       desc: '자동 조준 근접 방패 충격파 · 체력 비례 피해 · 기절 · 3기 타격 시 임시 방벽' },
     { id: 'blood_whip', name: '선혈 사슬', icon: '⛓️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['melee', 'aoe', 'poison'],
+      tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'melee', tags: ['melee', 'aoe', 'poison'],
       desc: 'HP 2% 소모(20% 안전선) 좌우 핏빛 채찍 · 잃은 체력 비례 +50% · ☠️ 맹독' },
     { id: 'blood_scythe', name: '혈광 낫', icon: '🩸', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['melee', 'aoe'],
+      tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'melee', tags: ['melee', 'aoe'],
       desc: '170° 붉은 낫 근접 참격 · 잃은 체력 비례 최대 +45% · 처치 회복' },
     { id: 'blood_nova', name: '혈폭 심장', icon: '🫀', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['melee', 'aoe'],
+      tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'melee', tags: ['melee', 'aoe'],
       desc: 'HP 4% 소모(20% 안전선) 주변 핏빛 대폭발 · 잃은 체력 비례 폭딜' },
 
     // --- 🤖 소환 무기 (7종) ---
     { id: 'drone', name: '보조 드론', icon: '🤖', category: 'summon', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['summon'],
+      tier: 0, unlockCost: 0, owner: 'operator', primaryRole: 'summon', tags: ['summon'],
       desc: '주변 적을 자동 사격하는 전투 드론 소환' },
     { id: 'turret', name: '터렛 설치', icon: '🗼', category: 'summon', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['summon'],
+      tier: 0, unlockCost: 0, owner: 'operator', primaryRole: 'summon', tags: ['summon'],
       desc: '현재 위치에 고속 연사 고정 포대 설치' },
     { id: 'clone', name: '홀로 분신', icon: '👥', category: 'summon', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['summon'],
+      tier: 0, unlockCost: 0, owner: 'operator', primaryRole: 'summon', tags: ['summon'],
       desc: '뒤를 따르며 탄환을 함께 쏘는 잔상 분신' },
     { id: 'wisp', name: '프로스트 위습', icon: '❄️', category: 'summon', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['summon', 'ice'],
+      tier: 0, unlockCost: 0, owner: null, primaryRole: 'summon', tags: ['summon', 'ice'],
       desc: '주변을 날며 냉기 광선을 쏘는 정령 · ❄️ 냉기' },
     { id: 'pylon', name: '테슬라 파일런', icon: '⚡', category: 'summon', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['summon', 'aoe', 'volt'],
+      tier: 0, unlockCost: 0, owner: null, primaryRole: 'summon', tags: ['summon', 'aoe', 'volt'],
       desc: '전격 탑 설치 → 파일런 간 전격선 연결 · ⚡ 감전' },
     { id: 'over_sentinel', name: '오버 센티널', icon: '🛰️', category: 'summon', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['summon', 'volt'],
+      tier: 0, unlockCost: 0, owner: 'operator', primaryRole: 'summon', tags: ['summon', 'volt'],
       desc: '전격 빔 사격 + 피버 게이지 충전 부유 포탑 · ⚡ 감전' },
     { id: 'crimson_bat', name: '블러드 서번트', icon: '🦇', category: 'summon', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['summon', 'poison'],
+      tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'summon', tags: ['summon', 'poison'],
       desc: '적을 추격해 물어뜯고 ☠️ 맹독 + 체력을 흡수하는 붉은 소환수' },
 
     // --- 🎯 투사체 무기 (10종) ---
     { id: 'pulse', name: '펄스 캐논', icon: '🔫', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['projectile'],
+      tier: 0, unlockCost: 0, owner: 'runner', primaryRole: 'projectile', tags: ['projectile'],
       desc: '가장 가까운 적에게 고속 에너지 탄환 사격' },
     { id: 'homing', name: '호밍 미사일', icon: '🚀', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['projectile', 'aoe'],
+      tier: 0, unlockCost: 0, owner: null, primaryRole: 'projectile', tags: ['projectile', 'aoe'],
       desc: '자동 추적 광역 폭발 유도 미사일 발사' },
     { id: 'shrapnel', name: '분열탄', icon: '🎇', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['projectile'],
+      tier: 0, unlockCost: 0, owner: null, primaryRole: 'projectile', tags: ['projectile'],
       desc: '적 처치 · 보스 8타마다 관통 파편 비산' },
     { id: 'ricochet_disc', name: '리코셰 디스크', icon: '💿', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['projectile'],
+      tier: 0, unlockCost: 0, owner: 'runner', primaryRole: 'projectile', tags: ['projectile'],
       desc: '적 사이를 3~5회 고속 도탄하는 네온 원반 · 도탄마다 피해 +8% 증폭' },
     { id: 'lance', name: '크림슨 랜스', icon: '🩸', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['projectile', 'poison'],
+      tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'projectile', tags: ['projectile', 'poison'],
       desc: 'HP 2.5% 소모 고화력 관통 혈창 · 처치 시 회복 · ☠️ 맹독' },
     { id: 'icicle', name: '아이시클 랜스', icon: '❄️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['projectile', 'ice'],
+      tier: 0, unlockCost: 0, owner: null, primaryRole: 'projectile', tags: ['projectile', 'ice'],
       desc: '관통 빙창 · ❄️ 냉기 (냉기 적 +35% 추가 피해)' },
     { id: 'arc_boomerang', name: '아크 부메랑', icon: '🪃', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['projectile', 'aoe'],
+      tier: 0, unlockCost: 0, owner: 'runner', primaryRole: 'projectile', tags: ['projectile', 'aoe'],
       desc: '적을 무한 관통해 날아갔다 돌아오는 왕복 부메랑' },
     { id: 'rail_sniper', name: '레일 저격총', icon: '🎯', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['projectile'],
+      tier: 0, unlockCost: 0, owner: 'deadeye', primaryRole: 'projectile', tags: ['projectile'],
       desc: '보스·고체력 적 우선 초고속 관통 저격 (치명타 +45%)' },
     { id: 'photon_crossbow', name: '포톤 석궁', icon: '🏹', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['projectile'],
+      tier: 0, unlockCost: 0, owner: null, primaryRole: 'projectile', tags: ['projectile'],
       desc: '보스·표식 우선 2연발 광속 화살(치명 +20%) · 치명 시 3방향 광파 분열' },
     { id: 'mark_revolver', name: '팬텀 리볼버', icon: '🔫', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['projectile'],
+      tier: 0, unlockCost: 0, owner: 'deadeye', primaryRole: 'projectile', tags: ['projectile'],
       desc: '보스·표식 우선 3~4연발 초고속 팬닝 저격(치명 +25%) · 🎯 표식 부여' },
 
     // --- 💥 범위 무기 (10종) ---
     { id: 'chain', name: '체인 라이트닝', icon: '⚡', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['aoe', 'volt'],
+      tier: 0, unlockCost: 0, owner: 'arcmage', primaryRole: 'aoe', tags: ['aoe', 'volt'],
       desc: '가까운 적에게 연쇄 전격 방전 · ⚡ 감전' },
     { id: 'frost', name: '프로스트 웨이브', icon: '❄️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['aoe', 'ice'],
+      tier: 0, unlockCost: 0, owner: null, primaryRole: 'aoe', tags: ['aoe', 'ice'],
       desc: '전방 넓은 냉기 부채꼴 파동 · ❄️ 냉기(감속)' },
     { id: 'laser', name: '레이저 빔', icon: '🔦', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['aoe'],
+      tier: 0, unlockCost: 0, owner: null, primaryRole: 'aoe', tags: ['aoe'],
       desc: '적을 추적 회전하는 고출력 광선 · 실드 피해 +25%' },
     { id: 'thunder', name: '낙뢰', icon: '🌩️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['aoe', 'volt'],
+      tier: 0, unlockCost: 0, owner: 'arcmage', primaryRole: 'aoe', tags: ['aoe', 'volt'],
       desc: '시야 내 적 머리 위 고화력 벼락 강타 · ⚡ 감전' },
     { id: 'blackhole', name: '블랙홀', icon: '🌀', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['aoe'],
+      tier: 0, unlockCost: 0, owner: 'arcmage', primaryRole: 'aoe', tags: ['aoe'],
       desc: '주변 적을 한 점으로 흡인 후 중력 폭발' },
     { id: 'hazard', name: '독성 장판', icon: '☣️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['aoe', 'poison'],
+      tier: 0, unlockCost: 0, owner: null, primaryRole: 'aoe', tags: ['aoe', 'poison'],
       desc: '적 밀집 지역 바닥에 독 장판 생성 · ☠️ 중독' },
     { id: 'trail', name: '네온 트레일', icon: '🔥', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['aoe', 'fire'],
+      tier: 0, unlockCost: 0, owner: null, primaryRole: 'aoe', tags: ['aoe', 'fire'],
       desc: '이동 경로 바닥에 화염 장판 생성 · 이속 비례 피해 · 🔥 화상' },
     { id: 'meteor_strike', name: '메테오 스트라이크', icon: '☄️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['aoe', 'fire'],
+      tier: 0, unlockCost: 0, owner: null, primaryRole: 'aoe', tags: ['aoe', 'fire'],
       desc: '적 머리 위 화염 유성 낙하 · 광역 폭발 · 🔥 화상' },
     { id: 'ion_cannon', name: '이온 캐논', icon: '🛰️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['aoe', 'volt'],
+      tier: 0, unlockCost: 0, owner: 'deadeye', primaryRole: 'aoe', tags: ['aoe', 'volt'],
       desc: '보스·고체력 적 머리 위 궤도 이온 포격 · 실드 파괴 +50% · 🎯 표식 · ⚡ 감전' },
     { id: 'blood_spike', name: '선혈 가시', icon: '🩸', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, tags: ['aoe', 'poison'],
+      tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'aoe', tags: ['aoe', 'poison'],
       desc: '적 발밑 핏빛 가시 1~3곳 분출 · 잃은 체력 비례 최대 +45% · ☠️ 맹독' },
 
     // --- 패시브 슬롯 (36종: 단일 핵심 효과 · 직관적 1줄 표기) ---
@@ -871,93 +871,10 @@ window.GAME_DATA = (() => {
   ];
 
   // =========================================================
-  // 6. 무기 진화 36종 (Lv.5 도달 시 즉시 자동 진화 · 진화 촉매 시 Lv.4 MAX)
+  // 6. 무기 진화 72종 컨테이너 (evolutions.js에서 로드 직후 인플레이스 주입)
   // =========================================================
-  const EVOLUTIONS = [
-    // --- ⚡ 코어 러너 추천 6종 ---
-    { id: 'evo_minigun', name: '오메가 미니건', icon: '⚡', weapon: 'pulse', weaponReq: 5,
-      desc: '초고속 관통 미니건 · 5줄기 집중 포화' },
-    { id: 'evo_cluster', name: '클러스터 미사일', icon: '☄️', weapon: 'homing', weaponReq: 5,
-      desc: '거대 탄두로 진화 · 명중 시 5발 자탄 분열 폭발' },
-    { id: 'evo_nova_frag', name: '연쇄 파편', icon: '💥', weapon: 'shrapnel', weaponReq: 5,
-      desc: '처치 · 보스 5타마다 대형 파편 8발 → 2차 연쇄 분열' },
-    { id: 'evo_omega_chakram', name: '오메가 차크람', icon: '🌀', weapon: 'arc_boomerang', weaponReq: 5,
-      desc: '거대 황금 차크람 3개 투척 · 정점 0.8초 고속 회전 다단 히트' },
-    { id: 'evo_phoenix_wake', name: '피닉스 웨이크', icon: '🐦🔥', weapon: 'trail', weaponReq: 5,
-      desc: '청백 불꽃 장판 20개(화상 2배) · 장판 위 처치/틱 시 회복' },
-    { id: 'evo_cyber_ricochet', name: '팬텀 리코셰', icon: '💿', weapon: 'ricochet_disc', weaponReq: 5,
-      desc: '3발 고속 도탄 원반(7회 도탄 · 도탄당 +12%) · 그레이즈 시 4방향 추가 도탄 폭사!' },
-
-    // --- 🛡️ 이지스 추천 6종 ---
-    { id: 'evo_titan_aegis', name: '타이탄 방벽', icon: '🛡️', weapon: 'aegis_bash', weaponReq: 5,
-      desc: '360° 근접 황금 방패 파동 · 최대 체력 50% 피해 · 기절 · 타격 회복' },
-    { id: 'evo_sawstorm', name: '플라즈마 톱날 폭풍', icon: '⚙️', weapon: 'orbital', weaponReq: 5,
-      desc: '근접 이중 궤도 고속 톱날 8개 · 100% 탄환 분쇄 · 고화력 연타' },
-    { id: 'evo_moonblade', name: '월광 진공참', icon: '🌙', weapon: 'katana', weaponReq: 5,
-      desc: '360° 이중 월광참 + 4방향 짧은 관통 월광 검기 · 🎯 표식' },
-    { id: 'evo_mjolnir', name: '묠니르 스매시', icon: '⚡', weapon: 'hammer', weaponReq: 5,
-      desc: '3갈래 지진 균열 + 경로 3낙뢰 · 보스·실드 1.4배' },
-    { id: 'evo_voltrunner', name: '볼트 러너', icon: '🌩️', weapon: 'coil', weaponReq: 5,
-      desc: '근접 상시 전격 오라 + 8연쇄 낙뢰 · 방전 시 이속 버프' },
-    { id: 'evo_inferno', name: '인페르노 브레스', icon: '🐉', weapon: 'flamer', weaponReq: 5,
-      desc: '양방향 고온 푸른 플라즈마 · 화상 2배 · 피격·실드 방어 시 360° 화염 반사 폭풍!' },
-
-    // --- 🌩️ 아크 메이지 추천 6종 ---
-    { id: 'evo_tempest', name: '테슬라 템페스트', icon: '🌩️', weapon: 'chain', weaponReq: 5,
-      desc: '10연쇄 초광역 번개 폭풍 · ⚡ 확정 감전' },
-    { id: 'evo_storm_judgment', name: '폭풍 심판', icon: '🌩️', weapon: 'thunder', weaponReq: 5,
-      desc: '5발 동시 낙뢰 강타 · 상태이상 적 타격 시 3연쇄 방전' },
-    { id: 'evo_absolute_zero', name: '절대영도', icon: '🧊', weapon: 'frost', weaponReq: 5,
-      desc: '전방위 2중 냉기 파동 · 70% 감속 + 확률 기절 파쇄' },
-    { id: 'evo_hellfire', name: '지옥불 역병지대', icon: '🌋', weapon: 'hazard', weaponReq: 5,
-      desc: '초대형 용암 역병지대 · 🔥 화상 + ☠️ 중독 동시 폭격' },
-    { id: 'evo_armageddon', name: '아마겟돈 폴', icon: '☄️', weapon: 'meteor_strike', weaponReq: 5,
-      desc: '초대형 유성 4발 + 용암 장판 · 화상 2배 · 착탄 적 타 원소 즉시 연쇄 기폭!' },
-    { id: 'evo_singularity', name: '초거대 특이점', icon: '🕳️', weapon: 'blackhole', weaponReq: 5,
-      desc: '초대형 흡인 블랙홀 · 종료 시 초신성 대폭발' },
-
-    // --- 🤖 오퍼레이터 추천 6종 ---
-    { id: 'evo_swarm', name: '팬텀 드론 편대', icon: '🛸', weapon: 'drone', weaponReq: 5,
-      desc: '정예 드론 5기 편대 · 고속 연사 + 유도탄 지원' },
-    { id: 'evo_railgun_turret', name: '오토 레일포대', icon: '🏰', weapon: 'turret', weaponReq: 5,
-      desc: '레이저·유도탄 동시 사격 중화기 포대 (최대 4기)' },
-    { id: 'evo_mirror', name: '스킬 미러', icon: '🪞', weapon: 'clone', weaponReq: 5,
-      desc: '분신 3기 고정 · 액티브 스킬 발동 시 분신도 동시 시전' },
-    { id: 'evo_blizzard', name: '블리자드 코어', icon: '💎', weapon: 'wisp', weaponReq: 5,
-      desc: '위습 3기 편대 · 광선 명중 시 연쇄 빙결 파쇄' },
-    { id: 'evo_fortress', name: '테슬라 요새', icon: '🏰', weapon: 'pylon', weaponReq: 5,
-      desc: '파일런 4기 전격선 2.2배 · 파일런 주변 150px 적·탄환 감속 중력 진지 전개!' },
-    { id: 'evo_hyper_sentinel', name: '하이퍼 세라핌', icon: '🌟', weapon: 'over_sentinel', weaponReq: 5,
-      desc: '정예 센티널 3기 편대 · 피버 중 전장 광역 초전도 낙뢰 지원' },
-
-    // --- 🎯 데드아이 추천 6종 ---
-    { id: 'evo_rail_cannon', name: '오메가 레일캐논', icon: '☄️', weapon: 'rail_sniper', weaponReq: 5,
-      desc: '100% 확정 치명타 전장 관통 레일 빔 · 처치 시 쿨타임 40% 반환' },
-    { id: 'evo_starlight_bow', name: '스타라이트 볼트', icon: '✨', weapon: 'photon_crossbow', weaponReq: 5,
-      desc: '5연발 고치명 광속 화살 · 표식 적 명중 시 연쇄 천공 폭발 + 관통 광파' },
-    { id: 'evo_hyperbeam', name: '오메가 하이퍼빔', icon: '🌈', weapon: 'laser', weaponReq: 5,
-      desc: '3갈래 초극태 관통 하이퍼빔 · 고치명타 폭격' },
-    { id: 'evo_glacier_lance', name: '글레이셔 배라지', icon: '🔱', weapon: 'icicle', weaponReq: 5,
-      desc: '초고속 3연발 관통 빙창 · 냉기/기절 적 1.8배 + 파편' },
-    { id: 'evo_orbital_judgment', name: '오비탈 저지먼트', icon: '☄️', weapon: 'ion_cannon', weaponReq: 5,
-      desc: '3연속 초대형 궤도 이온 빔 폭격 · 실드 2배 · 착탄 약점 표식(+50%) · 치명타 +45%' },
-    { id: 'evo_death_magnum', name: '데스 마크 매그넘', icon: '🔫', weapon: 'mark_revolver', weaponReq: 5,
-      desc: '보스·표식 우선 6연발 초고속 팬닝 · 표식 적 100% 치명 + 6발째 약점 폭발(보스 1.5배)!' },
-
-    // --- 🩸 크림슨 추천 6종 ---
-    { id: 'evo_blood_reaper', name: '블러드 리퍼', icon: '🦇', weapon: 'lance', weaponReq: 5,
-      desc: 'HP 4% 소모(20% 안전선) · 거대 혈창 5연발 · 잃은 체력 비례 최대 +65% 폭딜 · 저체력 흡혈' },
-    { id: 'evo_crimson_eclipse', name: '크림슨 이클립스', icon: '🌑', weapon: 'blood_scythe', weaponReq: 5,
-      desc: '360° 혈월 이중 낫 참격 + 4방향 짧은 흡혈 검기 · 잃은 체력 비례 최대 +75%' },
-    { id: 'evo_vampire_swarm', name: '뱀파이어 로드 편대', icon: '🧛', weapon: 'crimson_bat', weaponReq: 5,
-      desc: '정예 흡혈 박쥐 6기 편대 · 관통 물어뜯기 · ☠️ 맹독 2중첩 · 저체력 처형 + 상시 흡혈' },
-    { id: 'evo_crimson_chains', name: '선혈 역병 사슬', icon: '⛓️', weapon: 'blood_whip', weaponReq: 5,
-      desc: 'HP 3% 소모(20% 안전선) 4방향 핏빛 사슬 폭풍 · ☠️ 맹독 2중첩 · 잃은 체력 비례 +60% · 처치 회복' },
-    { id: 'evo_crimson_cataclysm', name: '선혈 대재앙', icon: '🫀', weapon: 'blood_nova', weaponReq: 5,
-      desc: 'HP 5% 소모(20% 안전선) 2연속 핏빛 대폭발 · HP 50% 이하 시 반경 +25% & ☠️ 맹독 3중첩!' },
-    { id: 'evo_hemorrhage_domain', name: '선혈 지배 영역', icon: '🩸', weapon: 'blood_spike', weaponReq: 5,
-      desc: '적 발밑 5곳 핏빛 가시 연쇄 분출 + 선혈 잔류 장판 · ☠️ 맹독 2중첩 · 잃은 체력 비례 +65%' }
-  ];
+  const EVOLUTIONS = [];
+  const WEAPON_EVO_BRANCHES = {};
 
   const CURSES = [
     { id: 'curse_blood', name: '피의 계약', icon: '🩸',
@@ -992,7 +909,7 @@ window.GAME_DATA = (() => {
     { id: 'relic_pas_slot', name: '패시브 확장 모듈', icon: '🧩', maxStack: 1,
       desc: '패시브 슬롯 +1 확장 (5→6)' },
     { id: 'relic_evo_catalyst', name: '진화 촉매', icon: '✨', maxStack: 1,
-      desc: '무기 Lv.4 도달 시 즉시 진화 & MAX 완료 (레벨업 1단계 단축)' },
+      desc: '무기 Lv.4 조기 진화(보유 Lv.4 즉시 진화) · 진화 무기 피해 +15%' },
     { id: 'relic_boss_slayer', name: '거신 학살자', icon: '👑', maxStack: 1,
       desc: '보스·엘리트·실드 피해 +38%' },
     { id: 'relic_overdrive', name: '네온 오버드라이브', icon: '🌟', maxStack: 1,
@@ -1054,16 +971,16 @@ window.GAME_DATA = (() => {
   const ENEMIES = {
     basic:    { name: '드론',       r: 10, hp: 26,  spd: 84,  dmg: 10, xp: 6,  color: '#ff3b7f', shape: 'circle' },
     runner:   { name: '러너',       r: 8,  hp: 16,  spd: 146, dmg: 9,  xp: 7,  color: '#ff9f1c', shape: 'triangle' },
-    tank:     { name: '탱커',       r: 16, hp: 105, spd: 56,  dmg: 18, xp: 18, color: '#a855f7', shape: 'square' },
+    tank:     { name: '탱커',       r: 16, hp: 115, spd: 56,  dmg: 18, xp: 18, color: '#a855f7', shape: 'square' },
     shooter:  { name: '슈터',       r: 11, hp: 42,  spd: 72,  dmg: 12, xp: 14, color: '#00f5d4', shape: 'diamond', shootCd: 2.2 },
     splitter: { name: '슬라임',     r: 14, hp: 64,  spd: 68,  dmg: 14, xp: 15, color: '#80ed99', shape: 'hex', splits: 2, splitType: 'mini', splitInvuln: 0.28 },
     mini:     { name: '미니슬라임', r: 7,  hp: 18,  spd: 126, dmg: 8,  xp: 4,  color: '#c7f9cc', shape: 'circle' },
-    elite:    { name: '엘리트',     r: 18, hp: 270, spd: 90,  dmg: 24, xp: 48, color: '#ffd166', shape: 'star', isElite: true, shieldRatio: 0.35 },
+    elite:    { name: '엘리트',     r: 18, hp: 300, spd: 90,  dmg: 24, xp: 48, color: '#ffd166', shape: 'star', isElite: true, shieldRatio: 0.35 },
 
     charger:  { name: '돌진기',     r: 11, hp: 56,  spd: 88,  dmg: 17, xp: 18, color: '#ff595e', shape: 'arrow',  ai: 'charger',  chargeCd: 3.1 },
-    shielder: { name: '실드가디언', r: 15, hp: 92,  spd: 65,  dmg: 18, xp: 26, color: '#38bdf8', shape: 'shield', ai: 'shielder', shieldRatio: 0.90 },
-    barrage:  { name: '탄막포격기', r: 13, hp: 78,  spd: 64,  dmg: 15, xp: 28, color: '#f472b6', shape: 'oct',    ai: 'barrage',  shootCd: 2.5 },
-    hydra:    { name: '군체분열기', r: 17, hp: 150, spd: 62,  dmg: 20, xp: 34, color: '#a3e635', shape: 'hex',    splits: 3, splitType: 'runner', splitInvuln: 0.35 }
+    shielder: { name: '실드가디언', r: 15, hp: 102, spd: 65,  dmg: 18, xp: 26, color: '#38bdf8', shape: 'shield', ai: 'shielder', shieldRatio: 0.90 },
+    barrage:  { name: '탄막포격기', r: 13, hp: 86,  spd: 64,  dmg: 15, xp: 28, color: '#f472b6', shape: 'oct',    ai: 'barrage',  shootCd: 2.5 },
+    hydra:    { name: '군체분열기', r: 17, hp: 168, spd: 62,  dmg: 20, xp: 34, color: '#a3e635', shape: 'hex',    splits: 3, splitType: 'runner', splitInvuln: 0.35 }
   };
 
   const WAVE_EVENTS = [
@@ -1075,17 +992,17 @@ window.GAME_DATA = (() => {
   ];
 
   const BOSSES = [
-    { stage: 10, id: 'sentinel', name: 'OMEGA SENTINEL', r: 30, baseHp: 2500, spd: 92, dmg: 24, color: '#ff2a85',
+    { stage: 10, id: 'sentinel', name: 'OMEGA SENTINEL', r: 30, baseHp: 2700, spd: 92, dmg: 24, color: '#ff2a85',
       patterns: ['ring', 'telegraph_dash', 'aimed'] },
-    { stage: 20, id: 'overlord', name: 'CRIMSON OVERLORD', r: 34, baseHp: 4500, spd: 82, dmg: 28, color: '#f97316',
+    { stage: 20, id: 'overlord', name: 'CRIMSON OVERLORD', r: 34, baseHp: 5200, spd: 82, dmg: 28, color: '#f97316',
       patterns: ['spiral', 'summon', 'ring'] },
-    { stage: 30, id: 'fortress', name: 'AEGIS FORTRESS', r: 36, baseHp: 7250, spd: 70, dmg: 30, color: '#38bdf8',
+    { stage: 30, id: 'fortress', name: 'AEGIS FORTRESS', r: 36, baseHp: 8600, spd: 70, dmg: 30, color: '#38bdf8',
       shieldRatio: 0.45, shieldRegenRatio: 0.20, maxShieldRegens: 2, hasSatellites: true, patterns: ['shield_regen', 'ring', 'aimed'] },
-    { stage: 40, id: 'stalker', name: 'PHANTOM STALKER', r: 28, baseHp: 10250, spd: 108, dmg: 32, color: '#a855f7',
+    { stage: 40, id: 'stalker', name: 'PHANTOM STALKER', r: 28, baseHp: 12400, spd: 108, dmg: 32, color: '#a855f7',
       patterns: ['blink', 'decoy', 'sniper_beam'] },
-    { stage: 50, id: 'architect', name: 'VOID ARCHITECT', r: 34, baseHp: 14000, spd: 88, dmg: 35, color: '#e879f9',
+    { stage: 50, id: 'architect', name: 'VOID ARCHITECT', r: 34, baseHp: 17200, spd: 88, dmg: 35, color: '#e879f9',
       patterns: ['void_well', 'meteor_zone', 'spiral'] },
-    { stage: 60, id: 'eclipse', name: 'ECLIPSE CORE', r: 40, baseHp: 16900, spd: 94, dmg: 38, color: '#ffd166',
+    { stage: 60, id: 'eclipse', name: 'ECLIPSE CORE', r: 40, baseHp: 21500, spd: 94, dmg: 38, color: '#ffd166',
       isFinal: true, maxPhase: 2, shieldRatio: 0.30,
       phaseHpMults: [1.0, 1.25],
       phaseShieldRatios: [0.30, 0.30],
@@ -1094,13 +1011,13 @@ window.GAME_DATA = (() => {
       phase2Patterns: ['rot_laser', 'meteor_zone', 'spiral', 'telegraph_dash'] }
   ];
 
-  // v6.991 무한모드 80스테이지 히든 최종 보스 (진짜 3페이즈)
+  // v7.0 무한모드 80스테이지 히든 최종 보스 (진짜 3페이즈)
   const HIDDEN_BOSS = {
     stage: 80,
     id: 'omega_zero',
     name: 'OMEGA ZERO // SINGULARITY',
     r: 44,
-    baseHp: 27500,
+    baseHp: 35000,
     spd: 98,
     dmg: 44,
     color: '#c084fc',
@@ -1122,7 +1039,7 @@ window.GAME_DATA = (() => {
   const SKIN_MAP = Object.fromEntries(SKINS.map(s => [s.id, s]));
   const SKILL_MAP = Object.fromEntries(ACTIVE_SKILLS.map(s => [s.id, s]));
   const UPGRADE_MAP = Object.fromEntries(UPGRADES.map(u => [u.id, u]));
-  const EVO_MAP = Object.fromEntries(EVOLUTIONS.map(e => [e.id, e]));
+  const EVO_MAP = {};
   const CURSE_MAP = Object.fromEntries(CURSES.map(c => [c.id, c]));
   const RELIC_MAP = Object.fromEntries(RELICS.map(r => [r.id, r]));
   const REACTION_MAP = Object.fromEntries(REACTIONS.map(r => [r.id, r]));
@@ -1149,11 +1066,11 @@ window.GAME_DATA = (() => {
       'pulse', 'minigun', 'homing', 'cluster', 'shrapnel', 'drone',
       'lance', 'icicle', 'plague_needle', 'turret',
       'boomerang', 'rail', 'katana_wave', 'photon_arrow', 'blood_wave',
-      'ricochet', 'revolver'
+      'ricochet', 'revolver', 'flux_split', 'solar_javelin', 'soul_scythe', 'reflected'
     ],
     ebColors: ['#ff2a85', '#ff3b6b', '#f472b6', '#fb7185', '#f97316', '#c084fc', '#ffd166', '#ff4d8d', '#00f5d4', '#38bdf8'],
-    zoneTypes: ['hellfire', 'napalm', 'poison', 'hazard', 'fire_trail', 'phoenix_wake', 'venom_pool', 'blackhole', 'blood_pool'],
-    summonTypes: ['drone', 'wisp', 'turret', 'pylon', 'clone', 'orbital', 'sentinel', 'bat'],
+    zoneTypes: ['hellfire', 'napalm', 'poison', 'hazard', 'fire_trail', 'phoenix_wake', 'venom_pool', 'blackhole', 'blood_pool', 'thunder_anvil', 'storm_cloud', 'permafrost', 'blight_cloud', 'slag_mine', 'twin_quasar', 'ignition_trail'],
+    summonTypes: ['drone', 'wisp', 'turret', 'pylon', 'clone', 'orbital', 'sentinel', 'bat', 'behemoth', 'beacon', 'decoy'],
     fieldObjTypes: ['supply_pod', 'red_altar'],
     pickupTypes: ['heal', 'magnet'],
     hazardTypes: ['meteor', 'sniper', 'void_well', 'rot_laser', 'volt_strike', 'toxic_mist', 'grav_ripple']
@@ -1186,30 +1103,118 @@ window.GAME_DATA = (() => {
   }
 
   function getEvolutionPartnerLabel(upgradeId) {
-    const matches = EVOLUTIONS.filter(e => e.weapon === upgradeId);
-    if (!matches.length) return '';
-    return matches.map(e => `★ Lv.${e.weaponReq || 5} 도달 시 자동 진화`).join(' / ');
+    const branches = WEAPON_EVO_BRANCHES[upgradeId];
+    if (!branches || !branches.length) return '';
+    return `★ Lv.${branches[0].weaponReq || 5} 도달 시 A/B 2택 진화`;
   }
 
   function getEvolutionHint(upgradeId, discoveredEvos = {}, ownedUpgrades = null, evoDiscount = 0) {
-    const matches = EVOLUTIONS.filter(e => e.weapon === upgradeId);
-    if (!matches.length) return '';
+    const branches = WEAPON_EVO_BRANCHES[upgradeId];
+    if (!branches || !branches.length) return '';
     const disc = evoDiscount || 0;
-    return matches.map(e => {
-      const resultName = discoveredEvos[e.id] ? e.name : '???';
-      const req = Math.max(1, (e.weaponReq || 5) - disc);
-      const curLv = ownedUpgrades ? (ownedUpgrades[upgradeId] || 0) : 0;
-      if (ownedUpgrades) {
-        if (curLv + 1 >= req) return `⚡ 선택 시 ★ ${resultName} 즉시 진화!`;
-        return '';
-      }
-      return `★ ${resultName} · Lv.${req} 도달 시 즉시 진화`;
-    }).filter(Boolean).join(' / ');
+    const req = Math.max(1, (branches[0].weaponReq || 5) - disc);
+    const curLv = ownedUpgrades ? (ownedUpgrades[upgradeId] || 0) : 0;
+    const names = branches.map(e => (discoveredEvos[e.id] ? `${e.icon} ${e.name}` : '???')).join(' / ');
+    if (ownedUpgrades) {
+      if (curLv + 1 >= req) return `⚡ 선택 시 A/B 2택 진화 (${names})`;
+      return '';
+    }
+    return `★ A/B 2택 진화 (${names}) · Lv.${req}`;
   }
 
   function isEvolutionPartnerForOwned() {
     return false;
   }
+
+  function getWeaponEvoBranches(weaponId) {
+    return WEAPON_EVO_BRANCHES[weaponId] || [];
+  }
+
+  function getActiveWeaponEvo(evolutionsObj, weaponId) {
+    if (!evolutionsObj || !weaponId) return null;
+    const branches = WEAPON_EVO_BRANCHES[weaponId];
+    if (!branches) return null;
+    for (let i = 0; i < branches.length; i++) {
+      if (evolutionsObj[branches[i].id]) return branches[i];
+    }
+    return null;
+  }
+
+  function hasWeaponEvolved(evolutionsObj, weaponId) {
+    return !!getActiveWeaponEvo(evolutionsObj, weaponId);
+  }
+
+  // v7.0 브로테이토 방식 무기 태그 세트 보너스 (구간 대체 · 합연산)
+  const TAG_SET_BONUSES = {
+    roles: {
+      melee: {
+        id: 'melee', icon: '⚔️', name: '근접', color: '#38bdf8',
+        tiers: [
+          { count: 2, label: '최대 HP +20 · 넉백 +15%', effects: { maxHpAdd: 20, meleeKnockAdd: 0.15 } },
+          { count: 4, label: '받피감 +10% · 넉백 +25% · 근접 피해 +12%', effects: { armorDrAdd: 0.10, meleeKnockAdd: 0.25, meleeDmgAdd: 0.12 } }
+        ]
+      },
+      projectile: {
+        id: 'projectile', icon: '🎯', name: '투사체', color: '#f472b6',
+        tiers: [
+          { count: 2, label: '투사체 속도 +15% · 치명타 +4%', effects: { projSpeedAdd: 0.15, critChanceAdd: 0.04 } },
+          { count: 4, label: '관통 +1 · 치명타 +8% · 투사체 피해 +10%', effects: { projPierceAdd: 1, critChanceAdd: 0.08, projDmgAdd: 0.10 } }
+        ]
+      },
+      aoe: {
+        id: 'aoe', icon: '💥', name: '범위', color: '#fb923c',
+        tiers: [
+          { count: 2, label: '공격 범위 +10%', effects: { areaAdd: 0.10 } },
+          { count: 4, label: '공격 범위 +20% · 쿨타임 -6%', effects: { areaAdd: 0.20, cdrAdd: 0.06 } }
+        ]
+      },
+      summon: {
+        id: 'summon', icon: '🤖', name: '소환', color: '#c084fc',
+        tiers: [
+          { count: 2, label: '소환 공속 +10%', effects: { summonRateAdd: 0.10 } },
+          { count: 4, label: '소환 공속 +20% · 지속시간 +20%', effects: { summonRateAdd: 0.20, summonDurAdd: 0.20 } }
+        ]
+      }
+    },
+    elements: {
+      fire: {
+        id: 'fire', icon: '🔥', name: '화염', color: '#fb923c',
+        tiers: [
+          { count: 2, label: '화상 피해 +20%', effects: { burnDmgAdd: 0.20 } },
+          { count: 3, label: '화상 피해 +40% · 화상 지속 +30%', effects: { burnDmgAdd: 0.40, burnDurAdd: 0.30 } }
+        ]
+      },
+      ice: {
+        id: 'ice', icon: '❄️', name: '냉기', color: '#38bdf8',
+        tiers: [
+          { count: 2, label: '냉기 감속 +8%', effects: { slowBonusAdd: 0.08 } },
+          { count: 3, label: '냉기 감속 +15% · 빙결·기절 적 치명타 +15%', effects: { slowBonusAdd: 0.15, iceStunCritAdd: 0.15 } }
+        ]
+      },
+      volt: {
+        id: 'volt', icon: '⚡', name: '전격', color: '#fde047',
+        tiers: [
+          { count: 2, label: '감전 지속 +25%', effects: { shockDurAdd: 0.25 } },
+          { count: 3, label: '감전 적 받는 피해 +12% · 전격 쿨 -8%', effects: { shockVulnAdd: 0.12, voltCdrAdd: 0.08 } }
+        ]
+      },
+      poison: {
+        id: 'poison', icon: '☠️', name: '독', color: '#a3e635',
+        tiers: [
+          { count: 2, label: '맹독 최대 중첩 +1', effects: { poisonMaxStacksAdd: 1 } },
+          { count: 3, label: '맹독 최대 중첩 +2 · 중독 처치 시 전파', effects: { poisonMaxStacksAdd: 2, poisonSpreadOnKill: true } }
+        ]
+      }
+    },
+    fusion: {
+      id: 'fusion', icon: '⚗️', name: '원소 융합', color: '#e879f9',
+      tiers: [
+        { count: 2, label: '원소 반응 피해 +15%', effects: { reactionDmgAdd: 0.15 } },
+        { count: 3, label: '원소 반응 피해 +30% · 반응 범위 +15%', effects: { reactionDmgAdd: 0.30, reactionAreaAdd: 0.15 } },
+        { count: 4, label: '원소 반응 피해 +45% · 반응 범위 +20% · 내부 쿨 -25%', effects: { reactionDmgAdd: 0.45, reactionAreaAdd: 0.20, reactionIcdMult: 0.75 } }
+      ]
+    }
+  };
 
   return {
     CONFIG,
@@ -1235,6 +1240,11 @@ window.GAME_DATA = (() => {
     REACTION_MAP,
     EVOLUTIONS,
     EVO_MAP,
+    WEAPON_EVO_BRANCHES,
+    getWeaponEvoBranches,
+    getActiveWeaponEvo,
+    hasWeaponEvolved,
+    TAG_SET_BONUSES,
     CURSES,
     CURSE_MAP,
     RELICS,
