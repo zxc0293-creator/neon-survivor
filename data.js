@@ -1,5 +1,5 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.9991 - Master Data Table (data.js)
+   NEON CORE SURVIVOR v6.9992 - Master Data Table (data.js)
    무기 Lv.5 자동 진화(진화 촉매 시 Lv.4 즉시 MAX) · 자유 패시브 /
    6인 파일럿 × 6슬롯 (36무기·36패시브·36진화)
    ========================================================= */
@@ -242,7 +242,7 @@ window.GAME_DATA = (() => {
   ];
 
   // =========================================================
-  // 1-2. 플레이어 외형 스킨 8종 (기본 메카 + 픽셀 스프라이트 7종 · 전원 즉시 선택 가능)
+  // 1-2. 플레이어 외형 스킨 12종 (기본 메카 + 픽셀 스프라이트 11종 · 전원 즉시 선택 가능)
   // =========================================================
   const SKINS = [
     {
@@ -322,6 +322,46 @@ window.GAME_DATA = (() => {
       rows: 4,
       drawSize: 36,
       accent: '#ec4899'
+    },
+    {
+      id: 'harang',
+      name: '하랑이',
+      sub: '포근한 화이트 댕댕이',
+      src: 'assets/skins/harang.png',
+      cols: 4,
+      rows: 4,
+      drawSize: 34,
+      accent: '#fde68a'
+    },
+    {
+      id: 'poebe',
+      name: '포이베',
+      sub: '블루멀 장난꾸러기',
+      src: 'assets/skins/poebe.png',
+      cols: 4,
+      rows: 4,
+      drawSize: 34,
+      accent: '#60a5fa'
+    },
+    {
+      id: 'lea',
+      name: '레아',
+      sub: '초롱초롱 갈색 태비냥',
+      src: 'assets/skins/lea.png',
+      cols: 4,
+      rows: 4,
+      drawSize: 34,
+      accent: '#d97706'
+    },
+    {
+      id: 'hinari',
+      name: '희나리',
+      sub: '블랙탄 롱바디 닥스훈트',
+      src: 'assets/skins/hinari.png',
+      cols: 4,
+      rows: 4,
+      drawSize: 34,
+      accent: '#f97316'
     }
   ];
 
