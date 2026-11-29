@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.70 - Visual Polish & Co-op Engine (engine.js)
-   5+5 슬롯 / 무기 31종·패시브 32종 전체 기본 해금 & 드롭 풀 관리 /
-   올 진화 31종·스킨 5종 전용 연출 / 3인 협동 & 모바일 PWA
+   NEON CORE SURVIVOR v6.80 - Visual Polish & Co-op Engine (engine.js)
+   5+5 슬롯 / 12분 60스테이지 템포 / 근접 전면 리워크 /
+   영구 강화 10종(최대 Lv.30) / 전방 회피 원거리 스폰 / 3인 협동
    ========================================================= */
 
 (() => {
@@ -12,7 +12,7 @@
     UPGRADES, UPGRADE_MAP, REACTIONS,
     EVOLUTIONS, EVO_MAP, CURSES, CURSE_MAP,
     RELICS, RELIC_MAP, GOLDEN_SUPPLY_RELIC,
-    MAX_LEVEL_BONUSES, SHOP_TIERS, SHOP_GROUPS, LEGACY_UNLOCK_COSTS, META_UPGRADES,
+    MAX_LEVEL_BONUSES, SHOP_TIERS, SHOP_GROUPS, LEGACY_UNLOCK_COSTS, LEGACY_META_COSTS_V67, META_UPGRADES,
     ENEMIES, WAVE_EVENTS, BOSSES, NET_TABLES,
     getSourceTags, getDamageSourceLabel, getEvolutionHint,
     getEvolutionPartnerLabel, isEvolutionPartnerForOwned
@@ -256,6 +256,7 @@
       hardUnlocked: false,
       boss30Cleared: false,
       v67UnlockRefunded: true,
+      v68MetaRefunded: true,
       discoveredEvos: {},
       unlockedUpgrades: createDefaultUnlockedUpgrades(),
       disabledUpgrades: {},
@@ -269,6 +270,7 @@
   }
 
   let v67RefundNotice = 0;
+  let v68MetaRefundNotice = 0;
 
   function loadSave() {
     try {
@@ -291,6 +293,22 @@
         }
       }
       if (refundedCores > 0) v67RefundNotice = refundedCores;
+
+      // v6.80: 영구 강화 30레벨 개편 — 구버전 영구 강화 투자 코어 1회 자동 전액 환불 & 초기화
+      let refundedMetaCores = 0;
+      let nextMetaUpgrades = parsed.metaUpgrades && typeof parsed.metaUpgrades === 'object' ? { ...parsed.metaUpgrades } : {};
+      if (!parsed.v68MetaRefunded) {
+        if (parsed.metaUpgrades && typeof parsed.metaUpgrades === 'object' && LEGACY_META_COSTS_V67) {
+          for (const [mid, lv] of Object.entries(parsed.metaUpgrades)) {
+            const table = LEGACY_META_COSTS_V67[mid];
+            if (!table || !lv) continue;
+            const capped = Math.min(lv, table.length);
+            for (let i = 0; i < capped; i++) refundedMetaCores += table[i] || 0;
+          }
+        }
+        nextMetaUpgrades = {};
+        if (refundedMetaCores > 0) v68MetaRefundNotice = refundedMetaCores;
+      }
 
       const mergedUnlocked = createDefaultUnlockedUpgrades();
 
@@ -321,10 +339,11 @@
       const nextSave = {
         ...base,
         ...parsed,
-        cores: (parsed.cores || 0) + refundedCores,
+        cores: (parsed.cores || 0) + refundedCores + refundedMetaCores,
         v67UnlockRefunded: true,
+        v68MetaRefunded: true,
         unlockedChars: { runner: true, ...(parsed.unlockedChars || {}) },
-        metaUpgrades: parsed.metaUpgrades || {},
+        metaUpgrades: nextMetaUpgrades,
         clearedChars: parsed.clearedChars || {},
         boss30Cleared,
         discoveredEvos: cleanEvos,
@@ -334,7 +353,7 @@
         equippedSkills: eq.slice(0, CONFIG.ACTIVE_SKILL_SLOTS),
         ambientEnabled: parsed.ambientEnabled !== false
       };
-      if (refundedCores > 0 || !parsed.v67UnlockRefunded) {
+      if (refundedCores > 0 || !parsed.v67UnlockRefunded || refundedMetaCores > 0 || !parsed.v68MetaRefunded) {
         try { localStorage.setItem(SAVE_KEY, JSON.stringify(nextSave)); } catch { /* ignore */ }
       }
       return nextSave;
@@ -417,7 +436,7 @@
 
   function calcTotalRunCores(st) {
     const diff = DIFFICULTIES[st.diffId] || DIFFICULTIES.normal;
-    const metaMult = 1 + (saveData.metaUpgrades.meta_core || 0) * 0.15;
+    const metaMult = 1 + (saveData.metaUpgrades.meta_core || 0) * 0.03;
     const biomeBonus = st.biome && st.biome.gimmick === 'gravity_pulse' ? 1.20 : 1.0;
     const raw = Math.floor(st.kills * 0.22)
       + (st.stage - 1) * 3
@@ -712,23 +731,53 @@
     }
 
     if (shopTab === 'stats') {
-      if (ui.shopDesc) ui.shopDesc.textContent = '런마다 모은 네온 코어로 모든 캐릭터의 기초 성능을 영구 강화합니다.';
+      if (ui.shopDesc) {
+        ui.shopDesc.textContent = v68MetaRefundNotice > 0
+          ? `v6.80 영구 강화 30레벨 개편! 기존 투자 코어 💠 +${v68MetaRefundNotice.toLocaleString()} 자동 환불 완료 — 원하는 스탯에 자유롭게 재투자하세요.`
+          : '런마다 모은 네온 코어로 모든 캐릭터의 기초 성능을 최대 Lv.30까지 영구 강화합니다.';
+      }
       if (ui.shopSubBar) ui.shopSubBar.classList.add('hidden');
       if (ui.btnShopReset) ui.btnShopReset.classList.remove('hidden');
       ui.shopGrid.className = 'shop-grid';
       ui.shopGrid.innerHTML = '';
+
+      const fmtMetaVal = (m, level) => {
+        if (!m.perLv) return '';
+        const raw = Math.round(m.perLv * level * 10) / 10;
+        const sign = m.id === 'meta_armor' ? '-' : '+';
+        const valStr = Number.isInteger(raw) ? String(raw) : raw.toFixed(1);
+        return `${sign}${valStr}${m.unit || ''}`;
+      };
 
       for (const m of META_UPGRADES) {
         const lv = saveData.metaUpgrades[m.id] || 0;
         const isMax = lv >= m.maxLv;
         const cost = isMax ? 0 : m.costs[lv];
         const canBuy = !isMax && saveData.cores >= cost;
-        let segHtml = '<div class="shop-lv-pips">';
-        for (let i = 0; i < m.maxLv; i++) {
-          const cls = i < lv ? (isMax ? 'maxed' : 'filled') : '';
-          segHtml += `<span class="shop-lv-seg ${cls}"></span>`;
+
+        let progHtml = '';
+        if (m.maxLv > 10) {
+          const pct = Math.round((lv / m.maxLv) * 100);
+          progHtml = `
+            <div class="shop-lv-bar">
+              <div class="shop-lv-bar-fill ${isMax ? 'maxed' : ''}" style="width:${pct}%"></div>
+            </div>
+          `;
+        } else {
+          let segHtml = '<div class="shop-lv-pips">';
+          for (let i = 0; i < m.maxLv; i++) {
+            const cls = i < lv ? (isMax ? 'maxed' : 'filled') : '';
+            segHtml += `<span class="shop-lv-seg ${cls}"></span>`;
+          }
+          segHtml += '</div>';
+          progHtml = segHtml;
         }
-        segHtml += '</div>';
+
+        const summaryHtml = m.perLv
+          ? `<div class="shop-lv-summary">${isMax
+              ? `누적 <strong>${fmtMetaVal(m, lv)}</strong> (MAX)`
+              : `현재 <strong>${fmtMetaVal(m, lv)}</strong> → 다음 <span class="shop-lv-next">${fmtMetaVal(m, lv + 1)}</span>`}</div>`
+          : '';
 
         const el = document.createElement('div');
         el.className = 'shop-item';
@@ -738,11 +787,12 @@
               <span class="shop-item-name">${m.icon} ${m.name}</span>
               <span class="shop-item-lv">Lv.${lv} / ${m.maxLv}</span>
             </div>
-            ${segHtml}
+            ${progHtml}
+            ${summaryHtml}
             <div class="shop-item-desc">${m.desc}</div>
           </div>
           <button class="shop-buy-btn ${isMax ? 'maxed' : ''}" ${isMax || !canBuy ? 'disabled' : ''}>
-            ${isMax ? 'MAX 완료' : `💠 ${cost} 코어로 강화`}
+            ${isMax ? 'MAX 완료' : `💠 ${cost.toLocaleString()} 코어로 강화`}
           </button>
         `;
 
@@ -1016,6 +1066,8 @@
       sosPingTimer: 0,
       sosCd: 0,
       skillSpeedTimer: 0,
+      coilSpeedTimer: 0,
+      bashGuardTimer: 0,
       skillDashTimer: 0,
       plagueLeechTimer: 0,
       eliminated: false,
@@ -2794,14 +2846,67 @@
   // =========================================================
   // 지수 스폰 · 웨이브 · 6보스 · 필드 포드/제단 · 바이옴 기믹
   // =========================================================
-  function pickSpawnPos(minDist = 410, maxDist = 640) {
+  function pickSpawnPos(minDist = 580, maxDist = 860, opts = {}) {
     const alive = Combat.getAlivePlayers(state);
     const p = alive.length > 0 ? alive[Math.floor(Math.random() * alive.length)] : getLocalPlayer(state);
-    const angle = Math.random() * Math.PI * 2;
-    const dist = minDist + Math.random() * (maxDist - minDist);
-    return {
-      x: clamp(p.x + Math.cos(angle) * dist, 42, CONFIG.WORLD_SIZE - 42),
-      y: clamp(p.y + Math.sin(angle) * dist, 42, CONFIG.WORLD_SIZE - 42)
+    const allowFront = !!(opts && opts.allowFront);
+
+    let effMin = minDist;
+    let effMax = maxDist;
+    if (!allowFront && state && state.camera && state.camera.zoom > 0) {
+      const halfW = (state.camera.w / state.camera.zoom) * 0.5;
+      const halfH = (state.camera.h / state.camera.zoom) * 0.5;
+      const viewDiag = Math.hypot(halfW, halfH);
+      effMin = Math.max(minDist, Math.min(720, Math.round(viewDiag * 0.82)));
+      effMax = Math.max(maxDist, effMin + 240);
+    }
+
+    const speed = Math.hypot(p.vx || 0, p.vy || 0);
+    const avoidFront = !allowFront && speed > 18;
+    const moveAngle = avoidFront ? Math.atan2(p.vy, p.vx) : 0;
+    const FRONT_EXCLUDE_HALF = (55 * Math.PI) / 180; // 전방 ±55° (총 110°) 스폰 제외
+    const arcSpan = Math.PI * 2 - FRONT_EXCLUDE_HALF * 2;
+    const safeMinTarget = Math.min(effMin * 0.85, 510);
+    const safeMinOther = 420;
+
+    let bestPos = null;
+    let bestScore = -1;
+
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const angle = avoidFront
+        ? (moveAngle + FRONT_EXCLUDE_HALF + Math.random() * arcSpan)
+        : (Math.random() * Math.PI * 2);
+      const dist = effMin + Math.random() * (effMax - effMin);
+      const cx = clamp(p.x + Math.cos(angle) * dist, 42, CONFIG.WORLD_SIZE - 42);
+      const cy = clamp(p.y + Math.sin(angle) * dist, 42, CONFIG.WORLD_SIZE - 42);
+
+      // 모든 생존 플레이어와의 최소 거리 및 경계 클램프 후 전방 침범 검증
+      let minPlayerD = Infinity;
+      let valid = true;
+      for (let i = 0; i < alive.length; i++) {
+        const pl = alive[i];
+        const d = Math.hypot(cx - pl.x, cy - pl.y);
+        if (d < minPlayerD) minPlayerD = d;
+        const reqD = pl === p ? safeMinTarget : safeMinOther;
+        if (d < reqD) valid = false;
+      }
+      if (valid && avoidFront) {
+        let diff = Math.atan2(cy - p.y, cx - p.x) - moveAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) < FRONT_EXCLUDE_HALF * 0.85) valid = false;
+      }
+
+      if (valid) return { x: cx, y: cy };
+      if (minPlayerD > bestScore) {
+        bestScore = minPlayerD;
+        bestPos = { x: cx, y: cy };
+      }
+    }
+
+    return bestPos || {
+      x: clamp(p.x - (p.facingX || 1) * effMin, 42, CONFIG.WORLD_SIZE - 42),
+      y: clamp(p.y - (p.facingY || 0) * effMin, 42, CONFIG.WORLD_SIZE - 42)
     };
   }
 
@@ -2824,7 +2929,7 @@
       r: def.r, hp, maxHp: hp, shield, maxShield: shield,
       spd: def.spd * scale.spdMult * worldMods.enemySpdMult,
       dmg: Math.round(def.dmg * scale.dmgMult * worldMods.enemyDmgMult),
-      xp: def.xp + Math.floor(state.stage * 0.42),
+      xp: Math.round(def.xp * 1.05) + Math.floor(state.stage * 0.45),
       color: def.color, shape: def.shape, ai: def.ai || null,
       isElite: !!def.isElite,
       shootCd: def.shootCd ? def.shootCd * (0.65 + Math.random() * 0.6) : 0,
@@ -2874,7 +2979,7 @@
   function spawnFieldObject() {
     if (state.fieldObjects.length >= 2) return;
     const isAltar = state.stage >= 5 && Math.random() < 0.36;
-    const pos = pickSpawnPos(440, 680);
+    const pos = pickSpawnPos(440, 680, { allowFront: true });
     state.fieldObjects.push({
       type: isAltar ? 'red_altar' : 'supply_pod',
       x: pos.x, y: pos.y,
@@ -3075,28 +3180,35 @@
     const count = ev.count + Math.floor(state.stage / 15) * 2;
 
     if (ev.pattern === 'ring') {
+      const moving = Math.hypot(p.vx || 0, p.vy || 0) > 18;
+      const moveA = moving ? Math.atan2(p.vy, p.vx) : 0;
+      const frontGap = (40 * Math.PI) / 180; // 이동 전방 ±40° 탈출구 개방
+      const span = moving ? (Math.PI * 2 - frontGap * 2) : Math.PI * 2;
       for (let i = 0; i < count; i++) {
-        const a = (Math.PI * 2 * i) / count;
-        const r = 450 + (i % 2) * 35;
+        const frac = moving ? (count > 1 ? i / (count - 1) : 0.5) : (i / count);
+        const a = moving ? (moveA + frontGap + frac * span) : (frac * Math.PI * 2);
+        const r = 640 + (i % 2) * 40;
         spawnEnemy(ev.enemyType, {
           x: clamp(p.x + Math.cos(a) * r, 36, CONFIG.WORLD_SIZE - 36),
           y: clamp(p.y + Math.sin(a) * r, 36, CONFIG.WORLD_SIZE - 36)
         });
       }
     } else if (ev.pattern === 'flank') {
-      const baseA = Math.atan2(p.facingY || 0, p.facingX || 1);
+      const baseA = Math.hypot(p.vx || 0, p.vy || 0) > 18
+        ? Math.atan2(p.vy, p.vx)
+        : Math.atan2(p.facingY || 0, p.facingX || 1);
       for (let i = 0; i < count; i++) {
         const side = i % 2 === 0 ? 1 : -1;
-        const a = baseA + side * (Math.PI * 0.5 + (Math.random() - 0.5) * 0.65);
+        const a = baseA + side * (Math.PI * 0.58 + (Math.random() - 0.5) * 0.55);
         spawnEnemy(ev.enemyType, {
-          x: clamp(p.x + Math.cos(a) * 470, 36, CONFIG.WORLD_SIZE - 36),
-          y: clamp(p.y + Math.sin(a) * 470, 36, CONFIG.WORLD_SIZE - 36)
+          x: clamp(p.x + Math.cos(a) * 650, 36, CONFIG.WORLD_SIZE - 36),
+          y: clamp(p.y + Math.sin(a) * 650, 36, CONFIG.WORLD_SIZE - 36)
         });
       }
     } else if (ev.pattern === 'squad') {
-      const baseA = Math.random() * Math.PI * 2;
-      const cx = clamp(p.x + Math.cos(baseA) * 460, 80, CONFIG.WORLD_SIZE - 80);
-      const cy = clamp(p.y + Math.sin(baseA) * 460, 80, CONFIG.WORLD_SIZE - 80);
+      const sqPos = pickSpawnPos(600, 740);
+      const cx = clamp(sqPos.x, 80, CONFIG.WORLD_SIZE - 80);
+      const cy = clamp(sqPos.y, 80, CONFIG.WORLD_SIZE - 80);
       for (let i = 0; i < ev.count; i++) {
         const a = (Math.PI * 2 * i) / ev.count;
         spawnEnemy(ev.enemyType, { x: cx + Math.cos(a) * 34, y: cy + Math.sin(a) * 34 });
@@ -3122,10 +3234,10 @@
     if (state.spawnTimer <= 0) {
       const coopSc = getCoopScale(state);
       const worldMods = state.teamWorldMods || state.stats;
-      const baseInterval = Math.max(0.20, 0.90 - state.stage * 0.025);
+      const baseInterval = Math.max(0.24, 0.94 - state.stage * 0.017);
       state.spawnTimer = baseInterval / (worldMods.spawnMult * coopSc.spawnRate);
 
-      const batch = Math.min(6, 1 + Math.floor(state.stage / 6));
+      const batch = Math.min(5, 1 + Math.floor(state.stage / 9));
       for (let i = 0; i < batch; i++) {
         const st = state.stage;
         const roll = Math.random();
@@ -3144,7 +3256,7 @@
 
     state.eliteTimer -= dt;
     if (state.eliteTimer <= 0) {
-      state.eliteTimer = Math.max(10, 20 - state.stage * 0.22);
+      state.eliteTimer = Math.max(12, 22 - state.stage * 0.18);
       spawnEnemy('elite');
     }
 
@@ -3166,7 +3278,7 @@
     const def = BOSSES[idx % BOSSES.length];
     const loopTier = Math.floor(idx / BOSSES.length) + 1;
     const tierSuffix = loopTier > 1 ? ` Mk.${loopTier}` : '';
-    const pos = pickSpawnPos(400, 500);
+    const pos = pickSpawnPos(480, 620, { allowFront: true });
 
     const scale = getTimeScaling(state.elapsed, state.diffId, state.stage);
     const coopSc = getCoopScale(state);
@@ -3387,7 +3499,9 @@
           pl.facingY = dy / len;
         }
 
-        const pMoveSpd = ((pl.stats && pl.stats.moveSpeed) || CONFIG.PLAYER_BASE_SPEED) * ((pl.skillSpeedTimer || 0) > 0 ? 1.35 : 1.0);
+        const pMoveSpd = ((pl.stats && pl.stats.moveSpeed) || CONFIG.PLAYER_BASE_SPEED)
+          * ((pl.skillSpeedTimer || 0) > 0 ? 1.35 : 1.0)
+          * ((pl.coilSpeedTimer || 0) > 0 ? 1.18 : 1.0);
         const targetVx = dx * pMoveSpd * comboSpd * feverSpd;
         const targetVy = dy * pMoveSpd * comboSpd * feverSpd;
 
@@ -5149,7 +5263,7 @@
         if (pOrbs.length > 0 && pl.upgrades && (pl.upgrades.orbital || 0) > 0) {
           const orbLv = pl.upgrades.orbital || 0;
           const isEvo = !!(pl.evolutions && pl.evolutions.evo_sawstorm);
-          const dist1 = (64 + orbLv * 4) * ((pl.stats && pl.stats.areaMult) || 1) * ((pl.stats && pl.stats.meleeAreaMult) || 1);
+          const dist1 = (isEvo ? 96 : (86 + orbLv * 8)) * ((pl.stats && pl.stats.areaMult) || 1) * ((pl.stats && pl.stats.meleeAreaMult) || 1);
           ctx.strokeStyle = isEvo ? 'rgba(255, 209, 102, 0.16)' : 'rgba(0, 240, 255, 0.14)';
           ctx.lineWidth = 1.5;
           ctx.beginPath();
@@ -5157,7 +5271,7 @@
           ctx.stroke();
           if (isEvo) {
             ctx.beginPath();
-            ctx.arc(pl.x, pl.y, 102 * ((pl.stats && pl.stats.areaMult) || 1) * ((pl.stats && pl.stats.meleeAreaMult) || 1), 0, Math.PI * 2);
+            ctx.arc(pl.x, pl.y, 152 * ((pl.stats && pl.stats.areaMult) || 1) * ((pl.stats && pl.stats.meleeAreaMult) || 1), 0, Math.PI * 2);
             ctx.stroke();
           }
         }
@@ -5198,6 +5312,20 @@
         ctx.fill();
         ctx.fillStyle = isIcicle ? '#ffffff' : '#ffe4e6';
         ctx.fillRect(-len * 0.25, -1.6, len * 0.7, 3.2);
+      } else if (b.kind === 'katana_wave') {
+        const ang = Math.atan2(b.vy, b.vx);
+        const rad = Math.max(12, b.r || 16);
+        ctx.translate(b.x, b.y);
+        ctx.rotate(ang);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = b.isEvo ? 7 : 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(-rad * 0.35, 0, rad, -1.05, 1.05);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = b.isEvo ? 2.8 : 2.0;
+        ctx.stroke();
       } else if (b.kind === 'boomerang') {
         ctx.translate(b.x, b.y);
         ctx.rotate(state.elapsed * (b.isEvo ? 18 : 13));

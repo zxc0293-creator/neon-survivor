@@ -1,26 +1,26 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.70 - Master Data Table (data.js)
-   5+5 슬롯 / 10분 60스테이지 템포 / 무기 31종·패시브 32종 전체 기본 해금 /
-   액티브 스킬 6종 / 상점 드롭 풀 관리(ON·OFF) / 올 진화 31종
+   NEON CORE SURVIVOR v6.80 - Master Data Table (data.js)
+   5+5 슬롯 / 12분 60스테이지 템포 / 근접 전면 리워크 /
+   영구 강화 10종(최대 Lv.30) / 상점 드롭 풀 관리 / 올 진화 31종
    ========================================================= */
 
 window.GAME_DATA = (() => {
   const CONFIG = {
     WORLD_SIZE: 3000,
-    STAGE_DURATION: 10,         // 10초마다 스테이지 상승 (9분 50초에 60스테이지 도달)
+    STAGE_DURATION: 12,         // 12초마다 스테이지 상승 (11분 48초에 60스테이지 도달)
     BOSS_INTERVAL: 10,          // 10스테이지마다 보스 출현
     FINAL_STAGE: 60,            // 60스테이지 최종 보스 격파 시 엔딩
     BIOME_STAGES: 12,           // 12스테이지마다 바이옴 전환 (총 5개)
-    BIOME_HP_STEP_MULT: 1.50,   // 새 바이옴 진입 시 잡몹 체력 +50% 계단식 점프
-    WAVE_EVENT_INTERVAL: 32,    // 32초마다 웨이브 이벤트 (10분 템포 보정)
-    FIELD_OBJECT_INTERVAL: 36,  // 36초마다 보급 포드 / 붉은 제단 출현
+    BIOME_HP_STEP_MULT: 1.35,   // 새 바이옴 진입 시 잡몹 체력 +35% 계단식 점프
+    WAVE_EVENT_INTERVAL: 38,    // 38초마다 웨이브 이벤트 (12분 템포 보정)
+    FIELD_OBJECT_INTERVAL: 42,  // 42초마다 보급 포드 / 붉은 제단 출현
     BOSS_TARGET_FIGHT_SEC: 28,  // 평균 DPS 연동 보스 체력 기준(초)
     BOSS_DPS_WEIGHT: 0.68,      // 광역 평균 DPS -> 1:1 보스 환산 감쇠 계수
     BOSS_HP_CAP_MULT: 3.4,      // 보스 최대 체력 상한 배수 (baseHp 기준)
     BOSS_SHIELD_REGEN_RATIO: 0.20, // 보스 실드 재생 회복 비율 (20%)
     BOSS_SHIELD_REGEN_MAX: 2,      // 보스 실드 재생 전투당 최대 발동 횟수
     DPS_WINDOW_SEC: 12,
-    GLOBAL_DMG_MULT: 0.80,      // v6.61 전역 최종 피해 보정 (-20%)
+    GLOBAL_DMG_MULT: 0.88,      // v6.80 전역 최종 피해 +10% 버프 (0.80 -> 0.88)
 
     WEAPON_SLOTS_BASE: 5,
     PASSIVE_SLOTS_BASE: 5,
@@ -120,11 +120,11 @@ window.GAME_DATA = (() => {
     const biomeIdx = getBiomeIndexForStage(stage);
     const biomeHpMult = Math.pow(CONFIG.BIOME_HP_STEP_MULT, biomeIdx);
     return {
-      hpMult:     Math.pow(1 + min * 0.62, 1.45) * biomeHpMult * diff.enemyHpMult,
-      bossHpMult: Math.pow(1 + min * 0.72, 1.50) * diff.enemyHpMult,
+      hpMult:     Math.pow(1 + min * 0.46, 1.40) * biomeHpMult * diff.enemyHpMult,
+      bossHpMult: Math.pow(1 + min * 0.56, 1.42) * diff.enemyHpMult,
       biomeHpMult,
-      dmgMult:    Math.pow(1 + min * 0.40, 1.30) * diff.enemyDmgMult,
-      spdMult:    Math.min(diffId === 'hard' ? 2.25 : 2.05, Math.pow(1 + min * 0.118, 1.20) * diff.enemySpdMult)
+      dmgMult:    Math.pow(1 + min * 0.32, 1.25) * diff.enemyDmgMult,
+      spdMult:    Math.min(diffId === 'hard' ? 2.15 : 1.95, Math.pow(1 + min * 0.095, 1.18) * diff.enemySpdMult)
     };
   }
 
@@ -155,13 +155,13 @@ window.GAME_DATA = (() => {
     {
       id: 'aegis',
       name: '이지스',
-      role: '근접 · 탱커',
+      role: '근접 · 뱅가드',
       icon: '🛡️',
       color: '#38bdf8',
-      startWeaponLabel: '오비탈 블레이드 Lv.2 (총 없음)',
-      startUpgrades: { orbital: 2 },
-      traitText: '최대 체력 +50 · 방어력 +15% · 이동속도 -4% · 근접 피해 +15% · 범위 +10%',
-      stats: { maxHpAdd: 50, armorDrAdd: 0.15, moveSpeedMult: -0.04, meleeDmgMult: 0.15, areaMult: 0.10 },
+      startWeaponLabel: '이지스 배시 Lv.2 (자동 조준 방패 충격파 · 탄환 패링)',
+      startUpgrades: { aegis_bash: 2 },
+      traitText: '최대 체력 +60 · 방어력 +20% · 이동속도 +8% · 근접 피해 +30% · 근접 범위 +20% · 근접 흡혈',
+      stats: { maxHpAdd: 60, armorDrAdd: 0.20, moveSpeedMult: 0.08, meleeDmgMult: 0.30, meleeAreaMult: 0.20, meleeLeech: 1 },
       unlockedByDefault: false,
       unlockText: '10스테이지 보스 처치',
       unlockCost: 150
@@ -413,25 +413,25 @@ window.GAME_DATA = (() => {
   // 4. 업그레이드 63종 (무기 31종 / 단일 직관 패시브 32종 · 전체 기본 해금)
   // =========================================================
   const UPGRADES = [
-    // --- ⚔️ 근접 무기 (6종) ---
+    // --- ⚔️ 근접 무기 (6종 · v6.80 전면 리워크: 근접 치명+10% · 실드 파괴+30%) ---
     { id: 'orbital', name: '오비탈 블레이드', icon: '🪐', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, tags: ['melee'],
-      desc: '주위를 회전하는 칼날 소환 (레벨당 개수·피해 ↑)' },
+      desc: '넓은 고속 회전 칼날 · Lv.3+ 적 탄환 40% 분쇄 · 강한 넉백' },
     { id: 'katana', name: '네온 카타나', icon: '⚔️', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, tags: ['melee'],
-      desc: '전방 넓은 부채꼴 검기 · 🎯 표식' },
+      desc: '자동 조준 광폭 베기(직격 1.35배) + 관통 검기 파동 · 탄환 베기 · 🎯 표식' },
     { id: 'hammer', name: '썬더 해머', icon: '🔨', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, tags: ['melee', 'aoe', 'volt'],
-      desc: '전방 직선 지진 균열 강타 · 💫 기절 · ⚡ 감전' },
+      desc: '고속 직선 지진 균열 + 끝점 충격파 폭발 · 💫 기절 · ⚡ 감전' },
     { id: 'flamer', name: '플라즈마 화염방사기', icon: '🔥', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, tags: ['melee', 'aoe', 'fire'],
-      desc: '가장 가까운 적 방향 화염 지속 분사 · 🔥 화상' },
+      desc: '광폭 화염 방사 · 탄환 소각 · 화상 적 +35% 추가 피해 · 🔥 화상' },
     { id: 'coil', name: '키네틱 코일', icon: '⚡', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, tags: ['melee', 'aoe', 'volt'],
-      desc: '이동 거리 충전 → 사방 고압 전격 링 · ⚡ 감전' },
+      desc: '이동·시간 충전 → 고압 전격 링 + 1.5초 이속 +18% · ⚡ 감전' },
     { id: 'aegis_bash', name: '이지스 배시', icon: '🛡️', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, tags: ['melee', 'aoe'],
-      desc: '전방 에너지 방패 강타 · 최대 체력 비례 피해 · 강한 넉백' },
+      desc: '자동 조준 방패 충격파 · 체력 비례 피해 · 탄환 패링 + 임시 방벽' },
 
     // --- 🤖 소환 무기 (7종) ---
     { id: 'drone', name: '보조 드론', icon: '🤖', category: 'summon', slotType: 'weapon', maxLv: 5,
@@ -558,7 +558,7 @@ window.GAME_DATA = (() => {
       desc: '투사체 무기 공격력 +18%' },
     { id: 'tag_melee', name: '근접 오버드라이브', icon: '⚔️', category: 'utility', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0, tags: ['melee'],
-      desc: '근접 무기 공격력 +20%' },
+      desc: '근접 공격력 +22% · 근접 범위 +12% · 근접 넉백 +15%' },
     { id: 'tag_aoe', name: '광역 공명기', icon: '💥', category: 'utility', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0, tags: ['aoe'],
       desc: '모든 공격 범위 +18%' },
@@ -714,7 +714,7 @@ window.GAME_DATA = (() => {
     { id: 'evo_cluster', name: '클러스터 미사일', icon: '☄️', weapon: 'homing', weaponReq: 5, passive: 'booster', passiveReq: 3,
       desc: '거대 탄두로 진화 · 명중 시 5발 자탄 분열 폭발' },
     { id: 'evo_sawstorm', name: '플라즈마 톱날 폭풍', icon: '⚙️', weapon: 'orbital', weaponReq: 5, passive: 'armor', passiveReq: 3,
-      desc: '이중 궤도 초고속 톱날 8개 · 적 탄환 분쇄' },
+      desc: '광폭 이중 궤도 초고속 톱날 8개 · 100% 탄환 분쇄 · 고화력 연타' },
     { id: 'evo_tempest', name: '테슬라 템페스트', icon: '🌩️', weapon: 'chain', weaponReq: 5, passive: 'st_shock', passiveReq: 3,
       desc: '10연쇄 초광역 번개 폭풍 · ⚡ 확정 감전' },
     { id: 'evo_hyperbeam', name: '오메가 하이퍼빔', icon: '🌈', weapon: 'laser', weaponReq: 5, passive: 'crit', passiveReq: 3,
@@ -732,13 +732,13 @@ window.GAME_DATA = (() => {
     { id: 'evo_railgun_turret', name: '오토 레일포대', icon: '🏰', weapon: 'turret', weaponReq: 5, passive: 'tag_summon_cmd', passiveReq: 3,
       desc: '레이저·유도탄 동시 사격 중화기 포대 (최대 4기)' },
     { id: 'evo_moonblade', name: '월광 진공참', icon: '🌙', weapon: 'katana', weaponReq: 5, passive: 'tag_melee', passiveReq: 3,
-      desc: '360° 전방위 검기 난무 · 적 탄환 베기 · 🎯 표식' },
+      desc: '360° 이중 월광참 + 4방향 관통 월광 검기 · 탄환 완전 베기 · 🎯 표식' },
     { id: 'evo_mjolnir', name: '묠니르 스매시', icon: '⚡', weapon: 'hammer', weaponReq: 5, passive: 'st_stun', passiveReq: 3,
-      desc: '3갈래 초대형 지진 균열 + 경로 낙뢰 강타' },
+      desc: '고속 3갈래 초대형 지진 균열 + 경로 3낙뢰 · 보스·실드 1.4배' },
     { id: 'evo_inferno', name: '인페르노 브레스', icon: '🐉', weapon: 'flamer', weaponReq: 5, passive: 'tag_elemental', passiveReq: 3,
-      desc: '앞뒤 양방향 푸른 플라즈마 방사 · 화상 피해 2배' },
+      desc: '양방향 초광폭 푸른 플라즈마 · 탄환 소각 · 화상 2배 + 화상 적 +35%' },
     { id: 'evo_voltrunner', name: '볼트 러너', icon: '🌩️', weapon: 'coil', weaponReq: 5, passive: 'shield', passiveReq: 3,
-      desc: '상시 전격 오라 + 충전 시 화면 전체 연쇄 낙뢰' },
+      desc: '광역 상시 전격 오라 + 15연쇄 낙뢰 + 방전 시 탄환 소거 · 이속 버프' },
     { id: 'evo_venom_swarm', name: '베놈 스웜', icon: '🦂', weapon: 'spider', weaponReq: 5, passive: 'st_poison', passiveReq: 3,
       desc: '여왕 거미 3기 출격 · 자폭 지점 맹독 장판 생성' },
     { id: 'evo_blizzard', name: '블리자드 코어', icon: '💎', weapon: 'wisp', weaponReq: 5, passive: 'tag_summon_over', passiveReq: 3,
@@ -770,7 +770,7 @@ window.GAME_DATA = (() => {
 
     // --- v6.5~6.7 신규 진화 (5종 — 31/31 올 진화 완성) ---
     { id: 'evo_titan_aegis', name: '타이탄 방벽', icon: '🛡️', weapon: 'aegis_bash', weaponReq: 5, passive: 'vitality', passiveReq: 3,
-      desc: '360° 황금 방패 파동 · 적 탄환 소거 · 최대 체력 비례 초대형 피해' },
+      desc: '360° 황금 방패 파동 · 탄환 패링 증폭 · 최대 체력 75% 피해 · 타격 회복' },
     { id: 'evo_omega_chakram', name: '오메가 차크람', icon: '🌀', weapon: 'arc_boomerang', weaponReq: 5, passive: 'power_core', passiveReq: 3,
       desc: '거대 황금 차크람 3개 투척 · 정점 0.8초 고속 회전 다단 히트' },
     { id: 'evo_rail_cannon', name: '오메가 레일캐논', icon: '☄️', weapon: 'rail_sniper', weaponReq: 5, passive: 'crit_dmg', passiveReq: 3,
@@ -895,23 +895,48 @@ window.GAME_DATA = (() => {
     st_burn: 400, st_poison: 420, st_mark: 220, st_stun: 350, chain_reactor: 1100
   };
 
+  // v6.80 영구 강화 30레벨 비용 곡선 생성 헬퍼 & v6.70 환불 테이블
+  function buildMetaCosts(base, step, growth, maxLv) {
+    const arr = [];
+    for (let i = 0; i < maxLv; i++) {
+      const raw = (base + i * step) * Math.pow(growth, i);
+      arr.push(Math.max(10, Math.round(raw / 5) * 5));
+    }
+    return arr;
+  }
+
+  const LEGACY_META_COSTS_V67 = {
+    meta_hp:     [40, 80, 130, 200, 300],
+    meta_dmg:    [50, 95, 155, 230, 340],
+    meta_spd:    [40, 85, 145, 220],
+    meta_xp:     [45, 90, 150, 225, 320],
+    meta_reroll: [70, 150, 260],
+    meta_core:   [60, 120, 200, 310],
+    meta_revive: [380],
+    meta_banish: [120, 260, 480]
+  };
+
   const META_UPGRADES = [
-    { id: 'meta_hp', name: '기초 장갑 강화', icon: '🛡️', maxLv: 5,
-      costs: [40, 80, 130, 200, 300], desc: '시작 최대 체력 +15 / 레벨' },
-    { id: 'meta_dmg', name: '코어 출력 증폭', icon: '⚔️', maxLv: 5,
-      costs: [50, 95, 155, 230, 340], desc: '모든 무기 공격력 +6% / 레벨' },
-    { id: 'meta_spd', name: '추진기 튜닝', icon: '👟', maxLv: 4,
-      costs: [40, 85, 145, 220], desc: '기본 이동 속도 +5% / 레벨' },
-    { id: 'meta_xp', name: '데이터 수집기', icon: '💎', maxLv: 5,
-      costs: [45, 90, 150, 225, 320], desc: '경험치 획득량 +8% / 레벨' },
-    { id: 'meta_reroll', name: '전술 재보급', icon: '🎲', maxLv: 3,
-      costs: [70, 150, 260], desc: '시작 리롤 횟수 +1 / 레벨' },
-    { id: 'meta_core', name: '코어 채굴기', icon: '💠', maxLv: 4,
-      costs: [60, 120, 200, 310], desc: '런 종료 시 네온 코어 획득량 +15% / 레벨' },
-    { id: 'meta_revive', name: '예비 부활 코어', icon: '💖', maxLv: 1,
-      costs: [380], desc: '매 판 시작 시 자동 부활 1회 기본 보유' },
-    { id: 'meta_banish', name: '전술 차단', icon: '🚫', maxLv: 3,
-      costs: [120, 260, 480], desc: '시작 제외(Banish) 횟수 +1 / 레벨 (최대 6회)' }
+    { id: 'meta_hp', name: '기초 장갑 강화', icon: '🛡️', maxLv: 30, perLv: 4, unit: 'HP',
+      costs: buildMetaCosts(25, 14, 1.07, 30), desc: '시작 최대 체력 +4 / 레벨 (최대 +120)' },
+    { id: 'meta_dmg', name: '코어 출력 증폭', icon: '⚔️', maxLv: 30, perLv: 1.5, unit: '%',
+      costs: buildMetaCosts(30, 16, 1.075, 30), desc: '모든 무기 공격력 +1.5% / 레벨 (최대 +45%)' },
+    { id: 'meta_crit', name: '정밀 조준 코어', icon: '🎯', maxLv: 30, perLv: 0.5, unit: '%',
+      costs: buildMetaCosts(30, 15, 1.075, 30), desc: '치명타 확률 +0.5% / 레벨 (최대 +15%)' },
+    { id: 'meta_armor', name: '반응성 장갑판', icon: '🧱', maxLv: 30, perLv: 0.5, unit: '%',
+      costs: buildMetaCosts(30, 15, 1.075, 30), desc: '받는 피해 -0.5% / 레벨 (최대 -15%)' },
+    { id: 'meta_spd', name: '추진기 튜닝', icon: '👟', maxLv: 30, perLv: 0.8, unit: '%',
+      costs: buildMetaCosts(25, 13, 1.07, 30), desc: '기본 이동 속도 +0.8% / 레벨 (최대 +24%)' },
+    { id: 'meta_xp', name: '데이터 수집기', icon: '💎', maxLv: 30, perLv: 2, unit: '%',
+      costs: buildMetaCosts(25, 14, 1.07, 30), desc: '경험치 획득량 +2% / 레벨 (최대 +60%)' },
+    { id: 'meta_core', name: '코어 채굴기', icon: '💠', maxLv: 30, perLv: 3, unit: '%',
+      costs: buildMetaCosts(35, 18, 1.075, 30), desc: '런 종료 시 네온 코어 획득량 +3% / 레벨 (최대 +90%)' },
+    { id: 'meta_reroll', name: '전술 재보급', icon: '🎲', maxLv: 5, perLv: 1, unit: '회',
+      costs: [70, 150, 260, 420, 650], desc: '시작 리롤 횟수 +1 / 레벨 (최대 +5회)' },
+    { id: 'meta_banish', name: '전술 차단', icon: '🚫', maxLv: 5, perLv: 1, unit: '회',
+      costs: [110, 240, 420, 680, 1000], desc: '시작 제외(Banish) 횟수 +1 / 레벨 (최대 +5회)' },
+    { id: 'meta_revive', name: '예비 부활 코어', icon: '💖', maxLv: 2, perLv: 1, unit: '회',
+      costs: [380, 1800], desc: '매 판 시작 시 자동 부활 +1회 (최대 2회)' }
   ];
 
   // =========================================================
@@ -976,7 +1001,7 @@ window.GAME_DATA = (() => {
     bulletKinds: [
       'pulse', 'minigun', 'homing', 'cluster', 'shrapnel', 'drone',
       'lance', 'icicle', 'solar_flare', 'plague_needle', 'turret', 'ignis',
-      'boomerang', 'rail'
+      'boomerang', 'rail', 'katana_wave'
     ],
     ebColors: ['#ff2a85', '#ff3b6b', '#f472b6', '#fb7185', '#f97316', '#c084fc', '#ffd166', '#ff4d8d', '#00f5d4', '#38bdf8'],
     zoneTypes: ['hellfire', 'napalm', 'poison', 'hazard', 'fire_trail', 'phoenix_wake', 'venom_pool', 'blackhole', 'ignis_pool'],
@@ -1087,6 +1112,7 @@ window.GAME_DATA = (() => {
     SHOP_TIERS,
     SHOP_GROUPS,
     LEGACY_UNLOCK_COSTS,
+    LEGACY_META_COSTS_V67,
     META_UPGRADES,
     META_MAP,
     ENEMIES,
