@@ -42,7 +42,7 @@
   // DOM 캐싱
   // =========================================================
   const canvas = document.getElementById('gameCanvas');
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false });
   const miniCanvas = document.getElementById('minimapCanvas');
   const miniCtx = miniCanvas.getContext('2d');
 
@@ -68,6 +68,81 @@
     [0.42, 'rgba(56, 189, 248, 0.58)'],
     [1.0, 'rgba(99, 102, 241, 0.0)']
   ]);
+  const _glowZonePhoenix = makeRadialGlowSprite([
+    [0.0, 'rgba(255, 255, 255, 0.82)'],
+    [0.35, 'rgba(56, 189, 248, 0.62)'],
+    [0.75, 'rgba(2, 132, 199, 0.34)'],
+    [1.0, 'rgba(30, 64, 175, 0.0)']
+  ]);
+  const _glowZoneIgnis = makeRadialGlowSprite([
+    [0.0, 'rgba(254, 249, 195, 0.84)'],
+    [0.38, 'rgba(249, 115, 22, 0.64)'],
+    [0.78, 'rgba(220, 38, 38, 0.36)'],
+    [1.0, 'rgba(153, 27, 27, 0.0)']
+  ]);
+  const _glowZoneFire = makeRadialGlowSprite([
+    [0.0, 'rgba(254, 249, 195, 0.86)'],
+    [0.35, 'rgba(251, 146, 60, 0.66)'],
+    [0.75, 'rgba(239, 68, 68, 0.38)'],
+    [1.0, 'rgba(185, 28, 28, 0.0)']
+  ]);
+  const _glowZoneBlood = makeRadialGlowSprite([
+    [0.0, 'rgba(244, 63, 94, 0.46)'],
+    [0.55, 'rgba(190, 18, 60, 0.34)'],
+    [1.0, 'rgba(136, 19, 55, 0.0)']
+  ]);
+  const _glowZoneStorm = makeRadialGlowSprite([
+    [0.0, 'rgba(103, 232, 249, 0.34)'],
+    [0.65, 'rgba(250, 204, 21, 0.24)'],
+    [1.0, 'rgba(56, 189, 248, 0.0)']
+  ]);
+  const _glowZoneFrost = makeRadialGlowSprite([
+    [0.0, 'rgba(165, 243, 252, 0.38)'],
+    [0.7, 'rgba(56, 189, 248, 0.22)'],
+    [1.0, 'rgba(14, 165, 233, 0.0)']
+  ]);
+  const _glowZoneBlight = makeRadialGlowSprite([
+    [0.0, 'rgba(163, 230, 53, 0.42)'],
+    [0.65, 'rgba(74, 222, 128, 0.25)'],
+    [1.0, 'rgba(22, 163, 74, 0.0)']
+  ]);
+  const _glowVoidWell = makeRadialGlowSprite([
+    [0.0, 'rgba(0, 0, 0, 0.92)'],
+    [0.35, 'rgba(232, 121, 249, 0.45)'],
+    [1.0, 'rgba(232, 121, 249, 0.0)']
+  ]);
+  const _glowBlackholeBase = makeRadialGlowSprite([
+    [0.0, 'rgba(0, 0, 0, 1.0)'],
+    [0.25, 'rgba(139, 92, 246, 0.45)'],
+    [1.0, 'rgba(139, 92, 246, 0.0)']
+  ]);
+  const _glowBlackholeEvo = makeRadialGlowSprite([
+    [0.0, 'rgba(0, 0, 0, 1.0)'],
+    [0.25, 'rgba(232, 121, 249, 0.55)'],
+    [1.0, 'rgba(139, 92, 246, 0.0)']
+  ]);
+  const _glowChest = makeRadialGlowSprite([
+    [0.0, 'rgba(255, 209, 102, 0.7)'],
+    [1.0, 'rgba(255, 209, 102, 0.0)']
+  ]);
+  const _playerAuraCache = Object.create(null);
+  function getPlayerAuraSprite(hex) {
+    let sp = _playerAuraCache[hex];
+    if (!sp) {
+      sp = makeRadialGlowSprite([
+        [0.0, `${hex}88`],
+        [0.55, `${hex}28`],
+        [1.0, 'rgba(0, 240, 255, 0)']
+      ]);
+      _playerAuraCache[hex] = sp;
+    }
+    return sp;
+  }
+  const _fontCache = Object.create(null);
+  function getFloatFont(sz) {
+    return _fontCache[sz] || (_fontCache[sz] = `900 ${sz}px sans-serif`);
+  }
+  const _bindGroupsBuf = new Map();
   const _statusDotBuf = new Array(6);
 
   const ui = {
@@ -430,6 +505,7 @@
   let cutinTimer = null;
   let cutinUnlockAt = 0;
   let lobbyRenderedOnce = false;
+  let lastFrozenRenderMode = null;
 
   const keys = {};
   const drag = {
@@ -1173,6 +1249,7 @@
   }
 
   let localModalLocked = false;
+  let pendingCoopAction = false;
 
   function resetAllPlayerInputsOnHost() {
     if (!state || !state.isHost || !Array.isArray(state.players)) return;
@@ -1193,6 +1270,8 @@
     currentCards = [];
     currentRelics = [];
     localModalLocked = false;
+    pendingCoopAction = false;
+    coopLobbyView = null;
 
     state = createInitialState(coopOpts);
     Sound.setBiome(state.biome.id);
@@ -1227,6 +1306,8 @@
     currentCards = [];
     currentRelics = [];
     localModalLocked = false;
+    pendingCoopAction = false;
+    coopLobbyView = null;
     if (bannerTimer) { clearTimeout(bannerTimer); bannerTimer = null; }
     if (ui.alertBanner) ui.alertBanner.classList.add('hidden');
     state = null;
@@ -1481,6 +1562,7 @@
     state.mode = 'victory';
     state.victoryPendingTimer = 0;
     state.hiddenEndingPendingTimer = 0;
+    if (state.isCoop && Net && Net.endMatch) Net.endMatch();
     ui.feverFrame.classList.add('hidden');
     Sound.play('evolution');
     const rec = updateBestRecord(state);
@@ -1575,6 +1657,7 @@
   function handlePlayerDeath() {
     if (!state || state.mode === 'gameover') return;
     state.mode = 'gameover';
+    if (state.isCoop && Net && Net.endMatch) Net.endMatch();
     ui.feverFrame.classList.add('hidden');
     Sound.stopBgm();
     Sound.play('gameover');
@@ -1789,7 +1872,7 @@
         title: `${u.name} (Lv.${lv}/${u.maxLv})`,
         tag: `${cat ? cat.label : '모듈'}${exclBadge}`,
         desc: u.desc,
-        hint: getEvolutionHint(u.id, saveData.discoveredEvos, st.upgrades, s.evoPassiveDiscount || 0)
+        hint: getEvolutionHint(u.id, saveData.discoveredEvos, st.upgrades, s.evoPassiveDiscount || 0, st.evolutions)
       });
     }
 
@@ -2058,8 +2141,18 @@
         ui.evoChoiceQueueInfo.classList.add('hidden');
       }
     }
-    if (ui.coopEvoStatus && !isCoopInline) {
-      ui.coopEvoStatus.classList.add('hidden');
+    if (ui.coopEvoStatus) {
+      if (isCoopInline && state && state.isCoop) {
+        if (state.isHost && state.coopPick) {
+          const actCnt = Combat.getActivePlayers(state).length;
+          const doneCnt = Combat.getActivePlayers(state).filter(pl => state.coopPick.doneIds[pl.id]).length;
+          updateCoopPickStatusBanner(ui.coopEvoStatus, doneCnt, actCnt, Math.ceil(state.coopPick.timer), false);
+        } else {
+          ui.coopEvoStatus.classList.remove('hidden');
+        }
+      } else {
+        ui.coopEvoStatus.classList.add('hidden');
+      }
     }
 
     ui.evoChoiceContainer.innerHTML = '';
@@ -2144,7 +2237,6 @@
           state.evolutions[chosen.id] = true;
           saveData.discoveredEvos[chosen.id] = true;
           persistSave();
-          Sound.play('evolution');
           Net.sendEvent({ t: 'lu_act', id: state.localPlayerId, act: 'pick', idx: ctx.cardIdx, evoId: chosen.id });
           disableLocalModalWaiting(ui.cardContainer);
         }
@@ -2158,7 +2250,6 @@
             saveData.discoveredEvos[evoId] = true;
           }
           persistSave();
-          Sound.play('evolution');
           Net.sendEvent({ t: 'rel_pick', id: state.localPlayerId, idx: ctx.relicIdx, evoPicks: ctx.picks });
           disableLocalModalWaiting(ui.relicContainer);
         }
@@ -2515,6 +2606,7 @@
         upg: { ...pl.upgrades },
         evo: { ...pl.evolutions },
         rel: { ...pl.relics },
+        cur: { ...(pl.curses || {}) },
         mb: { ...(pl.maxBonuses || {}) },
         r: pl.rerolls,
         b: pl.banishes,
@@ -2647,6 +2739,7 @@
           ps: pl.stats.passiveSlots,
           upg: { ...pl.upgrades },
           evo: { ...pl.evolutions },
+          cur: { ...(pl.curses || {}) },
           oc: { ...(pl.overclocks || {}) },
           mb: { ...(pl.maxBonuses || {}) }
         };
@@ -2699,7 +2792,7 @@
       }
       const list = pool.length > 0 ? pool.slice(0, diff.relicChoices) : [GOLDEN_SUPPLY_RELIC];
       relicsByPlayer[pl.id] = list;
-      wireByPlayer[pl.id] = { ids: serializeRelics(list), owned: { ...pl.relics } };
+      wireByPlayer[pl.id] = { ids: serializeRelics(list), owned: { ...pl.relics }, upg: { ...pl.upgrades }, evo: { ...pl.evolutions } };
     }
 
     state.coopPick = {
@@ -2739,6 +2832,9 @@
     } else {
       handleHostNetEvent({ t: 'rel_stat', done: doneCount, total: active.length, sec });
       updateCoopPickStatusBanner(ui.coopRelicStatus, doneCount, active.length, sec, !!cp.doneIds[state.localPlayerId]);
+    }
+    if (coopEvoContext && ui.coopEvoStatus) {
+      updateCoopPickStatusBanner(ui.coopEvoStatus, doneCount, active.length, sec, !!cp.doneIds[state.localPlayerId]);
     }
 
     if (doneCount >= active.length) {
@@ -2890,6 +2986,9 @@
         handleHostNetEvent({ t: 'rel_stat', done: doneCount, total: active.length, sec });
         updateCoopPickStatusBanner(ui.coopRelicStatus, doneCount, active.length, sec, !!cp.doneIds[state.localPlayerId]);
       }
+      if (coopEvoContext && ui.coopEvoStatus) {
+        updateCoopPickStatusBanner(ui.coopEvoStatus, doneCount, active.length, sec, !!cp.doneIds[state.localPlayerId]);
+      }
     }
 
     if (cp.timer <= 0) {
@@ -2903,11 +3002,16 @@
   }
 
   function rerollCards() {
-    if (!state || localModalLocked) return;
+    if (!state || localModalLocked || pendingCoopAction) return;
     if (state.mode === 'coop_levelup') {
       if (state.rerolls <= 0) return;
       if (state.isHost) handleHostCoopLevelUpAction(state.localPlayerId, 'reroll', 0);
-      else if (Net) Net.sendEvent({ t: 'lu_act', id: state.localPlayerId, act: 'reroll', idx: 0 });
+      else if (Net) {
+        pendingCoopAction = true;
+        if (ui.btnReroll) ui.btnReroll.disabled = true;
+        if (ui.btnBanish) ui.btnBanish.disabled = true;
+        Net.sendEvent({ t: 'lu_act', id: state.localPlayerId, act: 'reroll', idx: 0 });
+      }
       return;
     }
     if (state.mode !== 'levelup' || state.rerolls <= 0) return;
@@ -2927,13 +3031,18 @@
   }
 
   function banishCard(index) {
-    if (!state || localModalLocked || !state.banishMode || state.banishes <= 0) return;
+    if (!state || localModalLocked || pendingCoopAction || !state.banishMode || state.banishes <= 0) return;
     const item = currentCards[index];
     if (!item || (item.kind !== 'upgrade' && item.kind !== 'curse')) return;
     if (state.mode === 'coop_levelup') {
       state.banishMode = false;
       if (state.isHost) handleHostCoopLevelUpAction(state.localPlayerId, 'banish', index);
-      else if (Net) Net.sendEvent({ t: 'lu_act', id: state.localPlayerId, act: 'banish', idx: index });
+      else if (Net) {
+        pendingCoopAction = true;
+        if (ui.btnReroll) ui.btnReroll.disabled = true;
+        if (ui.btnBanish) ui.btnBanish.disabled = true;
+        Net.sendEvent({ t: 'lu_act', id: state.localPlayerId, act: 'banish', idx: index });
+      }
       return;
     }
     if (state.mode !== 'levelup') return;
@@ -3466,14 +3575,14 @@
               Combat.damagePlayer(state, 16 + state.stage * 0.4, pl);
             }
           }
-          for (const e of state.enemies) {
-            if (!e.dead && distSq(hz.x, hz.y, e.x, e.y) <= hz.r * hz.r) {
+          Combat.forEachEnemyNear(state, hz.x, hz.y, hz.r, (e) => {
+            if (distSq(hz.x, hz.y, e.x, e.y) <= hz.r * hz.r) {
               Combat.damageEnemy(state, e, 55 + state.level * 5, {
                 source: 'biome_hazard', color: '#facc15',
                 forceStatus: 'shock', statusExtra: { dmg: 18 * state.stats.dmgMult }
               });
             }
-          }
+          });
         }
       } else if (hz.type === 'toxic_mist') {
         hz.tickTimer -= dt;
@@ -3484,11 +3593,11 @@
               Combat.damagePlayer(state, 6 + state.stage * 0.15, pl);
             }
           }
-          for (const e of state.enemies) {
-            if (!e.dead && distSq(hz.x, hz.y, e.x, e.y) <= hz.r * hz.r) {
+          Combat.forEachEnemyNear(state, hz.x, hz.y, hz.r, (e) => {
+            if (distSq(hz.x, hz.y, e.x, e.y) <= hz.r * hz.r) {
               Combat.applyStatus(state, e, 'poison', 3.5, { dps: 12 * state.stats.dmgMult });
             }
-          }
+          });
         }
       } else if (hz.type === 'grav_ripple') {
         for (const pl of alive) {
@@ -3499,13 +3608,17 @@
             pl.y = clamp(pl.y + ((hz.y - pl.y) / d) * 62 * dt, pl.r + 8, CONFIG.WORLD_SIZE - pl.r - 8);
           }
         }
-        for (const e of state.enemies) {
-          if (!e.dead && !e.isBoss && distSq(hz.x, hz.y, e.x, e.y) <= hz.r * hz.r) {
-            const d = Math.hypot(hz.x - e.x, hz.y - e.y) || 1;
-            e.x += ((hz.x - e.x) / d) * 80 * dt;
-            e.y += ((hz.y - e.y) / d) * 80 * dt;
+        const hr2 = hz.r * hz.r;
+        Combat.forEachEnemyNear(state, hz.x, hz.y, hz.r, (e) => {
+          if (!e.isBoss) {
+            const d2 = distSq(hz.x, hz.y, e.x, e.y);
+            if (d2 <= hr2) {
+              const d = Math.sqrt(d2) || 1;
+              e.x += ((hz.x - e.x) / d) * 80 * dt;
+              e.y += ((hz.y - e.y) / d) * 80 * dt;
+            }
           }
-        }
+        });
       }
     }
   }
@@ -3813,7 +3926,7 @@
     }
 
     if (state.fever.active > 0) {
-      const feverDur = (localP && localP.stats && localP.stats.feverDuration) || CONFIG.FEVER_DURATION;
+      const feverDur = state.fever.maxDuration || (localP && localP.stats && localP.stats.feverDuration) || CONFIG.FEVER_DURATION;
       state.fever.active = Math.max(0, state.fever.active - dt);
       state.fever.gauge = (state.fever.active / feverDur) * CONFIG.FEVER_MAX;
     }
@@ -3909,6 +4022,7 @@
           * ((pl.xpOverchargeTimer || 0) > 0 && (pl.stats && pl.stats.xpOverchargeSpd || 0) > 0 ? (1 + pl.stats.xpOverchargeSpd) : 1.0)
           * ((pl.grazeBoostTimer || 0) > 0 && (pl.stats && pl.stats.grazeSpeedBonus || 0) > 0 ? (1 + pl.stats.grazeSpeedBonus) : 1.0)
           * bloodAuraSpd;
+        pl._effMoveSpd = pMoveSpd * comboSpd;
         const targetVx = dx * pMoveSpd * comboSpd * feverSpd;
         const targetVy = dy * pMoveSpd * comboSpd * feverSpd;
 
@@ -4034,14 +4148,18 @@
       }
     }
     const maxCoreSlowLv = aliveNow.reduce((mx, pl) => Math.max(mx, pl.upgrades.st_slow || 0), 0);
+    state._activeBoss = null;
 
     for (let i = state.enemies.length - 1; i >= 0; i--) {
       const e = state.enemies[i];
       if (e.dead) {
         if (!e.isDecoy) spawnDeathVisuals(e);
-        state.enemies.splice(i, 1);
+        const last = state.enemies.length - 1;
+        if (i < last) state.enemies[i] = state.enemies[last];
+        state.enemies.pop();
         continue;
       }
+      if (e.isBoss) state._activeBoss = e;
       if (e.hitFlash > 0) e.hitFlash -= dt;
       if (e.orbCd > 0) e.orbCd -= dt;
       if ((e._dashHitCd || 0) > 0) e._dashHitCd = Math.max(0, e._dashHitCd - dt);
@@ -4064,8 +4182,12 @@
           let spdMult = 1.0;
           if (e.status && e.status.slow > 0) {
             const baseSlowMult = e.status.slowMult || 0.45;
-            const coreSlowMult = 0.45 - maxCoreSlowLv * 0.035;
-            spdMult *= Math.max(0.25, Math.min(baseSlowMult, coreSlowMult));
+            if (maxCoreSlowLv > 0) {
+              const coreSlowMult = 0.45 - maxCoreSlowLv * 0.035;
+              spdMult *= Math.max(0.25, Math.min(baseSlowMult, coreSlowMult));
+            } else {
+              spdMult *= Math.max(0.25, baseSlowMult);
+            }
           }
           if ((e.napalmSlow || 0) > 0) {
             spdMult *= 0.70;
@@ -4196,7 +4318,9 @@
         const xpMult = (nearest.stats && nearest.stats.xpMult) || 1.0;
         state.xp += g.xp * xpMult * biomeXpMult;
         Sound.play('xp');
-        state.gems.splice(i, 1);
+        const lastG = state.gems.length - 1;
+        if (i < lastG) state.gems[i] = state.gems[lastG];
+        state.gems.pop();
 
         while (state.xp >= state.xpNext) {
           state.xp -= state.xpNext;
@@ -4246,10 +4370,11 @@
     // 로컬 플레이어 컨텍스트 복원
     Combat.bindPlayerContext(state, localP);
 
-    // 데칼 · 파티클 · 이펙트 · 텍스트
+    // 데칼 · 파티클 · 이펙트 · 텍스트 (swap-and-pop O(1) 제거)
+    const swapPopArr = (arr, idx) => { const last = arr.length - 1; if (idx < last) arr[idx] = arr[last]; arr.pop(); };
     for (let i = state.decals.length - 1; i >= 0; i--) {
       state.decals[i].life -= dt;
-      if (state.decals[i].life <= 0) state.decals.splice(i, 1);
+      if (state.decals[i].life <= 0) swapPopArr(state.decals, i);
     }
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const pt = state.particles[i];
@@ -4259,39 +4384,44 @@
       pt.vx *= 0.93;
       pt.vy *= 0.93;
       if (pt.vrot) pt.rot += pt.vrot * dt;
-      if (pt.life <= 0) state.particles.splice(i, 1);
+      if (pt.life <= 0) swapPopArr(state.particles, i);
     }
     for (let i = state.effects.length - 1; i >= 0; i--) {
       state.effects[i].life -= dt;
-      if (state.effects[i].life <= 0) state.effects.splice(i, 1);
+      if (state.effects[i].life <= 0) swapPopArr(state.effects, i);
     }
     for (let i = state.floatTexts.length - 1; i >= 0; i--) {
       const ft = state.floatTexts[i];
       ft.life -= dt;
       ft.y -= (ft.isCrit ? 34 : 26) * dt;
-      if (ft.life <= 0) state.floatTexts.splice(i, 1);
+      if (ft.life <= 0) swapPopArr(state.floatTexts, i);
     }
 
     if (state.pendingLevelUps > 0 && state.mode === 'playing' && !state.victoryPendingTimer) {
       processPendingLevelUps();
     }
 
-    updateHud();
+    updateHud(false);
   }
 
   // =========================================================
   // 초슬림 모바일 HUD 업데이트
   // =========================================================
-  function updateHud() {
+  function updateHud(force = true) {
     if (!state) return;
+    if (!force) {
+      const nowMs = performance.now();
+      if (state._lastHudAt && nowMs - state._lastHudAt < 48) return;
+      state._lastHudAt = nowMs;
+    }
     const p = state.player;
     const hc = state._hudCache || (state._hudCache = {});
     const setTxt = (key, el, val) => {
       if (hc[key] !== val) { hc[key] = val; el.textContent = val; }
     };
     const setW = (key, el, pctVal) => {
-      const s = `${Math.round(pctVal * 10) / 10}%`;
-      if (hc[key] !== s) { hc[key] = s; el.style.width = s; }
+      const ratio = Math.round(pctVal * 10) / 1000;
+      if (hc[key] !== ratio) { hc[key] = ratio; el.style.transform = `scaleX(${ratio})`; }
     };
     const setCls = (key, el, cls) => {
       if (hc[key] !== cls) { hc[key] = cls; el.className = cls; }
@@ -4360,11 +4490,14 @@
     setHidden('cbH', ui.comboInline, !showCombo);
     if (showCombo) setTxt('cbT', ui.comboCount, String(state.combo.count));
 
-    const curseNum = Object.keys(state.curses).length;
+    let curseNum = 0;
+    for (const _ck in state.curses) { if (state.curses[_ck]) curseNum++; }
     setHidden('cuH', ui.curseBadge, curseNum === 0);
     setTxt('cuT', ui.curseCount, String(curseNum));
 
-    const activeBoss = state.enemies.find(e => e.isBoss && !e.dead);
+    const activeBoss = (state._activeBoss && !state._activeBoss.dead)
+      ? state._activeBoss
+      : (state._activeBoss = state.enemies.find(e => e.isBoss && !e.dead) || null);
     const hasBoss = !!activeBoss;
     if (hc.hasBoss !== hasBoss) {
       hc.hasBoss = hasBoss;
@@ -4409,8 +4542,8 @@
       if (idx === 0 && showSosBtn) {
         const sosCd = p.sosCd || 0;
         setCls(`skC${idx}`, slotUi.btn, sosCd > 0 ? 'skill-btn sos-mode cooldown' : 'skill-btn sos-mode ready');
-        const sosH = `${Math.round(Math.min(100, (sosCd / 2.5) * 100))}%`;
-        if (hc[`skH${idx}`] !== sosH) { hc[`skH${idx}`] = sosH; slotUi.cd.style.height = sosH; }
+        const sosScale = Math.round(Math.min(1, sosCd / 2.5) * 1000) / 1000;
+        if (hc[`skH${idx}`] !== sosScale) { hc[`skH${idx}`] = sosScale; slotUi.cd.style.transform = `scaleY(${sosScale})`; }
         if (slotUi.cdText) setHidden(`skCTH${idx}`, slotUi.cdText, true);
         if (slotUi.icon.textContent !== '🆘') slotUi.icon.textContent = '🆘';
         const rem = Math.ceil(p.downTimer || 0);
@@ -4426,8 +4559,8 @@
       if (sk.cd > 0) {
         hc[`skWasCd${idx}`] = true;
         setCls(`skC${idx}`, slotUi.btn, 'skill-btn cooldown');
-        const cdH = `${Math.round(Math.min(100, (sk.cd / Math.max(0.1, sk.maxCd)) * 100))}%`;
-        if (hc[`skH${idx}`] !== cdH) { hc[`skH${idx}`] = cdH; slotUi.cd.style.height = cdH; }
+        const cdScale = Math.round(Math.min(1, sk.cd / Math.max(0.1, sk.maxCd)) * 1000) / 1000;
+        if (hc[`skH${idx}`] !== cdScale) { hc[`skH${idx}`] = cdScale; slotUi.cd.style.transform = `scaleY(${cdScale})`; }
         if (slotUi.cdText) {
           setHidden(`skCTH${idx}`, slotUi.cdText, false);
           const cdLabel = sk.cd >= 10 ? `${Math.ceil(sk.cd)}s` : `${sk.cd.toFixed(1)}s`;
@@ -4437,12 +4570,11 @@
         const justReady = !!hc[`skWasCd${idx}`];
         hc[`skWasCd${idx}`] = false;
         setCls(`skC${idx}`, slotUi.btn, 'skill-btn ready');
-        if (hc[`skH${idx}`] !== '0%') { hc[`skH${idx}`] = '0%'; slotUi.cd.style.height = '0%'; }
+        if (hc[`skH${idx}`] !== 0) { hc[`skH${idx}`] = 0; slotUi.cd.style.transform = 'scaleY(0)'; }
         if (slotUi.cdText) setHidden(`skCTH${idx}`, slotUi.cdText, true);
         if (justReady) {
           slotUi.btn.classList.remove('just-ready');
-          void slotUi.btn.offsetWidth;
-          slotUi.btn.classList.add('just-ready');
+          requestAnimationFrame(() => slotUi.btn.classList.add('just-ready'));
         }
       }
     });
@@ -4669,15 +4801,9 @@
     const blink = p.invuln > 0 && Math.floor(t * 22) % 2 === 0;
     if (blink) return;
 
-    // 2) 외곽 네온 오라 (스킨 전용 accent 오라 반영)
-    const glow = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, p.r * (feverOn ? 3.5 : (isCustomSkin ? 3.0 : 2.7)));
-    glow.addColorStop(0, `${pCol}88`);
-    glow.addColorStop(0.55, `${pCol}28`);
-    glow.addColorStop(1, 'rgba(0, 240, 255, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.r * (feverOn ? 3.5 : (isCustomSkin ? 3.0 : 2.7)), 0, Math.PI * 2);
-    ctx.fill();
+    // 2) 외곽 네온 오라 (사전 베이킹 글로우 스프라이트로 createRadialGradient 제거)
+    const auraR = p.r * (feverOn ? 3.5 : (isCustomSkin ? 3.0 : 2.7));
+    ctx.drawImage(getPlayerAuraSprite(pCol), p.x - auraR, p.y - auraR, auraR * 2, auraR * 2);
 
     // 2-1) 크림슨 전용 저체력 혈광 폭주 오라 링 (기본 메카·스킨 공통 표시)
     const crimsonBerserk = pCharId === 'crimson'
@@ -5017,8 +5143,8 @@
       }
     }
 
-    ctx.save();
-    if ((e.invulnTimer || 0) > 0) ctx.globalAlpha = 0.52;
+    const hasInvulnAlpha = (e.invulnTimer || 0) > 0;
+    if (hasInvulnAlpha) ctx.globalAlpha = 0.52;
     const mainCol = e.hitFlash > 0 ? '#ffffff' : e.color;
 
     if (e.isBoss) {
@@ -5186,7 +5312,7 @@
         ctx.fillRect(e.x - bw / 2, e.y + e.r + 5, bw * clamp(e.shield / e.maxShield, 0, 1), 2);
       }
     }
-    ctx.restore();
+    if (hasInvulnAlpha) ctx.globalAlpha = 1;
   }
 
   // =========================================================
@@ -5239,7 +5365,6 @@
     for (const dc of state.decals) {
       if (Math.abs(dc.x - cam.x) > halfW || Math.abs(dc.y - cam.y) > halfH) continue;
       const a = clamp(dc.life / dc.maxLife, 0, 1);
-      ctx.save();
       ctx.globalAlpha = a * (dc.isBoss ? 0.34 : 0.22);
       ctx.fillStyle = dc.color;
       ctx.beginPath();
@@ -5250,8 +5375,8 @@
       ctx.beginPath();
       ctx.arc(dc.x, dc.y, dc.r * 1.25, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.restore();
     }
+    ctx.globalAlpha = 1;
 
     // 최종 보스 2페이즈 네온 결계
     if (state.bossArena && state.bossArena.active) {
@@ -5266,8 +5391,9 @@
       ctx.restore();
     }
 
-    // 2) 바이옴 환경 기믹
+    // 2) 바이옴 환경 기믹 (뷰포트 컬링)
     for (const hz of state.biomeHazards) {
+      if (Math.abs(hz.x - cam.x) > halfW + (hz.r || 120) || Math.abs(hz.y - cam.y) > halfH + (hz.r || 120)) continue;
       if (hz.type === 'volt_strike') {
         const prog = 1 - clamp(hz.telegraph / hz.maxTelegraph, 0, 1);
         ctx.fillStyle = 'rgba(250, 204, 21, 0.14)';
@@ -5303,6 +5429,11 @@
     }
 
     // 3) 필드 오브젝트 (보급 포드 & 붉은 제단 · 뷰포트 컬링)
+    if (state.fieldObjects.length > 0) {
+      ctx.font = 'bold 15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+    }
     for (const fo of state.fieldObjects) {
       if (Math.abs(fo.x - cam.x) > halfW + fo.r || Math.abs(fo.y - cam.y) > halfH + fo.r) continue;
       const isAltar = fo.type === 'red_altar';
@@ -5331,83 +5462,27 @@
       ctx.beginPath();
       ctx.arc(fo.x, fo.y, 16, 0, Math.PI * 2);
       ctx.fill();
-      ctx.font = 'bold 15px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
       ctx.fillText(isAltar ? '🔴' : '📡', fo.x, fo.y + 1);
     }
 
-    // 4) 바닥 장판 (화염/독/네이팜/네온 트레일/피닉스 웨이크 · 동료 40% 반투명 · 뷰포트 컬링)
+    // 4) 바닥 장판 (사전 베이킹 글로우 스프라이트 + 가산 화염 존 1패스 배칭 · 동료 40% 반투명 · 뷰포트 컬링)
     const allyAlpha = (ownerId) => (state.isCoop && ownerId !== undefined && ownerId !== state.localPlayerId ? CONFIG.COOP_ALLY_ALPHA : 1.0);
+    let hasLighterFireZones = false;
     for (const z of state.zones) {
       if (Math.abs(z.x - cam.x) > halfW + z.r || Math.abs(z.y - cam.y) > halfH + z.r) continue;
+      if (z.type === 'phoenix_wake' || z.type === 'fire_trail' || z.type === 'ignis_pool' || z.type === 'ignition_trail') {
+        hasLighterFireZones = true;
+        continue;
+      }
       const fade = Math.min(1, z.life / 0.8);
       const aMul = allyAlpha(z.ownerId);
-      ctx.save();
       ctx.globalAlpha = aMul;
-      if (z.type === 'phoenix_wake' || z.type === 'fire_trail' || z.type === 'ignis_pool' || z.type === 'ignition_trail') {
-        // v6.993 가산 발광 방사형 화염 풀 + 일렁이는 불꽃 혀 이펙트
-        const isPhoenix = z.type === 'phoenix_wake';
-        const isPool = z.type === 'ignis_pool';
-        const flTime = (state.elapsed || 0) * 14 + z.x * 0.05 + z.y * 0.03;
-        const pulse = 0.92 + Math.sin(flTime * 0.85) * 0.08;
-        const rad = Math.max(10, z.r * pulse);
-
-        ctx.globalCompositeOperation = 'lighter';
-        const fGrad = ctx.createRadialGradient(z.x, z.y, rad * 0.08, z.x, z.y, rad);
-        if (isPhoenix) {
-          fGrad.addColorStop(0.0, `rgba(255, 255, 255, ${fade * 0.82})`);
-          fGrad.addColorStop(0.35, `rgba(56, 189, 248, ${fade * 0.62})`);
-          fGrad.addColorStop(0.75, `rgba(2, 132, 199, ${fade * 0.34})`);
-          fGrad.addColorStop(1.0, 'rgba(30, 64, 175, 0.0)');
-        } else if (isPool) {
-          fGrad.addColorStop(0.0, `rgba(254, 249, 195, ${fade * 0.84})`);
-          fGrad.addColorStop(0.38, `rgba(249, 115, 22, ${fade * 0.64})`);
-          fGrad.addColorStop(0.78, `rgba(220, 38, 38, ${fade * 0.36})`);
-          fGrad.addColorStop(1.0, 'rgba(153, 27, 27, 0.0)');
-        } else {
-          fGrad.addColorStop(0.0, `rgba(254, 249, 195, ${fade * 0.86})`);
-          fGrad.addColorStop(0.35, `rgba(251, 146, 60, ${fade * 0.66})`);
-          fGrad.addColorStop(0.75, `rgba(239, 68, 68, ${fade * 0.38})`);
-          fGrad.addColorStop(1.0, 'rgba(185, 28, 28, 0.0)');
-        }
-        ctx.fillStyle = fGrad;
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, rad, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 장판 위에서 일렁이며 솟구치는 불꽃 혀 4~5개
-        const tongueCnt = isPhoenix ? 5 : 4;
-        for (let ti = 0; ti < tongueCnt; ti++) {
-          const ang = (Math.PI * 2 * ti) / tongueCnt + Math.sin(flTime * 0.4 + ti) * 0.35;
-          const distOff = rad * (0.18 + (ti % 2) * 0.22);
-          const bx = z.x + Math.cos(ang) * distOff;
-          const by = z.y + Math.sin(ang) * distOff;
-          const sway = Math.sin(flTime + ti * 1.9) * (rad * 0.16);
-          const fh = rad * (0.42 + 0.20 * Math.abs(Math.sin(flTime * 1.15 + ti * 2.3)));
-          const fw = rad * 0.20;
-
-          ctx.fillStyle = isPhoenix
-            ? `rgba(186, 230, 253, ${fade * 0.65})`
-            : `rgba(253, 224, 71, ${fade * 0.68})`;
-          ctx.beginPath();
-          ctx.moveTo(bx - fw, by + fw * 0.3);
-          ctx.quadraticCurveTo(bx - fw * 0.4 + sway * 0.5, by - fh * 0.55, bx + sway, by - fh);
-          ctx.quadraticCurveTo(bx + fw * 0.4 + sway * 0.5, by - fh * 0.55, bx + fw, by + fw * 0.3);
-          ctx.closePath();
-          ctx.fill();
-        }
-      } else if (z.type === 'blood_pool') {
+      if (z.type === 'blood_pool') {
         const bpPulse = 0.94 + Math.sin((state.elapsed || 0) * 9 + z.x * 0.04) * 0.06;
         const bpR = Math.max(12, z.r * bpPulse);
-        const bGrad = ctx.createRadialGradient(z.x, z.y, bpR * 0.12, z.x, z.y, bpR);
-        bGrad.addColorStop(0.0, `rgba(244, 63, 94, ${fade * 0.46})`);
-        bGrad.addColorStop(0.55, `rgba(190, 18, 60, ${fade * 0.34})`);
-        bGrad.addColorStop(1.0, 'rgba(136, 19, 55, 0.0)');
-        ctx.fillStyle = bGrad;
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, bpR, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = aMul * fade;
+        ctx.drawImage(_glowZoneBlood, z.x - bpR, z.y - bpR, bpR * 2, bpR * 2);
+        ctx.globalAlpha = aMul;
         ctx.strokeStyle = `rgba(251, 113, 133, ${fade * 0.65})`;
         ctx.lineWidth = 2.0;
         ctx.setLineDash([8, 6]);
@@ -5417,14 +5492,9 @@
         ctx.setLineDash([]);
       } else if (z.type === 'thunder_anvil' || z.type === 'storm_cloud') {
         const pulseR = z.r * (0.95 + Math.sin(state.elapsed * 12 + z.x) * 0.05);
-        const eGrad = ctx.createRadialGradient(z.x, z.y, pulseR * 0.1, z.x, z.y, pulseR);
-        eGrad.addColorStop(0.0, `rgba(103, 232, 249, ${fade * 0.34})`);
-        eGrad.addColorStop(0.65, `rgba(250, 204, 21, ${fade * 0.24})`);
-        eGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0.0)');
-        ctx.fillStyle = eGrad;
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, pulseR, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = aMul * fade;
+        ctx.drawImage(_glowZoneStorm, z.x - pulseR, z.y - pulseR, pulseR * 2, pulseR * 2);
+        ctx.globalAlpha = aMul;
         ctx.strokeStyle = `rgba(253, 224, 71, ${fade * 0.72})`;
         ctx.lineWidth = 2;
         ctx.setLineDash([8, 6]);
@@ -5433,28 +5503,18 @@
         ctx.stroke();
         ctx.setLineDash([]);
       } else if (z.type === 'permafrost') {
-        const iGrad = ctx.createRadialGradient(z.x, z.y, z.r * 0.1, z.x, z.y, z.r);
-        iGrad.addColorStop(0.0, `rgba(165, 243, 252, ${fade * 0.38})`);
-        iGrad.addColorStop(0.7, `rgba(56, 189, 248, ${fade * 0.22})`);
-        iGrad.addColorStop(1.0, 'rgba(14, 165, 233, 0.0)');
-        ctx.fillStyle = iGrad;
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = aMul * fade;
+        ctx.drawImage(_glowZoneFrost, z.x - z.r, z.y - z.r, z.r * 2, z.r * 2);
+        ctx.globalAlpha = aMul;
         ctx.strokeStyle = `rgba(186, 230, 253, ${fade * 0.65})`;
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
         ctx.stroke();
       } else if (z.type === 'blight_cloud') {
-        const bGrad = ctx.createRadialGradient(z.x, z.y, z.r * 0.1, z.x, z.y, z.r);
-        bGrad.addColorStop(0.0, `rgba(163, 230, 53, ${fade * 0.42})`);
-        bGrad.addColorStop(0.65, `rgba(74, 222, 128, ${fade * 0.25})`);
-        bGrad.addColorStop(1.0, 'rgba(22, 163, 74, 0.0)');
-        ctx.fillStyle = bGrad;
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = aMul * fade;
+        ctx.drawImage(_glowZoneBlight, z.x - z.r, z.y - z.r, z.r * 2, z.r * 2);
+        ctx.globalAlpha = aMul;
         ctx.strokeStyle = `rgba(190, 242, 100, ${fade * 0.62})`;
         ctx.lineWidth = 1.6;
         ctx.setLineDash([6, 5]);
@@ -5485,11 +5545,54 @@
         ctx.lineWidth = 2;
         ctx.stroke();
       }
+    }
+    if (hasLighterFireZones) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const z of state.zones) {
+        if (z.type !== 'phoenix_wake' && z.type !== 'fire_trail' && z.type !== 'ignis_pool' && z.type !== 'ignition_trail') continue;
+        if (Math.abs(z.x - cam.x) > halfW + z.r || Math.abs(z.y - cam.y) > halfH + z.r) continue;
+        const fade = Math.min(1, z.life / 0.8);
+        const aMul = allyAlpha(z.ownerId);
+        const isPhoenix = z.type === 'phoenix_wake';
+        const isPool = z.type === 'ignis_pool';
+        const flTime = (state.elapsed || 0) * 14 + z.x * 0.05 + z.y * 0.03;
+        const pulse = 0.92 + Math.sin(flTime * 0.85) * 0.08;
+        const rad = Math.max(10, z.r * pulse);
+
+        ctx.globalAlpha = aMul * fade;
+        const fireSprite = isPhoenix ? _glowZonePhoenix : (isPool ? _glowZoneIgnis : _glowZoneFire);
+        ctx.drawImage(fireSprite, z.x - rad, z.y - rad, rad * 2, rad * 2);
+
+        ctx.globalAlpha = aMul;
+        const tongueCnt = isPhoenix ? 5 : 4;
+        ctx.fillStyle = isPhoenix
+          ? `rgba(186, 230, 253, ${fade * 0.65})`
+          : `rgba(253, 224, 71, ${fade * 0.68})`;
+        for (let ti = 0; ti < tongueCnt; ti++) {
+          const ang = (Math.PI * 2 * ti) / tongueCnt + Math.sin(flTime * 0.4 + ti) * 0.35;
+          const distOff = rad * (0.18 + (ti % 2) * 0.22);
+          const bx = z.x + Math.cos(ang) * distOff;
+          const by = z.y + Math.sin(ang) * distOff;
+          const sway = Math.sin(flTime + ti * 1.9) * (rad * 0.16);
+          const fh = rad * (0.42 + 0.20 * Math.abs(Math.sin(flTime * 1.15 + ti * 2.3)));
+          const fw = rad * 0.20;
+
+          ctx.beginPath();
+          ctx.moveTo(bx - fw, by + fw * 0.3);
+          ctx.quadraticCurveTo(bx - fw * 0.4 + sway * 0.5, by - fh * 0.55, bx + sway, by - fh);
+          ctx.quadraticCurveTo(bx + fw * 0.4 + sway * 0.5, by - fh * 0.55, bx + fw, by + fw * 0.3);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
       ctx.restore();
     }
+    ctx.globalAlpha = 1;
 
-    // 5) 보스 특수 위험 지대
+    // 5) 보스 특수 위험 지대 (뷰포트 컬링)
     for (const hz of state.bossHazards) {
+      if (hz.type !== 'sniper' && (Math.abs(hz.x - cam.x) > halfW + (hz.r || hz.len || 180) || Math.abs(hz.y - cam.y) > halfH + (hz.r || hz.len || 180))) continue;
       if (hz.type === 'meteor') {
         const prog = 1 - clamp(hz.telegraph / hz.maxTelegraph, 0, 1);
         ctx.fillStyle = 'rgba(255, 42, 133, 0.14)';
@@ -5529,14 +5632,7 @@
         }
         ctx.restore();
       } else if (hz.type === 'void_well') {
-        const grad = ctx.createRadialGradient(hz.x, hz.y, 6, hz.x, hz.y, hz.r);
-        grad.addColorStop(0, 'rgba(0, 0, 0, 0.92)');
-        grad.addColorStop(0.35, 'rgba(232, 121, 249, 0.45)');
-        grad.addColorStop(1, 'rgba(232, 121, 249, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(hz.x, hz.y, hz.r, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.drawImage(_glowVoidWell, hz.x - hz.r, hz.y - hz.r, hz.r * 2, hz.r * 2);
       } else if (hz.type === 'rot_laser') {
         ctx.save();
         for (let arm = 0; arm < hz.arms; arm++) {
@@ -5574,16 +5670,8 @@
     // 6) 블랙홀 & 중력장 오라 (동료 40% 반투명 · 뷰포트 컬링)
     for (const bh of state.blackholes) {
       if (Math.abs(bh.x - cam.x) > halfW + bh.pullR || Math.abs(bh.y - cam.y) > halfH + bh.pullR) continue;
-      ctx.save();
       ctx.globalAlpha = allyAlpha(bh.ownerId);
-      const grad = ctx.createRadialGradient(bh.x, bh.y, 4, bh.x, bh.y, bh.pullR);
-      grad.addColorStop(0, '#000000');
-      grad.addColorStop(0.25, bh.isEvo ? 'rgba(232, 121, 249, 0.55)' : 'rgba(139, 92, 246, 0.45)');
-      grad.addColorStop(1, 'rgba(139, 92, 246, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(bh.x, bh.y, bh.pullR, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.drawImage(bh.isEvo ? _glowBlackholeEvo : _glowBlackholeBase, bh.x - bh.pullR, bh.y - bh.pullR, bh.pullR * 2, bh.pullR * 2);
 
       ctx.fillStyle = '#090314';
       ctx.strokeStyle = bh.isEvo ? '#fde047' : '#c084fc';
@@ -5592,8 +5680,8 @@
       ctx.arc(bh.x, bh.y, bh.r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.restore();
     }
+    ctx.globalAlpha = 1;
 
     const renderPlayers = Combat.getActivePlayers(state);
     for (const pl of renderPlayers) {
@@ -5631,6 +5719,11 @@
       ctx.fillRect(g.x - 1, g.y - g.r * 0.45, 2, 2);
     }
 
+    if (state.pickups.length > 0) {
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+    }
     for (const pk of state.pickups) {
       if (Math.abs(pk.x - cam.x) > halfW + 28 || Math.abs(pk.y - cam.y) > halfH + 28) continue;
       const col = pk.type === 'heal' ? '#22c55e' : '#38bdf8';
@@ -5648,31 +5741,24 @@
       ctx.arc(pk.x, pk.y, pk.r, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
       ctx.fillText(pk.type === 'heal' ? '+' : 'M', pk.x, pk.y + 0.5);
     }
 
+    if (state.chests.length > 0) {
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+    }
     for (const ch of state.chests) {
       if (Math.abs(ch.x - cam.x) > halfW + 56 || Math.abs(ch.y - cam.y) > halfH + 56) continue;
       const yOff = Math.sin(ch.bob || 0) * 4;
-      const glow = ctx.createRadialGradient(ch.x, ch.y, 4, ch.x, ch.y, 44);
-      glow.addColorStop(0, 'rgba(255, 209, 102, 0.7)');
-      glow.addColorStop(1, 'rgba(255, 209, 102, 0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(ch.x, ch.y + yOff, 44, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.drawImage(_glowChest, ch.x - 44, ch.y + yOff - 44, 88, 88);
 
       ctx.fillStyle = '#d97706';
       ctx.strokeStyle = '#fef08a';
       ctx.lineWidth = 2.5;
       ctx.fillRect(ch.x - 14, ch.y - 12 + yOff, 28, 24);
       ctx.strokeRect(ch.x - 14, ch.y - 12 + yOff, 28, 24);
-      ctx.font = 'bold 14px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
       ctx.fillText('👑', ch.x, ch.y + yOff + 1);
     }
 
@@ -5682,15 +5768,17 @@
       const pPylons = pl.pylons;
       if (!pPylons || !pPylons.length) continue;
       const isFortress = !!(pl.evolutions && pl.evolutions.evo_fortress) || pPylons.some(py => py.isEvo);
+      const pAlpha = allyAlpha(pl.id);
       ctx.save();
-      ctx.globalAlpha = allyAlpha(pl.id);
+      ctx.globalAlpha = pAlpha;
       for (let i = 0; i < pPylons.length; i++) {
         for (let j = i + 1; j < pPylons.length; j++) {
           const a = pPylons[i];
           const b = pPylons[j];
+          if (Math.max(a.x, b.x) < cam.x - halfW - 40 || Math.min(a.x, b.x) > cam.x + halfW + 40 ||
+              Math.max(a.y, b.y) < cam.y - halfH - 40 || Math.min(a.y, b.y) > cam.y + halfH + 40) continue;
           const maxR = Math.max(a.linkR || 260, b.linkR || 260);
           if (distSq(a.x, a.y, b.x, b.y) <= maxR * maxR) {
-            ctx.save();
             ctx.strokeStyle = isFortress ? 'rgba(56, 189, 248, 0.85)' : 'rgba(250, 204, 21, 0.78)';
             ctx.lineWidth = isFortress ? 7.0 : 3.2;
             ctx.beginPath();
@@ -5708,32 +5796,30 @@
             ctx.strokeStyle = isFortress ? '#fef08a' : '#ffffff';
             ctx.lineWidth = isFortress ? 2.4 : 1.2;
             ctx.stroke();
-            ctx.restore();
           }
         }
       }
       const isTether = !!(pl.evolutions && pl.evolutions.evo_arc_tether);
       for (const py of pPylons) {
-        if (isTether && distSq(pl.x, pl.y, py.x, py.y) <= 420 * 420) {
-          ctx.save();
+        if (isTether && distSq(pl.x, pl.y, py.x, py.y) <= 420 * 420 &&
+            !(Math.max(pl.x, py.x) < cam.x - halfW - 20 || Math.min(pl.x, py.x) > cam.x + halfW + 20 ||
+              Math.max(pl.y, py.y) < cam.y - halfH - 20 || Math.min(pl.y, py.y) > cam.y + halfH + 20)) {
           ctx.strokeStyle = '#67e8f9';
           ctx.lineWidth = 4.5;
-          ctx.globalAlpha = 0.72 * allyAlpha(pl.id);
+          ctx.globalAlpha = 0.72 * pAlpha;
           ctx.beginPath();
           ctx.moveTo(pl.x, pl.y);
           ctx.lineTo(py.x, py.y);
           ctx.stroke();
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.moveTo(pl.x, pl.y);
-          ctx.lineTo(py.x, py.y);
           ctx.stroke();
-          ctx.restore();
+          ctx.globalAlpha = pAlpha;
         }
+        const padPy = isFortress ? 185 : 32;
+        if (Math.abs(py.x - cam.x) > halfW + padPy || Math.abs(py.y - cam.y) > halfH + padPy) continue;
         if (isFortress) {
           const fortSlowR = 150 * ((pl.stats && pl.stats.areaMult) || 1);
-          ctx.save();
           ctx.fillStyle = 'rgba(56, 189, 248, 0.055)';
           ctx.strokeStyle = 'rgba(103, 232, 249, 0.30)';
           ctx.lineWidth = 1.5;
@@ -5742,7 +5828,7 @@
           ctx.arc(py.x, py.y, fortSlowR, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-          ctx.restore();
+          ctx.setLineDash([]);
         }
         ctx.fillStyle = isFortress ? '#1e1b4b' : '#1b1605';
         ctx.strokeStyle = isFortress ? '#fde047' : '#facc15';
@@ -5762,30 +5848,46 @@
       if (Math.abs(tr.x - cam.x) > halfW + 40 || Math.abs(tr.y - cam.y) > halfH + 40) continue;
       ctx.save();
       ctx.globalAlpha = allyAlpha(tr.ownerId);
-      ctx.fillStyle = tr.isEvo ? '#2b1904' : '#10224f';
-      ctx.strokeStyle = tr.isEvo ? '#ffd166' : '#60a5fa';
-      ctx.lineWidth = tr.isEvo ? 2.6 : 2;
-      drawPolygon(tr.x, tr.y, tr.isEvo ? 13 : 11, 6, 0);
+      if (tr.isTacticalBeacon) {
+        const bRad = tr.buffRadius || 185;
+        ctx.fillStyle = 'rgba(52, 211, 153, 0.05)';
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.25)';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.arc(tr.x, tr.y, bRad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.fillStyle = tr.isTacticalBeacon ? '#052e16' : (tr.isEvo ? '#2b1904' : '#10224f');
+      ctx.strokeStyle = tr.isTacticalBeacon ? '#34d399' : (tr.isEvo ? '#ffd166' : '#60a5fa');
+      ctx.lineWidth = (tr.isEvo || tr.isTacticalBeacon) ? 2.6 : 2;
+      drawPolygon(tr.x, tr.y, (tr.isEvo || tr.isTacticalBeacon) ? 13 : 11, 6, 0);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = tr.isEvo ? '#fde047' : '#93c5fd';
+      ctx.fillStyle = tr.isTacticalBeacon ? '#6ee7b7' : (tr.isEvo ? '#fde047' : '#93c5fd');
       ctx.beginPath();
-      ctx.arc(tr.x, tr.y, tr.isEvo ? 4.8 : 3.8, 0, Math.PI * 2);
+      ctx.arc(tr.x, tr.y, (tr.isEvo || tr.isTacticalBeacon) ? 4.8 : 3.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
     for (const bm of state.beams) {
+      if (Math.max(bm.x1, bm.x2) < cam.x - halfW - 50 || Math.min(bm.x1, bm.x2) > cam.x + halfW + 50 ||
+          Math.max(bm.y1, bm.y2) < cam.y - halfH - 50 || Math.min(bm.y1, bm.y2) > cam.y + halfH + 50) continue;
       const ratio = bm.life / bm.maxLife;
+      const bAlpha = allyAlpha(bm.ownerId);
       ctx.save();
-      ctx.globalAlpha = allyAlpha(bm.ownerId);
+      ctx.globalAlpha = bm.color ? bAlpha * (0.4 + ratio * 0.5) : bAlpha;
       ctx.lineCap = 'round';
-      ctx.strokeStyle = bm.isEvo ? `rgba(253, 224, 71, ${0.4 + ratio * 0.5})` : `rgba(244, 63, 94, ${0.35 + ratio * 0.5})`;
+      ctx.strokeStyle = bm.color || (bm.isEvo ? `rgba(253, 224, 71, ${0.4 + ratio * 0.5})` : `rgba(244, 63, 94, ${0.35 + ratio * 0.5})`);
       ctx.lineWidth = bm.width * (0.7 + ratio * 0.4);
       ctx.beginPath();
       ctx.moveTo(bm.x1, bm.y1);
       ctx.lineTo(bm.x2, bm.y2);
       ctx.stroke();
+      ctx.globalAlpha = bAlpha;
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = bm.width * 0.35;
       ctx.beginPath();
@@ -5801,35 +5903,42 @@
       drawEnemyEntity(e, p);
     }
 
-    // 9-b) 🪝 블러드 바인더(evo_blood_binder) 결박 사슬 링크 렌더링
-    if (state.enemies.length > 1) {
-      const bindGroups = new Map();
+    // 9-b) 🪝 블러드 바인더(evo_blood_binder) 결박 사슬 링크 렌더링 (_bindGroupsBuf 재사용 + 단일 stroke 배칭)
+    if ((state._hasActiveBinds || state.isCoop) && state.enemies.length > 1) {
+      for (const arr of _bindGroupsBuf.values()) arr.length = 0;
       const nowRenderT = state.elapsed || 0;
+      let anyActiveBind = false;
       for (let ei = 0; ei < state.enemies.length; ei++) {
         const e = state.enemies[ei];
         if (!e.dead && e.bindGroupId && (e.bindUntil || 0) > nowRenderT) {
-          let arr = bindGroups.get(e.bindGroupId);
-          if (!arr) { arr = []; bindGroups.set(e.bindGroupId, arr); }
+          let arr = _bindGroupsBuf.get(e.bindGroupId);
+          if (!arr) { arr = []; _bindGroupsBuf.set(e.bindGroupId, arr); }
           arr.push(e);
+          anyActiveBind = true;
         }
       }
-      if (bindGroups.size > 0) {
+      if (anyActiveBind) {
         ctx.save();
         ctx.strokeStyle = 'rgba(255, 42, 133, 0.72)';
         ctx.lineWidth = 2.2;
         ctx.setLineDash([6, 4]);
-        for (const grp of bindGroups.values()) {
+        ctx.beginPath();
+        for (const grp of _bindGroupsBuf.values()) {
           if (grp.length < 2) continue;
           const root = grp[0];
           for (let gi = 1; gi < grp.length; gi++) {
-            ctx.beginPath();
+            const targetE = grp[gi];
+            if (Math.max(root.x, targetE.x) < cam.x - halfW - 40 || Math.min(root.x, targetE.x) > cam.x + halfW + 40 ||
+                Math.max(root.y, targetE.y) < cam.y - halfH - 40 || Math.min(root.y, targetE.y) > cam.y + halfH + 40) continue;
             ctx.moveTo(root.x, root.y);
-            ctx.lineTo(grp[gi].x, grp[gi].y);
-            ctx.stroke();
+            ctx.lineTo(targetE.x, targetE.y);
           }
         }
+        ctx.stroke();
         ctx.setLineDash([]);
         ctx.restore();
+      } else if (!state.isCoop) {
+        state._hasActiveBinds = false;
       }
     }
 
@@ -6016,9 +6125,9 @@
       if (Math.abs(b.x - cam.x) > halfW + 40 || Math.abs(b.y - cam.y) > halfH + 40) continue;
       const col = b.color || '#00f0ff';
       const bAlpha = allyAlpha(b.ownerId);
-      ctx.save();
       ctx.globalAlpha = bAlpha;
       if (b.kind === 'lance' || b.kind === 'icicle') {
+        ctx.save();
         const ang = Math.atan2(b.vy, b.vx);
         const isIcicle = b.kind === 'icicle';
         const len = isIcicle ? (b.isGlacierShard ? 14 : (b.isEvo ? 32 : 24)) : (b.isEvo ? 36 : 26);
@@ -6034,7 +6143,9 @@
         ctx.fill();
         ctx.fillStyle = isIcicle ? '#ffffff' : '#ffe4e6';
         ctx.fillRect(-len * 0.25, -1.6, len * 0.7, 3.2);
+        ctx.restore();
       } else if (b.kind === 'katana_wave' || b.kind === 'blood_wave') {
+        ctx.save();
         const ang = Math.atan2(b.vy, b.vx);
         const rad = Math.max(12, b.r || 16);
         ctx.translate(b.x, b.y);
@@ -6048,7 +6159,9 @@
         ctx.strokeStyle = b.kind === 'blood_wave' ? '#ffe4e6' : '#ffffff';
         ctx.lineWidth = b.isEvo ? 2.8 : 2.0;
         ctx.stroke();
+        ctx.restore();
       } else if (b.kind === 'photon_arrow') {
+        ctx.save();
         const ang = Math.atan2(b.vy, b.vx);
         const len = b.isEvo ? 24 : 18;
         ctx.translate(b.x, b.y);
@@ -6067,7 +6180,9 @@
         ctx.lineTo(len * 0.15, 3.5);
         ctx.closePath();
         ctx.fill();
-      } else if (b.kind === 'boomerang') {
+        ctx.restore();
+      } else if (b.kind === 'boomerang' || b.kind === 'soul_scythe') {
+        ctx.save();
         ctx.translate(b.x, b.y);
         ctx.rotate(state.elapsed * (b.isEvo ? 18 : 13));
         ctx.strokeStyle = col;
@@ -6091,7 +6206,9 @@
           ctx.arc(0, 0, b.r * 0.9, -0.75, 0.75);
           ctx.stroke();
         }
+        ctx.restore();
       } else if (b.kind === 'rail') {
+        ctx.save();
         const ang = Math.atan2(b.vy, b.vx);
         ctx.translate(b.x, b.y);
         ctx.rotate(ang);
@@ -6108,7 +6225,9 @@
         ctx.moveTo(-20, 0);
         ctx.lineTo(14, 0);
         ctx.stroke();
+        ctx.restore();
       } else if (b.kind === 'ricochet') {
+        ctx.save();
         ctx.translate(b.x, b.y);
         ctx.rotate(state.elapsed * (b.isEvo ? 22 : 16));
         ctx.fillStyle = b.isEvo ? 'rgba(103, 232, 249, 0.28)' : 'rgba(0, 240, 255, 0.22)';
@@ -6122,7 +6241,9 @@
         ctx.lineWidth = 1.6;
         drawPolygon(0, 0, b.r * 0.72, b.isEvo ? 4 : 3, 0);
         ctx.stroke();
+        ctx.restore();
       } else if (b.kind === 'revolver') {
+        ctx.save();
         const ang = Math.atan2(b.vy, b.vx);
         const isFin = !!b.isFinisher;
         ctx.translate(b.x, b.y);
@@ -6145,7 +6266,9 @@
           drawPolygon(10, 0, 5.2, 4, 0);
           ctx.fill();
         }
+        ctx.restore();
       } else if (b.kind === 'solar_javelin') {
+        ctx.save();
         const ang = Math.atan2(b.vy, b.vx);
         const len = Math.max(38, b.r * 3.2);
         ctx.translate(b.x, b.y);
@@ -6168,6 +6291,7 @@
         ctx.lineTo(len * 0.15, b.r * 0.65);
         ctx.closePath();
         ctx.fill();
+        ctx.restore();
       } else if (b.kind === 'reflected') {
         ctx.fillStyle = '#fef08a';
         ctx.strokeStyle = '#38bdf8';
@@ -6223,8 +6347,8 @@
         ctx.arc(b.x, b.y, b.r * 0.48, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.restore();
     }
+    ctx.globalAlpha = 1;
 
     for (const eb of state.eBullets) {
       if (Math.abs(eb.x - cam.x) > halfW + 30 || Math.abs(eb.y - cam.y) > halfH + 30) continue;
@@ -6251,8 +6375,16 @@
       ctx.fill();
     }
 
-    // 12) 시각 이펙트 (동료 무기 이펙트 40% 반투명)
+    // 12) 시각 이펙트 (동료 무기 이펙트 40% 반투명 · 뷰포트 컬링)
     for (const ef of state.effects) {
+      if (ef.x !== undefined && ef.x1 === undefined && !ef.points) {
+        const pad = Math.max(ef.maxR || ef.r || 60, 80);
+        const padY = ef.type === 'ion_beam' ? 400 : (ef.type === 'meteor_drop' ? 300 : (ef.type === 'thunder' ? 280 : pad));
+        if (Math.abs(ef.x - cam.x) > halfW + pad || Math.abs(ef.y - cam.y) > halfH + padY) continue;
+      } else if (ef.x1 !== undefined) {
+        if (Math.max(ef.x1, ef.x2) < cam.x - halfW - 60 || Math.min(ef.x1, ef.x2) > cam.x + halfW + 60 ||
+            Math.max(ef.y1, ef.y2) < cam.y - halfH - 60 || Math.min(ef.y1, ef.y2) > cam.y + halfH + 60) continue;
+      }
       const progress = 1 - ef.life / ef.maxLife;
       const alpha = clamp(ef.life / ef.maxLife, 0, 1) * allyAlpha(ef.ownerId);
 
@@ -6581,21 +6713,27 @@
       const ratio = clamp(ft.life / ft.maxLife, 0, 1);
       const pop = ft.isCrit ? (1 + Math.sin(ratio * Math.PI) * 0.35) : 1;
       ctx.globalAlpha = ratio;
-      ctx.font = `900 ${Math.round(ft.size * pop)}px sans-serif`;
+      ctx.font = getFloatFont(Math.round(ft.size * pop));
       ctx.fillStyle = ft.color;
       ctx.fillText(ft.text, ft.x, ft.y);
     }
     ctx.globalAlpha = 1;
 
-    // 14) 화면 밖 주요 목표 방향 화살표
-    const guideTargets = [
-      ...state.chests.map(c => ({ x: c.x, y: c.y, color: '#ffd166' })),
-      ...state.fieldObjects.map(f => ({ x: f.x, y: f.y, color: f.type === 'red_altar' ? '#ff3b5c' : '#00f0ff' }))
-    ];
-    for (const gt of guideTargets) {
-      if (Math.abs(gt.x - cam.x) > halfW - 55 || Math.abs(gt.y - cam.y) > halfH - 55) {
-        const a = Math.atan2(gt.y - p.y, gt.x - p.x);
-        ctx.fillStyle = gt.color;
+    // 14) 화면 밖 주요 목표 방향 화살표 (Zero-allocation)
+    for (let ci = 0; ci < state.chests.length; ci++) {
+      const ch = state.chests[ci];
+      if (Math.abs(ch.x - cam.x) > halfW - 55 || Math.abs(ch.y - cam.y) > halfH - 55) {
+        const a = Math.atan2(ch.y - p.y, ch.x - p.x);
+        ctx.fillStyle = '#ffd166';
+        drawPolygon(p.x + Math.cos(a) * 105, p.y + Math.sin(a) * 105, 8.5, 3, a);
+        ctx.fill();
+      }
+    }
+    for (let fi = 0; fi < state.fieldObjects.length; fi++) {
+      const fo = state.fieldObjects[fi];
+      if (Math.abs(fo.x - cam.x) > halfW - 55 || Math.abs(fo.y - cam.y) > halfH - 55) {
+        const a = Math.atan2(fo.y - p.y, fo.x - p.x);
+        ctx.fillStyle = fo.type === 'red_altar' ? '#ff3b5c' : '#00f0ff';
         drawPolygon(p.x + Math.cos(a) * 105, p.y + Math.sin(a) * 105, 8.5, 3, a);
         ctx.fill();
       }
@@ -6603,7 +6741,7 @@
 
     // 14-a) 보스 출현 직후 2.2초 플레이어 주변 방향 가이드 화살촉
     if ((state.bossIntroArrowTimer || 0) > 0 && p && !p.downed && !p.eliminated) {
-      const introBoss = state.enemies.find(e => e.isBoss && !e.dead);
+      const introBoss = (state._activeBoss && !state._activeBoss.dead) ? state._activeBoss : state.enemies.find(e => e.isBoss && !e.dead);
       if (introBoss) {
         const ba = Math.atan2(introBoss.y - p.y, introBoss.x - p.x);
         const pulse = 0.65 + 0.35 * Math.sin(state.elapsed * 16);
@@ -6870,6 +7008,7 @@
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
     lobbyRenderedOnce = false;
+    lastFrozenRenderMode = null;
     if (state) {
       state.camera.w = canvas.width;
       state.camera.h = canvas.height;
@@ -7430,6 +7569,7 @@
       closePauseIfOpen();
       clearActiveInputs();
       localModalLocked = false;
+      pendingCoopAction = false;
       state.mode = 'coop_levelup';
       state.level = evt.lv || state.level;
       const mine = evt.byP && evt.byP[state.localPlayerId];
@@ -7440,6 +7580,7 @@
           localP.banishes = mine.b;
           if (mine.upg) { localP.upgrades = { ...mine.upg }; state.upgrades = localP.upgrades; }
           if (mine.evo) { localP.evolutions = { ...mine.evo }; state.evolutions = localP.evolutions; }
+          if (mine.cur) { localP.curses = { ...mine.cur }; state.curses = localP.curses; }
           if (mine.mb) { localP.maxBonuses = { ...mine.mb }; state.maxBonuses = localP.maxBonuses; }
           Combat.bindPlayerContext(state, localP);
           Combat.recomputeStats(state, localP);
@@ -7457,6 +7598,7 @@
       renderLevelUpCards();
       ui.levelupOverlay.classList.remove('hidden');
     } else if (evt.t === 'lu_cards' && evt.id === state.localPlayerId) {
+      pendingCoopAction = false;
       const localP = getLocalPlayer(state);
       if (localP) { localP.rerolls = evt.r; localP.banishes = evt.b; }
       state.rerolls = evt.r;
@@ -7467,22 +7609,38 @@
       renderLevelUpCards();
     } else if (evt.t === 'lu_stat') {
       updateCoopPickStatusBanner(ui.coopLevelupStatus, evt.done, evt.total, evt.sec, localModalLocked);
+      if (coopEvoContext && ui.coopEvoStatus) {
+        updateCoopPickStatusBanner(ui.coopEvoStatus, evt.done, evt.total, evt.sec, localModalLocked);
+      }
     } else if (evt.t === 'lu_done' || evt.t === 'rel_done') {
-      if (evt.byP && evt.byP[state.localPlayerId]) {
-        const sync = evt.byP[state.localPlayerId];
+      if (evt.byP) {
         const localP = getLocalPlayer(state);
-        if (localP) {
-          if (sync.upg) { localP.upgrades = { ...sync.upg }; state.upgrades = localP.upgrades; }
-          if (sync.evo) { localP.evolutions = { ...sync.evo }; state.evolutions = localP.evolutions; }
-          if (sync.rel) { localP.relics = { ...sync.rel }; state.relics = localP.relics; }
-          if (sync.mb) { localP.maxBonuses = { ...sync.mb }; state.maxBonuses = localP.maxBonuses; }
-          if (sync.r !== undefined) { localP.rerolls = sync.r; state.rerolls = sync.r; }
-          if (sync.b !== undefined) { localP.banishes = sync.b; state.banishes = sync.b; }
-          if (sync.gs !== undefined) { localP.goldenSupplyCount = sync.gs; state.goldenSupplyCount = sync.gs; }
-          if (sync.rev !== undefined) localP.revives = sync.rev;
-          Combat.bindPlayerContext(state, localP);
-          Combat.recomputeStats(state, localP);
+        for (const [pidStr, sync] of Object.entries(evt.byP)) {
+          const pid = Number(pidStr);
+          const targetP = Combat.getPlayerById(state, pid);
+          if (!targetP || !sync) continue;
+          if (sync.upg) targetP.upgrades = { ...sync.upg };
+          if (sync.evo) targetP.evolutions = { ...sync.evo };
+          if (sync.rel) targetP.relics = { ...sync.rel };
+          if (sync.cur) targetP.curses = { ...sync.cur };
+          if (sync.mb) targetP.maxBonuses = { ...sync.mb };
+          if (sync.r !== undefined) targetP.rerolls = sync.r;
+          if (sync.b !== undefined) targetP.banishes = sync.b;
+          if (sync.gs !== undefined) targetP.goldenSupplyCount = sync.gs;
+          if (sync.rev !== undefined) targetP.revives = sync.rev;
+          if (targetP === localP) {
+            state.upgrades = targetP.upgrades;
+            state.evolutions = targetP.evolutions;
+            state.relics = targetP.relics;
+            state.curses = targetP.curses;
+            state.maxBonuses = targetP.maxBonuses;
+            if (sync.r !== undefined) state.rerolls = sync.r;
+            if (sync.b !== undefined) state.banishes = sync.b;
+            if (sync.gs !== undefined) state.goldenSupplyCount = sync.gs;
+          }
+          Combat.recomputeStats(state, targetP);
         }
+        if (localP) Combat.bindPlayerContext(state, localP);
       }
       ui.levelupOverlay.classList.add('hidden');
       ui.relicOverlay.classList.add('hidden');
@@ -7493,18 +7651,22 @@
       currentCards = [];
       currentRelics = [];
       localModalLocked = false;
+      pendingCoopAction = false;
       state.mode = 'playing';
       updateHud();
     } else if (evt.t === 'rel_open') {
       closePauseIfOpen();
       clearActiveInputs();
       localModalLocked = false;
+      pendingCoopAction = false;
       state.mode = 'coop_relic';
       const mine = evt.byP && evt.byP[state.localPlayerId];
       if (mine) {
         const localP = getLocalPlayer(state);
-        if (localP && mine.owned) {
-          localP.relics = { ...mine.owned };
+        if (localP) {
+          if (mine.owned) localP.relics = { ...mine.owned };
+          if (mine.upg) { localP.upgrades = { ...mine.upg }; state.upgrades = localP.upgrades; }
+          if (mine.evo) { localP.evolutions = { ...mine.evo }; state.evolutions = localP.evolutions; }
           Combat.bindPlayerContext(state, localP);
         }
         currentRelics = deserializeRelics(mine.ids);
@@ -7515,7 +7677,11 @@
       ui.relicOverlay.classList.remove('hidden');
     } else if (evt.t === 'rel_stat') {
       updateCoopPickStatusBanner(ui.coopRelicStatus, evt.done, evt.total, evt.sec, localModalLocked);
+      if (coopEvoContext && ui.coopEvoStatus) {
+        updateCoopPickStatusBanner(ui.coopEvoStatus, evt.done, evt.total, evt.sec, localModalLocked);
+      }
     } else if (evt.t === 'end_vic' || evt.t === 'end_over') {
+      if (Net && Net.endMatch) Net.endMatch();
       state.stage = evt.stage || state.stage;
       state.biome = getBiomeForStage(state.stage);
       state.elapsed = evt.elapsed || state.elapsed;
@@ -7558,6 +7724,16 @@
     pl.clones = [];
     pl.orbitals = [];
     pl.pylons = [];
+    const filterLeftOwner = (arr) => {
+      if (!arr) return;
+      for (let i = arr.length - 1; i >= 0; i--) {
+        if (arr[i] && arr[i].ownerId === leftSlot) arr.splice(i, 1);
+      }
+    };
+    filterLeftOwner(state.turrets);
+    filterLeftOwner(state.zones);
+    filterLeftOwner(state.blackholes);
+    filterLeftOwner(state.beams);
     Combat.recomputeTeamWorldMods(state);
     const remain = Combat.getActivePlayers(state).length;
     showBanner(`⚠ ${pl.tag} 이탈 · 남은 ${remain}인 기준으로 난이도 하향 조정!`, 'wave');
@@ -7682,6 +7858,7 @@
       if (gmk === 'ice_slide') { ap.u = (ap.u - dt * 0.08 * ap.speed + 1) % 1; ap.v = (ap.v + dt * 0.14 * ap.speed) % 1; }
       else if (gmk === 'toxic_mist') { ap.v = (ap.v - dt * 0.06 * ap.speed + 1) % 1; }
       else if (gmk === 'volt_strikes') { ap.phase += dt * 7 * ap.speed; }
+      else if (gmk === 'gravity_pulse') { ap.phase += dt * 5 * ap.speed; ap.u = (ap.u + dt * 0.04 * ap.speed) % 1; }
       else { ap.v = (ap.v + dt * 0.03 * ap.speed) % 1; }
     }
     for (let i = state.decals.length - 1; i >= 0; i--) {
@@ -7709,7 +7886,7 @@
 
     if (localP) Combat.bindPlayerContext(state, localP);
     updateCoopLinks();
-    updateHud();
+    updateHud(false);
   }
 
   if (Net) {
@@ -7733,15 +7910,35 @@
         if (!state || !state.isHost) return;
         const pl = Combat.getPlayerById(state, slotId);
         if (!pl || pl.disconnected) return;
-        pl.input.dx = dx;
-        pl.input.dy = dy;
-        if (seq) pl.lastInputSeq = seq;
-        if (clientTs) {
-          pl.lastInputCt = clientTs;
-          pl.lastInputRecvAt = performance.now();
+        const isStale = seq > 0 && seq <= (pl.lastInputSeq || 0);
+        if (!isStale) {
+          pl.input.dx = dx;
+          pl.input.dy = dy;
+          if (seq) pl.lastInputSeq = seq;
+          if (clientTs) {
+            pl.lastInputCt = clientTs;
+            pl.lastInputRecvAt = performance.now();
+          }
         }
         if (skillSlot !== null && skillSlot !== undefined) {
           pl.input.pendingSkill = skillSlot;
+        }
+      },
+      onSnapshotModeSync: (hostMode) => {
+        if (!state || state.isHost) return;
+        if (hostMode === 0 && (state.mode === 'coop_levelup' || state.mode === 'coop_relic')) {
+          ui.levelupOverlay.classList.add('hidden');
+          ui.relicOverlay.classList.add('hidden');
+          if (ui.evoChoiceOverlay) ui.evoChoiceOverlay.classList.add('hidden');
+          coopEvoContext = null;
+          currentEvoWeaponId = null;
+          currentEvoBranches = [];
+          currentCards = [];
+          currentRelics = [];
+          localModalLocked = false;
+          pendingCoopAction = false;
+          state.mode = 'playing';
+          updateHud();
         }
       },
       onEvent: handleCoopNetEvent,
@@ -7852,6 +8049,7 @@
           INVALID_CODE: '4자리 방 코드를 입력하세요.',
           ROOM_FULL: '정원이 가득 찼습니다 (최대 3인).',
           IN_PROGRESS: '이미 게임이 진행 중인 방입니다.',
+          VERSION_MISMATCH: '방장과 게임 버전이 다릅니다. 새로고침(F5) 후 다시 입장하세요.',
           ROOM_NOT_FOUND: '방을 찾을 수 없습니다. 코드와 서버 설정을 확인하세요.',
           CONNECT_FAILED: 'Supabase 서버 연결에 실패했습니다.'
         };
@@ -8033,6 +8231,7 @@
     lastTime = now;
 
     if (!state) {
+      lastFrozenRenderMode = null;
       if (!lobbyRenderedOnce) {
         lobbyRenderedOnce = true;
         render();
@@ -8054,7 +8253,13 @@
         }
       }
     }
-    render();
+    if (state.mode === 'playing') {
+      lastFrozenRenderMode = null;
+      render();
+    } else if (lastFrozenRenderMode !== state.mode) {
+      lastFrozenRenderMode = state.mode;
+      render();
+    }
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);

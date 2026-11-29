@@ -545,7 +545,7 @@ window.GAME_DATA = (() => {
   };
 
   // =========================================================
-  // 4. 업그레이드 72종 (무기 36종: 전용 23 + 공용 13 / 패시브 36종)
+  // 4. 업그레이드 68종 (무기 36종: 전용 23 + 공용 13 / 패시브 32종)
   // =========================================================
   const UPGRADES = [
     // --- ⚔️ 근접 무기 (9종 · 근접 치명+5% · 실드 파괴+18%) ---
@@ -1057,7 +1057,7 @@ window.GAME_DATA = (() => {
       'ricochet', 'revolver', 'flux_split', 'solar_javelin', 'soul_scythe', 'reflected'
     ],
     ebColors: ['#ff2a85', '#ff3b6b', '#f472b6', '#fb7185', '#f97316', '#c084fc', '#ffd166', '#ff4d8d', '#00f5d4', '#38bdf8'],
-    zoneTypes: ['hellfire', 'napalm', 'poison', 'hazard', 'fire_trail', 'phoenix_wake', 'venom_pool', 'blackhole', 'blood_pool', 'thunder_anvil', 'storm_cloud', 'permafrost', 'blight_cloud', 'slag_mine', 'twin_quasar', 'ignition_trail'],
+    zoneTypes: ['hellfire', 'napalm', 'poison', 'hazard', 'fire_trail', 'phoenix_wake', 'venom_pool', 'blackhole', 'blood_pool', 'thunder_anvil', 'storm_cloud', 'permafrost', 'blight_cloud', 'slag_mine', 'twin_quasar', 'ignition_trail', 'ignis_pool'],
     summonTypes: ['drone', 'wisp', 'turret', 'pylon', 'clone', 'orbital', 'sentinel', 'bat', 'behemoth', 'beacon', 'decoy'],
     fieldObjTypes: ['supply_pod', 'red_altar'],
     pickupTypes: ['heal', 'magnet'],
@@ -1096,9 +1096,10 @@ window.GAME_DATA = (() => {
     return `★ Lv.${branches[0].weaponReq || 5} 도달 시 A/B 2택 진화`;
   }
 
-  function getEvolutionHint(upgradeId, discoveredEvos = {}, ownedUpgrades = null, evoDiscount = 0) {
+  function getEvolutionHint(upgradeId, discoveredEvos = {}, ownedUpgrades = null, evoDiscount = 0, ownedEvolutions = null) {
     const branches = WEAPON_EVO_BRANCHES[upgradeId];
     if (!branches || !branches.length) return '';
+    if (ownedEvolutions && getActiveWeaponEvo(ownedEvolutions, upgradeId)) return '';
     const disc = evoDiscount || 0;
     const req = Math.max(1, (branches[0].weaponReq || 5) - disc);
     const curLv = ownedUpgrades ? (ownedUpgrades[upgradeId] || 0) : 0;
@@ -1139,14 +1140,14 @@ window.GAME_DATA = (() => {
         id: 'melee', icon: '⚔️', name: '근접', color: '#38bdf8',
         tiers: [
           { count: 2, label: '최대 HP +20 · 넉백 +15%', effects: { maxHpAdd: 20, meleeKnockAdd: 0.15 } },
-          { count: 4, label: '받피감 +10% · 넉백 +25% · 근접 피해 +12%', effects: { armorDrAdd: 0.10, meleeKnockAdd: 0.25, meleeDmgAdd: 0.12 } }
+          { count: 4, label: '최대 HP +20 · 받피감 +10% · 넉백 +25% · 근접 피해 +12%', effects: { maxHpAdd: 20, armorDrAdd: 0.10, meleeKnockAdd: 0.25, meleeDmgAdd: 0.12 } }
         ]
       },
       projectile: {
         id: 'projectile', icon: '🎯', name: '투사체', color: '#f472b6',
         tiers: [
           { count: 2, label: '투사체 속도 +15% · 치명타 +4%', effects: { projSpeedAdd: 0.15, critChanceAdd: 0.04 } },
-          { count: 4, label: '관통 +1 · 치명타 +8% · 투사체 피해 +10%', effects: { projPierceAdd: 1, critChanceAdd: 0.08, projDmgAdd: 0.10 } }
+          { count: 4, label: '투사체 속도 +15% · 관통 +1 · 치명타 +8% · 투사체 피해 +10%', effects: { projSpeedAdd: 0.15, projPierceAdd: 1, critChanceAdd: 0.08, projDmgAdd: 0.10 } }
         ]
       },
       aoe: {
@@ -1183,7 +1184,7 @@ window.GAME_DATA = (() => {
         id: 'volt', icon: '⚡', name: '전격', color: '#fde047',
         tiers: [
           { count: 2, label: '감전 지속 +25%', effects: { shockDurAdd: 0.25 } },
-          { count: 3, label: '감전 적 받는 피해 +12% · 전격 쿨 -8%', effects: { shockVulnAdd: 0.12, voltCdrAdd: 0.08 } }
+          { count: 3, label: '감전 지속 +25% · 감전 적 받는 피해 +12% · 전격 쿨 -8%', effects: { shockDurAdd: 0.25, shockVulnAdd: 0.12, voltCdrAdd: 0.08 } }
         ]
       },
       poison: {

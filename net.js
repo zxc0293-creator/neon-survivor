@@ -31,9 +31,10 @@ window.NetClient = (() => {
   const EMPTY_STATUS = Object.freeze({});
   const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-  const FX_TYPES = ['explosion', 'shockwave', 'frost', 'slam', 'ring', 'thunder', 'slash', 'flame_cone', 'frost_beam', 'lightning', 'nova', 'frost_cone', 'quake_line', 'meteor_drop', 'blood_spike', 'whip_lash'];
+  const PROTOCOL_VER = '7.2';
+  const FX_TYPES = ['explosion', 'shockwave', 'frost', 'slam', 'ring', 'thunder', 'slash', 'flame_cone', 'frost_beam', 'lightning', 'nova', 'frost_cone', 'quake_line', 'meteor_drop', 'blood_spike', 'whip_lash', 'ion_beam'];
   const FX_IDX = Object.fromEntries(FX_TYPES.map((k, i) => [k, i]));
-  const FX_COLORS = ['#00f0ff', '#ffd166', '#ff9f1c', '#fb923c', '#ff2a85', '#67e8f9', '#a5f3fc', '#38bdf8', '#4ade80', '#a3e635', '#c084fc', '#f0abfc', '#fde047', '#f472b6', '#ff3b5c', '#e879f9', '#ff6ba9', '#fef08a', '#facc15', '#7dd3fc', '#84cc16', '#34d399', '#e11d48', '#fb7185', '#fda4af'];
+  const FX_COLORS = ['#00f0ff', '#ffd166', '#ff9f1c', '#fb923c', '#ff2a85', '#67e8f9', '#a5f3fc', '#38bdf8', '#4ade80', '#a3e635', '#c084fc', '#f0abfc', '#fde047', '#f472b6', '#ff3b5c', '#e879f9', '#ff6ba9', '#fef08a', '#facc15', '#7dd3fc', '#84cc16', '#34d399', '#e11d48', '#fb7185', '#fda4af', '#93c5fd', '#f43f5e', '#ff6b35', '#bef264'];
   const FX_COL_IDX = Object.fromEntries(FX_COLORS.map((k, i) => [k, i]));
 
   // 빠른 역조회 인덱스 맵
@@ -191,6 +192,10 @@ window.NetClient = (() => {
 
     if (event === 'lobby_join_req') {
       if (!isHost) return;
+      if (payload.ver && payload.ver !== PROTOCOL_VER) {
+        rawSend('lobby_join_res', { to: payload._from, ok: false, reason: 'VERSION_MISMATCH' });
+        return;
+      }
       if (inMatch) {
         rawSend('lobby_join_res', { to: payload._from, ok: false, reason: 'IN_PROGRESS' });
         return;
@@ -362,6 +367,11 @@ window.NetClient = (() => {
     }
   }
 
+  function endMatch() {
+    inMatch = false;
+    stopHostWatchdog();
+  }
+
   function triggerHostDisconnected(reason) {
     stopHostWatchdog();
     const wasInMatch = inMatch;
@@ -449,6 +459,7 @@ window.NetClient = (() => {
     const joinRes = await new Promise((resolve) => {
       pendingJoinResolver = resolve;
       rawSend('lobby_join_req', {
+        ver: PROTOCOL_VER,
         charId: profile.charId || 'runner',
         skinId: profile.skinId || 'default',
         skillId: profile.skillId || 'sk_shockwave',
@@ -460,6 +471,7 @@ window.NetClient = (() => {
       const retryTimer = setTimeout(() => {
         if (pendingJoinResolver === resolve) {
           rawSend('lobby_join_req', {
+            ver: PROTOCOL_VER,
             charId: profile.charId || 'runner',
             skinId: profile.skinId || 'default',
             skillId: profile.skillId || 'sk_shockwave',
@@ -631,7 +643,12 @@ window.NetClient = (() => {
       if (patch.charId !== undefined) me.charId = patch.charId;
       if (patch.skinId !== undefined) me.skinId = patch.skinId;
       if (patch.skillId !== undefined) me.skillId = patch.skillId;
-      if (patch.diffId !== undefined) lobbyDiff = patch.diffId;
+      if (patch.diffId !== undefined && patch.diffId !== lobbyDiff) {
+        lobbyDiff = patch.diffId;
+        for (let i = 1; i < lobbySlots.length; i++) {
+          if (lobbySlots[i]) lobbySlots[i].ready = false;
+        }
+      }
       if (patch.metaUpgrades) me.metaUpgrades = patch.metaUpgrades;
       if (patch.unlockedUpgrades) me.unlockedUpgrades = patch.unlockedUpgrades;
       if (patch.disabledUpgrades) me.disabledUpgrades = patch.disabledUpgrades;
@@ -716,7 +733,7 @@ window.NetClient = (() => {
   // v6.1: 전투 이펙트·원소 반응을 개별 Broadcast 대신 다음 스냅샷에 정수 압축 합승
   function queueFx(eff) {
     if (!connected || !isHost || !inMatch || !eff) return;
-    if (pendingFxQueue.length >= 10) return;
+    if (pendingFxQueue.length >= 20) return;
     const tIdx = FX_IDX[eff.type];
     if (tIdx === undefined) return;
     const ownerId = eff.ownerId ?? 0;
@@ -726,8 +743,8 @@ window.NetClient = (() => {
       pendingFxQueue.push([tIdx, Math.round(eff.x), Math.round(eff.y), Math.round(eff.r || 80), Math.round((eff.angle || 0) * 100), Math.round((eff.arc || 0.7) * 100), ownerId, colIdx, eff.isEvo ? 1 : 0]);
     } else if (eff.type === 'frost_beam' || eff.type === 'quake_line' || eff.type === 'whip_lash') {
       pendingFxQueue.push([tIdx, Math.round(eff.x1), Math.round(eff.y1), Math.round(eff.x2), Math.round(eff.y2), ownerId, colIdx, eff.isEvo ? 1 : 0, Math.round(eff.r || 26)]);
-    } else if (eff.type === 'meteor_drop') {
-      pendingFxQueue.push([tIdx, Math.round(eff.x || 0), Math.round(eff.y || 0), Math.round(eff.r || 80), ownerId, colIdx, eff.isEvo ? 1 : 0]);
+    } else if (eff.type === 'meteor_drop' || eff.type === 'ion_beam' || eff.type === 'blood_spike') {
+      pendingFxQueue.push([tIdx, Math.round(eff.x || 0), Math.round(eff.y || 0), Math.round(eff.r || (eff.type === 'blood_spike' ? 60 : 80)), ownerId, colIdx, eff.isEvo ? 1 : 0]);
     } else if (eff.type === 'lightning' && Array.isArray(eff.points) && eff.points.length >= 2) {
       const flat = [];
       const maxPts = Math.min(eff.points.length, 6);
@@ -769,11 +786,13 @@ window.NetClient = (() => {
         life, maxLife: life, _localOnly: true
       };
     }
-    if (type === 'meteor_drop') {
+    if (type === 'meteor_drop' || type === 'ion_beam' || type === 'blood_spike') {
+      const life = type === 'ion_beam' ? 0.38 : (type === 'blood_spike' ? 0.36 : 0.28);
+      const defCol = type === 'ion_beam' ? '#38bdf8' : (type === 'blood_spike' ? '#f43f5e' : '#fb923c');
       return {
-        type, x: row[1], y: row[2], r: row[3] || 80,
-        ownerId: row[4], color: FX_COLORS[row[5]] || '#fb923c', isEvo: !!row[6],
-        life: 0.28, maxLife: 0.28, _localOnly: true
+        type, x: row[1], y: row[2], r: row[3] || (type === 'blood_spike' ? 60 : 80),
+        ownerId: row[4], color: FX_COLORS[row[5]] || defCol, isEvo: !!row[6],
+        life, maxLife: life, _localOnly: true
       };
     }
     if (type === 'lightning') {
@@ -853,19 +872,24 @@ window.NetClient = (() => {
       if (p.downed) flags |= 2;
       if (p.eliminated) flags |= 4;
       if (p.disconnected) flags |= 8;
+      if ((p.overdriveBurstTimer || 0) > 0) flags |= 16;
+      if ((p.skillDashTimer || 0) > 0) flags |= 32;
       const sk = p.activeSkills && p.activeSkills[0];
       // 클라이언트 시계 기준 ackTime = 마지막 입력 클라이언트 타임스탬프 + 방장이 이미 시뮬레이션한 경과 ms
       const ackTime = p.lastInputCt
         ? p.lastInputCt + Math.min(450, Math.max(0, Math.round(packNow - (p.lastInputRecvAt || packNow))))
         : 0;
       const baseSpd = ((p.stats && p.stats.moveSpeed) || CONFIG.PLAYER_BASE_SPEED);
-      const effMoveSpd = (p.skillDashTimer || 0) > 0
-        ? Math.max(540, baseSpd * 2.45)
-        : baseSpd
-          * ((p.skillSpeedTimer || 0) > 0 ? 1.35 : 1.0)
-          * ((p.coilSpeedTimer || 0) > 0 ? 1.18 : 1.0)
-          * ((p.overdriveBurstTimer || 0) > 0 ? 1.25 : 1.0)
-          * comboSpd;
+      const effMoveSpd = p._effMoveSpd || (
+        (p.skillDashTimer || 0) > 0
+          ? Math.max(540, baseSpd * 2.45)
+          : baseSpd
+            * ((p.skillSpeedTimer || 0) > 0 ? 1.35 : 1.0)
+            * ((p.coilSpeedTimer || 0) > 0 ? 1.18 : 1.0)
+            * ((p.magnetSpeedTimer || 0) > 0 ? 1.22 : 1.0)
+            * ((p.overdriveBurstTimer || 0) > 0 ? 1.25 : 1.0)
+            * comboSpd
+      );
       return [
         p.id,
         Math.round(p.x),
@@ -884,13 +908,16 @@ window.NetClient = (() => {
         sk ? Math.round((sk.maxCd || 8) * 10) : 80,
         Math.round(effMoveSpd),
         ackTime,
-        SKIN_IDX[p.skinId] ?? 0
+        SKIN_IDX[p.skinId] ?? 0,
+        Math.round(p.tempShield || 0)
       ];
     });
 
     // 거리 우선순위 기반 적 패킹 (160기 초과 시 플레이어 근처 적·보스·엘리트 우선 포함)
     let bossObj = null;
     const en = [];
+    const bn = [];
+    const nowSnapT = state.elapsed || 0;
     const maxEn = 160;
     let enemyList = state.enemies;
     if (enemyList.length > maxEn && activePlayers.length > 0) {
@@ -928,6 +955,9 @@ window.NetClient = (() => {
       ];
       if ((e.chargeWindup || 0) > 0) row.push(Math.round((e.chargeAngle || 0) * 100));
       en.push(row);
+      if (e.bindGroupId && (e.bindUntil || 0) > nowSnapT) {
+        bn.push([e.eid || (i + 1), e.bindGroupId]);
+      }
       if (e.isBoss) {
         bossObj = {
           eid: e.eid || (i + 1),
@@ -949,6 +979,19 @@ window.NetClient = (() => {
     }
 
     // 플레이어별 균등 탄환 슬롯 보장 (P1 폭딜 시에도 P2/P3 탄환 누락 방지)
+    const getBulletVariant = (b) => {
+      if (b.isFinisher || b.isGlacierShard) return 3;
+      if (b.isSoulScythe || b.isMagnetDisc || b.isTripleRepeater || b.source === 'evo_killchain_revolver') return 2;
+      return b.isEvo ? 1 : 0;
+    };
+    const packBulletRow = (b, oid) => [
+      Math.round(b.x), Math.round(b.y),
+      Math.round(b.vx), Math.round(b.vy),
+      Math.round(b.r * 10),
+      BULLET_IDX[b.kind] ?? 0,
+      oid,
+      getBulletVariant(b)
+    ];
     const bl = [];
     const maxBl = 100;
     const activeCount = Math.max(1, state.players.filter(p => p && !p.disconnected).length);
@@ -960,28 +1003,14 @@ window.NetClient = (() => {
       const oid = (b.ownerId >= 0 && b.ownerId < 3) ? b.ownerId : 0;
       if (ownerCounts[oid] < perOwnerQuota) {
         ownerCounts[oid]++;
-        bl.push([
-          Math.round(b.x), Math.round(b.y),
-          Math.round(b.vx), Math.round(b.vy),
-          Math.round(b.r * 10),
-          BULLET_IDX[b.kind] ?? 0,
-          oid,
-          b.isEvo ? 1 : 0
-        ]);
+        bl.push(packBulletRow(b, oid));
       } else if (overflowBullets.length < maxBl) {
         overflowBullets.push(b);
       }
     }
     for (let i = 0; i < overflowBullets.length && bl.length < maxBl; i++) {
       const b = overflowBullets[i];
-      bl.push([
-        Math.round(b.x), Math.round(b.y),
-        Math.round(b.vx), Math.round(b.vy),
-        Math.round(b.r * 10),
-        BULLET_IDX[b.kind] ?? 0,
-        b.ownerId ?? 0,
-        b.isEvo ? 1 : 0
-      ]);
+      bl.push(packBulletRow(b, b.ownerId ?? 0));
     }
 
     // 거리 우선순위 기반 적 탄환 패킹 (참가자 코앞 탄막 누락 방지)
@@ -1016,31 +1045,41 @@ window.NetClient = (() => {
       const bh = state.blackholes[i];
       zn.push([
         Math.round(bh.x), Math.round(bh.y), Math.round(bh.pullR),
-        ZONE_IDX.blackhole, Math.round(bh.r), bh.ownerId ?? 0, bh.isEvo ? 1 : 0
+        ZONE_IDX.blackhole, Math.round(bh.r), bh.ownerId ?? 0, bh.isPhantomDecoy ? 2 : (bh.isEvo ? 1 : 0)
       ]);
     }
 
-    // 소환수 & 설치물 통합 압축 배열
+    // 소환수 & 설치물 통합 압축 배열 (0:기본, 1:A분기, 2:B분기)
     const sm = [];
     for (let pi = 0; pi < state.players.length; pi++) {
       const p = state.players[pi];
       if (!p || p.disconnected || p.eliminated) continue;
-      for (const d of (p.drones || [])) sm.push([Math.round(d.x), Math.round(d.y), SUMMON_IDX.drone, p.id, p.evolutions.evo_swarm ? 1 : 0, Math.round((d.angle || 0) * 10)]);
-      for (const w of (p.wisps || [])) sm.push([Math.round(w.x), Math.round(w.y), SUMMON_IDX.wisp, p.id, p.evolutions.evo_blizzard ? 1 : 0, 0]);
-      for (const sn of (p.sentinels || [])) sm.push([Math.round(sn.x), Math.round(sn.y), SUMMON_IDX.sentinel, p.id, p.evolutions.evo_hyper_sentinel ? 1 : 0, Math.round((sn.angle || 0) * 10)]);
-      for (const bt of (p.bats || [])) sm.push([Math.round(bt.x), Math.round(bt.y), SUMMON_IDX.bat, p.id, p.evolutions.evo_vampire_swarm ? 1 : 0, Math.round((bt.angle || 0) * 10)]);
-      for (const cl of (p.clones || [])) sm.push([Math.round(cl.x), Math.round(cl.y), SUMMON_IDX.clone, p.id, p.evolutions.evo_mirror ? 1 : 0, 0]);
+      const ev = p.evolutions || {};
+      const droneBr = ev.evo_swarm ? 1 : (ev.evo_guardian_drone ? 2 : 0);
+      const wispBr = ev.evo_blizzard ? 1 : (ev.evo_aurora_wisp ? 2 : 0);
+      const sentBr = ev.evo_hyper_sentinel ? 1 : (ev.evo_fever_reactor ? 2 : 0);
+      const cloneBr = ev.evo_mirror ? 1 : (ev.evo_phantom_decoy ? 2 : 0);
+      const pylonBr = ev.evo_fortress ? 1 : (ev.evo_arc_tether ? 2 : 0);
+      for (const d of (p.drones || [])) sm.push([Math.round(d.x), Math.round(d.y), SUMMON_IDX.drone, p.id, droneBr, Math.round((d.angle || 0) * 10)]);
+      for (const w of (p.wisps || [])) sm.push([Math.round(w.x), Math.round(w.y), SUMMON_IDX.wisp, p.id, wispBr, 0]);
+      for (const sn of (p.sentinels || [])) sm.push([Math.round(sn.x), Math.round(sn.y), SUMMON_IDX.sentinel, p.id, sentBr, Math.round((sn.angle || 0) * 10)]);
+      for (const bt of (p.bats || [])) sm.push([Math.round(bt.x), Math.round(bt.y), bt.isBehemoth ? SUMMON_IDX.behemoth : SUMMON_IDX.bat, p.id, bt.isBehemoth ? 2 : (ev.evo_vampire_swarm ? 1 : 0), Math.round((bt.angle || 0) * 10)]);
+      for (const cl of (p.clones || [])) sm.push([Math.round(cl.x), Math.round(cl.y), SUMMON_IDX.clone, p.id, cloneBr, 0]);
       for (const orb of (p.orbitals || [])) sm.push([Math.round(orb.x), Math.round(orb.y), SUMMON_IDX.orbital, p.id, orb.isEvo ? 1 : 0, Math.round((orb.angle || 0) * 10), Math.round(orb.r)]);
-      for (const py of (p.pylons || [])) sm.push([Math.round(py.x), Math.round(py.y), SUMMON_IDX.pylon, p.id, p.evolutions.evo_fortress ? 1 : 0, Math.round(py.linkR || 260), Math.round(py.r || 10)]);
+      for (const py of (p.pylons || [])) sm.push([Math.round(py.x), Math.round(py.y), SUMMON_IDX.pylon, p.id, pylonBr, Math.round(py.linkR || 260), Math.round(py.r || 10)]);
     }
-    for (const tr of (state.turrets || [])) sm.push([Math.round(tr.x), Math.round(tr.y), SUMMON_IDX.turret, tr.ownerId ?? 0, tr.isEvo ? 1 : 0, 0]);
+    for (const tr of (state.turrets || [])) {
+      const trType = tr.isTacticalBeacon ? SUMMON_IDX.beacon : SUMMON_IDX.turret;
+      const trBr = tr.isEvo ? 1 : (tr.isTacticalBeacon ? 2 : 0);
+      sm.push([Math.round(tr.x), Math.round(tr.y), trType, tr.ownerId ?? 0, trBr, 0]);
+    }
 
     const bm = [];
     for (const b of (state.beams || [])) {
       bm.push([
         Math.round(b.x1), Math.round(b.y1), Math.round(b.x2), Math.round(b.y2),
         Math.round(b.width), Math.round(b.life * 10), Math.round(b.maxLife * 10),
-        b.ownerId ?? 0, b.isEvo ? 1 : 0
+        b.ownerId ?? 0, b.isEvo ? 1 : 0, FX_COL_IDX[b.color] ?? 0
       ]);
     }
 
@@ -1062,12 +1101,14 @@ window.NetClient = (() => {
 
     const snap = {
       seq: nextSeq,
+      md: state.mode === 'playing' ? 0 : (state.mode === 'coop_levelup' ? 1 : (state.mode === 'coop_relic' ? 2 : 3)),
       t: Math.round(state.elapsed * 10),
       st: state.stage,
       lv: state.level,
       xp: Math.floor(state.xp),
       xn: Math.round(state.xpNext),
       kl: state.kills,
+      bd: state.bossesDefeated || 0,
       bi: biomeIdx,
       cb: state.combo ? state.combo.count : 0,
       ts: Math.round((state.timeStopTimer || 0) * 10),
@@ -1076,6 +1117,7 @@ window.NetClient = (() => {
       ba: state.bossArena && state.bossArena.active ? [Math.round(state.bossArena.x), Math.round(state.bossArena.y), Math.round(state.bossArena.r)] : null,
       bl, eb, zn, sm, bm, hz
     };
+    if (bn.length > 0) snap.bn = bn;
 
     // 저빈도 정적/픽업 엔티티는 ~6Hz(매 3스냅샷) 전송으로 대역폭 절감
     if (includeLowFreq) {
@@ -1123,16 +1165,36 @@ window.NetClient = (() => {
     pulse: '#00f0ff', minigun: '#ffd166', homing: '#ff6b8b', cluster: '#ffd166',
     shrapnel: '#fb923c', lance: '#f43f5e', icicle: '#67e8f9', solar_flare: '#fde047',
     plague_needle: '#4ade80', turret: '#60a5fa', ignis: '#fb923c',
-    boomerang: '#38bdf8', rail: '#fde047', ricochet: '#00f0ff', revolver: '#34d399'
+    boomerang: '#38bdf8', rail: '#fde047', ricochet: '#00f0ff', revolver: '#34d399',
+    flux_split: '#67e8f9', katana_wave: '#38bdf8', solar_javelin: '#fbbf24',
+    soul_scythe: '#ff2a85', reflected: '#fef08a', blood_wave: '#f43f5e'
   };
 
+  function clampToBossArena(state, x, y, r) {
+    const ba = state.bossArena;
+    if (!ba || !ba.active) return { x, y };
+    const dx = x - ba.x;
+    const dy = y - ba.y;
+    const maxD = Math.max(20, ba.r - r - 4);
+    const d2 = dx * dx + dy * dy;
+    if (d2 > maxD * maxD) {
+      const d = Math.sqrt(d2) || 1;
+      return { x: ba.x + (dx / d) * maxD, y: ba.y + (dy / d) * maxD };
+    }
+    return { x, y };
+  }
+
   function ingestSnapshot(state, snap) {
+    if (snap.md !== undefined && handlers.onSnapshotModeSync) {
+      handlers.onSnapshotModeSync(snap.md);
+    }
     state.elapsed = snap.t / 10;
     state.stage = snap.st;
     state.level = snap.lv;
     state.xp = snap.xp;
     state.xpNext = Math.max(1, snap.xn);
     state.kills = snap.kl;
+    if (snap.bd !== undefined) state.bossesDefeated = snap.bd;
     state.biome = BIOMES[snap.bi] || BIOMES[0];
     state.combo.count = snap.cb || 0;
     state.timeStopTimer = (snap.ts || 0) / 10;
@@ -1160,6 +1222,8 @@ window.NetClient = (() => {
       p.downed = !!(flags & 2);
       p.eliminated = !!(flags & 4);
       p.disconnected = !!(flags & 8);
+      p.overdriveBurstTimer = (flags & 16) ? 0.2 : 0;
+      p._netDashing = !!(flags & 32);
       p.downTimer = row[6] / 10;
       p.reviveProgress = row[7] / 10;
       if (id !== state.localPlayerId) {
@@ -1171,6 +1235,7 @@ window.NetClient = (() => {
       if (row[17] !== undefined && NET_TABLES.skins) {
         p.skinId = NET_TABLES.skins[row[17]] || p.skinId || 'default';
       }
+      if (row[18] !== undefined) p.tempShield = row[18] || 0;
       p.revivingCount = row[12] || 0;
       if (p.activeSkills && p.activeSkills[0]) {
         p.activeSkills[0].cd = (row[13] || 0) / 10;
@@ -1190,12 +1255,27 @@ window.NetClient = (() => {
             }
             if (keepIdx > 0) pendingInputs.splice(0, keepIdx);
           }
-          const fSpd = state.fever && state.fever.active > 0 ? 1.18 : 1.0;
-          const spd = p._moveSpd * fSpd;
-          for (let k = 0; k < pendingInputs.length; k++) {
-            const inp = pendingInputs[k];
-            rx = clamp(rx + inp.dx * spd * inp.dt, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
-            ry = clamp(ry + inp.dy * spd * inp.dt, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
+          if (!p._netDashing) {
+            const fSpd = state.fever && state.fever.active > 0 ? 1.18 : 1.0;
+            const spd = p._moveSpd * fSpd;
+            const isIce = state.biome && state.biome.gimmick === 'ice_slide';
+            let rvx = p._iceVx || 0;
+            let rvy = p._iceVy || 0;
+            for (let k = 0; k < pendingInputs.length; k++) {
+              const inp = pendingInputs[k];
+              let vx = inp.dx * spd;
+              let vy = inp.dy * spd;
+              if (isIce) {
+                const sm = Math.min(1, inp.dt * 5.2);
+                rvx += (vx - rvx) * sm;
+                rvy += (vy - rvy) * sm;
+                vx = rvx; vy = rvy;
+              }
+              rx = clamp(rx + vx * inp.dt, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
+              ry = clamp(ry + vy * inp.dt, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
+              const clamped = clampToBossArena(state, rx, ry, p.r);
+              rx = clamped.x; ry = clamped.y;
+            }
           }
         }
         p._predX = rx;
@@ -1288,17 +1368,38 @@ window.NetClient = (() => {
           eObj._satA = bossMeta.sat / 100;
         }
       }
+      if (eObj.bindUntil && eObj.bindUntil < state.elapsed) {
+        eObj.bindGroupId = 0;
+        eObj.bindUntil = 0;
+      }
       nextEnemies.push(eObj);
     }
 
+    if (snap.bn) {
+      for (let i = 0; i < snap.bn.length; i++) {
+        const pair = snap.bn[i];
+        const be = enemyRenderMap.get(pair[0]);
+        if (be) {
+          be.bindGroupId = pair[1];
+          be.bindUntil = state.elapsed + 0.35;
+        }
+      }
+    }
+
     // 직전 스냅샷에 있다가 사라진 적 -> 로컬 사망 이펙트 자동 트리거 (트래픽 0)
+    // 단, 160기 컷오프 경계 이탈에 의한 팬텀 폭발 방지를 위해 저체력/보스/근접 적만 처리
+    const localP = state.players.find(pl => pl && pl.id === state.localPlayerId);
     let deathBurstCap = 8;
     for (const [eid, oldEnemy] of enemyRenderMap) {
       if (!seenEids.has(eid)) {
         enemyRenderMap.delete(eid);
         if (!oldEnemy.isDecoy && deathBurstCap > 0 && handlers.onLocalEnemyRemoved) {
-          deathBurstCap--;
-          handlers.onLocalEnemyRemoved(oldEnemy);
+          const nearLocal = localP && ((oldEnemy.x - localP.x) * (oldEnemy.x - localP.x) + (oldEnemy.y - localP.y) * (oldEnemy.y - localP.y) <= 560 * 560);
+          const lowHp = oldEnemy.isBoss || (oldEnemy.hp / Math.max(1, oldEnemy.maxHp)) <= 0.45;
+          if (nearLocal || lowHp) {
+            deathBurstCap--;
+            handlers.onLocalEnemyRemoved(oldEnemy);
+          }
         }
       }
     }
@@ -1312,18 +1413,24 @@ window.NetClient = (() => {
     for (let i = 0; i < blRows.length; i++) {
       const r = blRows[i];
       const kind = NET_TABLES.bulletKinds[r[5]] || 'pulse';
-      const isEvo = !!r[7];
+      const bVar = r[7] || 0;
+      const isEvo = bVar > 0;
       const color = kind === 'drone' ? (isEvo ? '#ffd166' : '#c084fc')
         : (kind === 'lance' ? (isEvo ? '#fb7185' : '#f43f5e')
         : (kind === 'icicle' ? (isEvo ? '#e0f2fe' : '#67e8f9')
-        : (kind === 'boomerang' ? (isEvo ? '#ffd166' : '#38bdf8')
+        : (kind === 'boomerang' ? (bVar === 2 ? '#34d399' : (isEvo ? '#ffd166' : '#38bdf8'))
+        : (kind === 'soul_scythe' ? '#ff2a85'
         : (kind === 'photon_arrow' ? (isEvo ? '#67e8f9' : '#34d399')
-        : (kind === 'blood_wave' ? '#f43f5e'
-        : (kind === 'rail' ? (isEvo ? '#fff5cc' : '#fde047') : (BULLET_COLOR_MAP[kind] || '#00f0ff')))))));
+        : (kind === 'katana_wave' ? (isEvo ? '#e879f9' : '#38bdf8')
+        : (kind === 'revolver' ? (bVar === 3 ? '#fde047' : (bVar === 2 ? '#f472b6' : '#34d399'))
+        : (kind === 'rail' ? (bVar === 2 ? '#34d399' : (isEvo ? '#fff5cc' : '#fde047'))
+        : (BULLET_COLOR_MAP[kind] || '#00f0ff')))))))));
       let obj = blArr[i];
       if (!obj) { obj = {}; blArr[i] = obj; }
       obj.x = r[0]; obj.y = r[1]; obj.vx = r[2]; obj.vy = r[3];
       obj.r = r[4] / 10; obj.kind = kind; obj.ownerId = r[6]; obj.isEvo = isEvo; obj.color = color;
+      obj.isFinisher = (bVar === 3 && kind === 'revolver');
+      obj.isGlacierShard = (bVar === 3 && kind === 'icicle');
     }
     blArr.length = blRows.length;
 
@@ -1344,7 +1451,8 @@ window.NetClient = (() => {
     for (const r of (snap.zn || [])) {
       const zType = NET_TABLES.zoneTypes[r[3]] || 'hellfire';
       if (zType === 'blackhole') {
-        state.blackholes.push({ x: r[0], y: r[1], pullR: r[2], r: r[4], ownerId: r[5], isEvo: !!r[6] });
+        const bhBr = r[6] || 0;
+        state.blackholes.push({ x: r[0], y: r[1], pullR: r[2], r: r[4], ownerId: r[5], isEvo: bhBr > 0, isPhantomDecoy: bhBr === 2 });
       } else {
         state.zones.push({ x: r[0], y: r[1], r: r[2], type: zType, life: r[4] / 10, ownerId: r[5] });
       }
@@ -1355,22 +1463,27 @@ window.NetClient = (() => {
     for (const r of (snap.sm || [])) {
       const sType = NET_TABLES.summonTypes[r[2]];
       const ownerId = r[3];
-      const isEvo = !!r[4];
+      const br = r[4] || 0;
+      const isEvo = br === 1;
       const owner = state.players.find(pl => pl.id === ownerId);
-      if (sType === 'drone' && owner) owner.drones.push({ x: r[0], y: r[1], angle: (r[5] || 0) / 10, isEvo, ownerId });
-      else if (sType === 'wisp' && owner) owner.wisps.push({ x: r[0], y: r[1], isEvo, ownerId });
+      if (sType === 'drone' && owner) owner.drones.push({ x: r[0], y: r[1], angle: (r[5] || 0) / 10, isEvo: br > 0, isGuardian: br === 2, ownerId });
+      else if (sType === 'wisp' && owner) owner.wisps.push({ x: r[0], y: r[1], isEvo: br > 0, isAurora: br === 2, ownerId });
       else if (sType === 'sentinel' && owner) {
         if (!owner.sentinels) owner.sentinels = [];
-        owner.sentinels.push({ x: r[0], y: r[1], angle: (r[5] || 0) / 10, isEvo, ownerId });
+        owner.sentinels.push({ x: r[0], y: r[1], angle: (r[5] || 0) / 10, isEvo: br > 0, isReactor: br === 2, ownerId });
       }
-      else if (sType === 'bat' && owner) {
+      else if ((sType === 'bat' || sType === 'behemoth') && owner) {
         if (!owner.bats) owner.bats = [];
-        owner.bats.push({ x: r[0], y: r[1], angle: (r[5] || 0) / 10, isEvo, ownerId });
+        const isBeh = sType === 'behemoth' || br === 2;
+        owner.bats.push({ x: r[0], y: r[1], angle: (r[5] || 0) / 10, isEvo: isEvo && !isBeh, isBehemoth: isBeh, ownerId });
       }
-      else if (sType === 'clone' && owner) owner.clones.push({ x: r[0], y: r[1], isEvo, ownerId });
-      else if (sType === 'orbital' && owner) owner.orbitals.push({ x: r[0], y: r[1], angle: (r[5] || 0) / 10, r: r[6] || 9, isEvo, ownerId });
-      else if (sType === 'pylon' && owner) owner.pylons.push({ x: r[0], y: r[1], linkR: r[5] || 260, r: r[6] || 10, isEvo, ownerId });
-      else if (sType === 'turret') state.turrets.push({ x: r[0], y: r[1], isEvo, ownerId });
+      else if (sType === 'clone' && owner) owner.clones.push({ x: r[0], y: r[1], isEvo, isPhantomDecoy: br === 2, ownerId });
+      else if (sType === 'orbital' && owner) owner.orbitals.push({ x: r[0], y: r[1], angle: (r[5] || 0) / 10, r: r[6] || 9, isEvo: br > 0, ownerId });
+      else if (sType === 'pylon' && owner) owner.pylons.push({ x: r[0], y: r[1], linkR: r[5] || 260, r: r[6] || 10, isEvo: isEvo, isTether: br === 2, ownerId });
+      else if (sType === 'turret' || sType === 'beacon') {
+        const isBeacon = sType === 'beacon' || br === 2;
+        state.turrets.push({ x: r[0], y: r[1], isEvo: isEvo && !isBeacon, isTacticalBeacon: isBeacon, ownerId });
+      }
     }
 
     const bmRows = snap.bm || [];
@@ -1382,6 +1495,7 @@ window.NetClient = (() => {
       obj.x1 = r[0]; obj.y1 = r[1]; obj.x2 = r[2]; obj.y2 = r[3];
       obj.width = r[4]; obj.life = r[5] / 10; obj.maxLife = Math.max(0.1, r[6] / 10);
       obj.ownerId = r[7]; obj.isEvo = !!r[8];
+      obj.color = r[9] !== undefined ? (FX_COLORS[r[9]] || undefined) : undefined;
     }
     bmArr.length = bmRows.length;
 
@@ -1482,20 +1596,37 @@ window.NetClient = (() => {
         }
         const stepX = predVx * dt;
         const stepY = predVy * dt;
-        p.x = clamp(p.x + stepX, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
-        p.y = clamp(p.y + stepY, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
+        const clampedNext = clampToBossArena(
+          state,
+          clamp(p.x + stepX, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8),
+          clamp(p.y + stepY, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8),
+          p.r
+        );
+        p.x = clampedNext.x;
+        p.y = clampedNext.y;
 
         // 미확인 입력 히스토리 기록 + 리플레이 예측 기준점(_predX, _predY) 동시 전진
         if (pendingInputs.length >= 42) pendingInputs.shift();
         pendingInputs.push({ t: nowMs, dx: localMove.dx, dy: localMove.dy, dt });
         if (p._predX === undefined) { p._predX = p._tx; p._predY = p._ty; }
-        p._predX = clamp(p._predX + stepX, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
-        p._predY = clamp(p._predY + stepY, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8);
+        const clampedPred = clampToBossArena(
+          state,
+          clamp(p._predX + stepX, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8),
+          clamp(p._predY + stepY, p.r + 8, CONFIG.WORLD_SIZE - p.r - 8),
+          p.r
+        );
+        p._predX = clampedPred.x;
+        p._predY = clampedPred.y;
 
         const dxErr = p._predX - p.x;
         const dyErr = p._predY - p.y;
         const err2 = dxErr * dxErr + dyErr * dyErr;
-        if (err2 > 150 * 150) {
+        if (p._netDashing) {
+          p.x += (p._tx - p.x) * Math.min(1, dt * 18);
+          p.y += (p._ty - p.y) * Math.min(1, dt * 18);
+          p._predX = p._tx;
+          p._predY = p._ty;
+        } else if (err2 > 150 * 150) {
           // 60스테이지 결계 소환 등 강제 텔레포트 시 즉시 동기화
           p.x = p._tx;
           p.y = p._ty;
@@ -1575,6 +1706,7 @@ window.NetClient = (() => {
     createRoom,
     joinRoom,
     leaveRoom,
+    endMatch,
     updateLocalLobby,
     startMatchAsHost,
     sendInput,

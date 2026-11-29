@@ -197,11 +197,25 @@ window.SoundEngine = (() => {
   // =========================================================
   // 기본 신스 & 드럼 합성 헬퍼 (전역 동시 발음 수 캡 + onended 노드 해제)
   // =========================================================
-  let activeVoices = 0;
-  const MAX_VOICES = 24;
+  let activeBgmVoices = 0;
+  let activeSfxVoices = 0;
+  const MAX_BGM_VOICES = 8;
+  const MAX_SFX_VOICES = 18;
+
+  function canAllocVoice(dest) {
+    return dest === bgmGain ? activeBgmVoices < MAX_BGM_VOICES : activeSfxVoices < MAX_SFX_VOICES;
+  }
+  function incVoice(dest) {
+    if (dest === bgmGain) activeBgmVoices++;
+    else activeSfxVoices++;
+  }
+  function decVoice(dest) {
+    if (dest === bgmGain) activeBgmVoices = Math.max(0, activeBgmVoices - 1);
+    else activeSfxVoices = Math.max(0, activeSfxVoices - 1);
+  }
 
   function playTone(freq, type, startTime, duration, volume, dest, opts = {}) {
-    if (!ctx || !dest || freq <= 0 || activeVoices >= MAX_VOICES) return;
+    if (!ctx || !dest || freq <= 0 || !canAllocVoice(dest)) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
@@ -234,20 +248,24 @@ window.SoundEngine = (() => {
     node.connect(gain);
     gain.connect(dest);
 
-    activeVoices++;
+    incVoice(dest);
     osc.onended = () => {
-      activeVoices = Math.max(0, activeVoices - 1);
+      decVoice(dest);
       try { osc.disconnect(); } catch {}
       if (filter) { try { filter.disconnect(); } catch {} }
       try { gain.disconnect(); } catch {}
     };
 
-    osc.start(startTime);
-    osc.stop(startTime + safeDur + 0.02);
+    try {
+      osc.start(startTime);
+      osc.stop(startTime + safeDur + 0.02);
+    } catch {
+      decVoice(dest);
+    }
   }
 
   function playNoise(startTime, duration, volume, dest, opts = {}) {
-    if (!ctx || !noiseBuffer || !dest || activeVoices >= MAX_VOICES) return;
+    if (!ctx || !noiseBuffer || !dest || !canAllocVoice(dest)) return;
     const src = ctx.createBufferSource();
     src.buffer = noiseBuffer;
 
@@ -268,16 +286,20 @@ window.SoundEngine = (() => {
     filter.connect(gain);
     gain.connect(dest);
 
-    activeVoices++;
+    incVoice(dest);
     src.onended = () => {
-      activeVoices = Math.max(0, activeVoices - 1);
+      decVoice(dest);
       try { src.disconnect(); } catch {}
       try { filter.disconnect(); } catch {}
       try { gain.disconnect(); } catch {}
     };
 
-    src.start(startTime);
-    src.stop(startTime + safeDur + 0.02);
+    try {
+      src.start(startTime);
+      src.stop(startTime + safeDur + 0.02);
+    } catch {
+      decVoice(dest);
+    }
   }
 
   // =========================================================
@@ -413,7 +435,12 @@ window.SoundEngine = (() => {
     kill: 45,
     xp: 35,
     explosion: 65,
+    overload: 65,
     thunder: 75,
+    shield: 65,
+    shockwave: 80,
+    pickup: 50,
+    evolution: 180,
     laser: 120,
     sos: 1200
   };
