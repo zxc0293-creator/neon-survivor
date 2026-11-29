@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.80 - Visual Polish & Co-op Engine (engine.js)
+   NEON CORE SURVIVOR v6.81 - Visual Polish & Co-op Engine (engine.js)
    5+5 슬롯 / 12분 60스테이지 템포 / 근접 전면 리워크 /
-   영구 강화 10종(최대 Lv.30) / 전방 회피 원거리 스폰 / 3인 협동
+   노-메타 표준 밸런스 & 아케이드 점수 시스템 / 3인 협동
    ========================================================= */
 
 (() => {
@@ -12,7 +12,7 @@
     UPGRADES, UPGRADE_MAP, REACTIONS,
     EVOLUTIONS, EVO_MAP, CURSES, CURSE_MAP,
     RELICS, RELIC_MAP, GOLDEN_SUPPLY_RELIC,
-    MAX_LEVEL_BONUSES, SHOP_TIERS, SHOP_GROUPS, LEGACY_UNLOCK_COSTS, LEGACY_META_COSTS_V67, META_UPGRADES,
+    MAX_LEVEL_BONUSES,
     ENEMIES, WAVE_EVENTS, BOSSES, NET_TABLES,
     getSourceTags, getDamageSourceLabel, getEvolutionHint,
     getEvolutionPartnerLabel, isEvolutionPartnerForOwned
@@ -69,7 +69,7 @@
     feverFill: document.getElementById('feverFill'),
     feverText: document.getElementById('feverText'),
     killText: document.getElementById('killText'),
-    runCoreText: document.getElementById('runCoreText'),
+    runScoreText: document.getElementById('runScoreText'),
     comboInline: document.getElementById('comboInline'),
     comboCount: document.getElementById('comboCount'),
     curseBadge: document.getElementById('curseBadge'),
@@ -96,7 +96,7 @@
     ],
 
     startOverlay: document.getElementById('startOverlay'),
-    lobbyCoreText: document.getElementById('lobbyCoreText'),
+    lobbyBestScoreText: document.getElementById('lobbyBestScoreText'),
     lobbyStepper: document.getElementById('lobbyStepper'),
     lobbyStepChar: document.getElementById('lobbyStepChar'),
     lobbyStepSkill: document.getElementById('lobbyStepSkill'),
@@ -110,13 +110,13 @@
     skillLoadoutCount: document.getElementById('skillLoadoutCount'),
     skillLoadoutGrid: document.getElementById('skillLoadoutGrid'),
     bestRecordBox: document.getElementById('bestRecordBox'),
+    bestScoreText: document.getElementById('bestScoreText'),
     bestStageText: document.getElementById('bestStageText'),
     bestTimeText: document.getElementById('bestTimeText'),
     bestKillText: document.getElementById('bestKillText'),
     btnNextToSkill: document.getElementById('btnNextToSkill'),
     btnBackToChar: document.getElementById('btnBackToChar'),
     btnStart: document.getElementById('btnStart'),
-    btnOpenShop: document.getElementById('btnOpenShop'),
     btnOpenCodex: document.getElementById('btnOpenCodex'),
 
     // v6.0 협동 멀티 로비 & 서버 설정 UI
@@ -153,7 +153,7 @@
 
     hostDisconnectOverlay: document.getElementById('hostDisconnectOverlay'),
     hostDiscReason: document.getElementById('hostDiscReason'),
-    hostDiscCores: document.getElementById('hostDiscCores'),
+    hostDiscScoreBox: document.getElementById('hostDiscScoreBox'),
     btnHostDiscLobby: document.getElementById('btnHostDiscLobby'),
 
     levelupOverlay: document.getElementById('levelupOverlay'),
@@ -189,7 +189,7 @@
     victoryOverlay: document.getElementById('victoryOverlay'),
     victorySub: document.getElementById('victorySub'),
     victoryUnlockNote: document.getElementById('victoryUnlockNote'),
-    victoryCoresEarned: document.getElementById('victoryCoresEarned'),
+    victoryScoreBox: document.getElementById('victoryScoreBox'),
     victoryStats: document.getElementById('victoryStats'),
     victoryCoopMvp: document.getElementById('victoryCoopMvp'),
     victoryCoopMvpList: document.getElementById('victoryCoopMvpList'),
@@ -200,7 +200,7 @@
     btnLobbyVictory: document.getElementById('btnLobbyVictory'),
 
     gameoverOverlay: document.getElementById('gameoverOverlay'),
-    gameoverCoresEarned: document.getElementById('gameoverCoresEarned'),
+    gameoverScoreBox: document.getElementById('gameoverScoreBox'),
     gameoverStats: document.getElementById('gameoverStats'),
     gameoverCoopMvp: document.getElementById('gameoverCoopMvp'),
     gameoverCoopMvpList: document.getElementById('gameoverCoopMvpList'),
@@ -209,17 +209,6 @@
     gameoverDetailBox: document.getElementById('gameoverDetailBox'),
     btnRestartOver: document.getElementById('btnRestartOver'),
     btnLobbyOver: document.getElementById('btnLobbyOver'),
-
-    shopOverlay: document.getElementById('shopOverlay'),
-    shopCoreText: document.getElementById('shopCoreText'),
-    shopTabs: document.getElementById('shopTabs'),
-    shopDesc: document.getElementById('shopDesc'),
-    shopSubBar: document.getElementById('shopSubBar'),
-    shopWarnBanner: document.getElementById('shopWarnBanner'),
-    shopGrid: document.getElementById('shopGrid'),
-    btnShopReset: document.getElementById('btnShopReset'),
-    btnShopClose: document.getElementById('btnShopClose'),
-    btnShopCloseTop: document.getElementById('btnShopCloseTop'),
 
     codexOverlay: document.getElementById('codexOverlay'),
     codexProgress: document.getElementById('codexProgress'),
@@ -235,7 +224,7 @@
   };
 
   // =========================================================
-  // 영구 저장 데이터 (localStorage) & v5.4 마이그레이션
+  // 영구 저장 데이터 (localStorage) — v6.81 노-메타 & 최고 점수 기반
   // =========================================================
   const SAVE_KEY = 'neon_core_survivor_save_v5';
 
@@ -247,19 +236,21 @@
     return map;
   }
 
+  function createDefaultUnlockedChars() {
+    const map = {};
+    for (const c of CHARACTERS) {
+      map[c.id] = true;
+    }
+    return map;
+  }
+
   function createDefaultSave() {
     return {
-      cores: 0,
-      metaUpgrades: {},
-      unlockedChars: { runner: true },
+      unlockedChars: createDefaultUnlockedChars(),
       clearedChars: {},
       hardUnlocked: false,
-      boss30Cleared: false,
-      v67UnlockRefunded: true,
-      v68MetaRefunded: true,
       discoveredEvos: {},
       unlockedUpgrades: createDefaultUnlockedUpgrades(),
-      disabledUpgrades: {},
       bestRecord: null,
       selectedChar: 'runner',
       selectedSkin: 'default',
@@ -268,9 +259,6 @@
       ambientEnabled: true
     };
   }
-
-  let v67RefundNotice = 0;
-  let v68MetaRefundNotice = 0;
 
   function loadSave() {
     try {
@@ -283,44 +271,10 @@
         : base.equippedSkills;
       if (eq.length === 0) eq = ['sk_shockwave'];
 
-      // v6.7: 전 무기/패시브 기본 해금 전환 — 기존 유료 해금 코어 1회 자동 전액 환불
-      let refundedCores = 0;
-      if (!parsed.v67UnlockRefunded && parsed.unlockedUpgrades && typeof parsed.unlockedUpgrades === 'object' && LEGACY_UNLOCK_COSTS) {
-        for (const [uid, isOn] of Object.entries(parsed.unlockedUpgrades)) {
-          if (isOn && LEGACY_UNLOCK_COSTS[uid]) {
-            refundedCores += LEGACY_UNLOCK_COSTS[uid];
-          }
-        }
-      }
-      if (refundedCores > 0) v67RefundNotice = refundedCores;
-
-      // v6.80: 영구 강화 30레벨 개편 — 구버전 영구 강화 투자 코어 1회 자동 전액 환불 & 초기화
-      let refundedMetaCores = 0;
-      let nextMetaUpgrades = parsed.metaUpgrades && typeof parsed.metaUpgrades === 'object' ? { ...parsed.metaUpgrades } : {};
-      if (!parsed.v68MetaRefunded) {
-        if (parsed.metaUpgrades && typeof parsed.metaUpgrades === 'object' && LEGACY_META_COSTS_V67) {
-          for (const [mid, lv] of Object.entries(parsed.metaUpgrades)) {
-            const table = LEGACY_META_COSTS_V67[mid];
-            if (!table || !lv) continue;
-            const capped = Math.min(lv, table.length);
-            for (let i = 0; i < capped; i++) refundedMetaCores += table[i] || 0;
-          }
-        }
-        nextMetaUpgrades = {};
-        if (refundedMetaCores > 0) v68MetaRefundNotice = refundedMetaCores;
-      }
-
       const mergedUnlocked = createDefaultUnlockedUpgrades();
+      const mergedChars = createDefaultUnlockedChars();
 
-      // v6.7: 구 반사탄(ricochet / evo_prism) -> 이그니스 캐논(ignis / evo_solar_flare) 세이브 자동 승계
-      const cleanDisabled = {};
-      if (parsed.disabledUpgrades && typeof parsed.disabledUpgrades === 'object') {
-        for (const [uid, off] of Object.entries(parsed.disabledUpgrades)) {
-          if (!off) continue;
-          const mappedId = uid === 'ricochet' ? 'ignis' : uid;
-          if (UPGRADE_MAP[mappedId]) cleanDisabled[mappedId] = true;
-        }
-      }
+      // 구 반사탄(evo_prism) -> 솔라 플레어(evo_solar_flare) 세이브 승계
       const cleanEvos = {};
       if (parsed.discoveredEvos && typeof parsed.discoveredEvos === 'object') {
         for (const [eid, known] of Object.entries(parsed.discoveredEvos)) {
@@ -330,32 +284,33 @@
         }
       }
 
-      const boss30Cleared = !!(
-        parsed.boss30Cleared ||
-        parsed.hardUnlocked ||
-        (parsed.bestRecord && parsed.bestRecord.stage >= 31)
-      );
+      // 구버전 최고 기록에 score 필드가 없을 경우 추정 점수 보정
+      let bestRec = parsed.bestRecord && typeof parsed.bestRecord === 'object' ? { ...parsed.bestRecord } : null;
+      if (bestRec && typeof bestRec.score !== 'number') {
+        bestRec.score = Math.round(
+          (bestRec.kills || 0) * 10
+          + Math.max(0, (bestRec.stage || 1) - 1) * 300
+          + Math.floor(bestRec.elapsed || 0) * 5
+          + ((bestRec.stage || 1) >= CONFIG.FINAL_STAGE ? 15000 : 0)
+        );
+      }
+
+      const selChar = (parsed.selectedChar && CHAR_MAP[parsed.selectedChar]) ? parsed.selectedChar : 'runner';
 
       const nextSave = {
         ...base,
-        ...parsed,
-        cores: (parsed.cores || 0) + refundedCores + refundedMetaCores,
-        v67UnlockRefunded: true,
-        v68MetaRefunded: true,
-        unlockedChars: { runner: true, ...(parsed.unlockedChars || {}) },
-        metaUpgrades: nextMetaUpgrades,
+        unlockedChars: mergedChars,
         clearedChars: parsed.clearedChars || {},
-        boss30Cleared,
+        hardUnlocked: !!parsed.hardUnlocked,
         discoveredEvos: cleanEvos,
         unlockedUpgrades: mergedUnlocked,
-        disabledUpgrades: cleanDisabled,
+        bestRecord: bestRec,
+        selectedChar: selChar,
         selectedSkin: (parsed.selectedSkin && SKIN_MAP && SKIN_MAP[parsed.selectedSkin]) ? parsed.selectedSkin : 'default',
+        selectedDiff: parsed.selectedDiff === 'hard' && parsed.hardUnlocked ? 'hard' : 'normal',
         equippedSkills: eq.slice(0, CONFIG.ACTIVE_SKILL_SLOTS),
         ambientEnabled: parsed.ambientEnabled !== false
       };
-      if (refundedCores > 0 || !parsed.v67UnlockRefunded || refundedMetaCores > 0 || !parsed.v68MetaRefunded) {
-        try { localStorage.setItem(SAVE_KEY, JSON.stringify(nextSave)); } catch { /* ignore */ }
-      }
       return nextSave;
     } catch {
       return createDefaultSave();
@@ -408,11 +363,8 @@
   // =========================================================
   let state = null;
   let lobbyStep = 'char'; // 'char' | 'skill' | 'coop'
-  let shopTab = 'stats';  // 'stats' | 'weapons' | 'passives'
-  let shopFilter = 'all'; // 'all' | 'unlocked' | 'locked' | 'disabled'
   let codexTab = 'evo';   // 'evo' | 'reaction'
   let codexFilter = 'all'; // 'all' | 'known' | 'unknown'
-  let shopWarnTimer = null;
   let currentCards = [];
   let currentRelics = [];
   let bannerTimer = null;
@@ -434,38 +386,33 @@
     return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
   }
 
-  function calcTotalRunCores(st) {
-    const diff = DIFFICULTIES[st.diffId] || DIFFICULTIES.normal;
-    const metaMult = 1 + (saveData.metaUpgrades.meta_core || 0) * 0.03;
-    const biomeBonus = st.biome && st.biome.gimmick === 'gravity_pulse' ? 1.20 : 1.0;
-    const raw = Math.floor(st.kills * 0.22)
-      + (st.stage - 1) * 3
-      + st.bossesDefeated * 28
-      + (st.victoryAchieved ? 120 : 0);
-    return Math.max(0, Math.round(raw * diff.coreMult * metaMult * biomeBonus));
-  }
-
-  function bankRunCores(st) {
+  function calcRunScore(st) {
     if (!st) return 0;
-    const total = calcTotalRunCores(st);
-    const delta = Math.max(0, total - (st.bankedCores || 0));
-    if (delta > 0) {
-      saveData.cores += delta;
-      st.bankedCores = total;
-      persistSave();
-    }
-    return delta;
+    const diff = DIFFICULTIES[st.diffId] || DIFFICULTIES.normal;
+    const biomeBonus = st.biome && st.biome.gimmick === 'gravity_pulse' ? 1.20 : 1.0;
+    const raw = (st.kills || 0) * 10
+      + Math.max(0, (st.stage || 1) - 1) * 300
+      + (st.bossesDefeated || 0) * 2500
+      + Math.floor(st.elapsed || 0) * 5
+      + (st.victoryAchieved ? 15000 : 0);
+    return Math.max(0, Math.round(raw * (diff.scoreMult || 1.0) * biomeBonus));
   }
 
   function updateBestRecord(st) {
+    if (!st) return { score: 0, isNewBest: false };
+    const score = calcRunScore(st);
     const prev = saveData.bestRecord;
+    const prevScore = (prev && typeof prev.score === 'number') ? prev.score : -1;
     const better = !prev ||
-      st.stage > prev.stage ||
-      (st.stage === prev.stage && st.elapsed > prev.elapsed);
-    if (better) {
-      saveData.bestRecord = { stage: st.stage, elapsed: st.elapsed, kills: st.kills };
+      score > prevScore ||
+      (score === prevScore && st.stage > prev.stage) ||
+      (score === prevScore && st.stage === prev.stage && st.elapsed > prev.elapsed);
+    if (better && score > 0) {
+      saveData.bestRecord = { score, stage: st.stage, elapsed: st.elapsed, kills: st.kills };
       persistSave();
+      return { score, isNewBest: true };
     }
+    return { score, isNewBest: false };
   }
 
   // 바이옴별 극저대비 배경 입자 풀 생성 (탄환 시인성 최우선 · 24개)
@@ -584,32 +531,30 @@
   }
 
   function renderLobby() {
-    ui.lobbyCoreText.textContent = saveData.cores.toLocaleString();
+    const bestScore = (saveData.bestRecord && typeof saveData.bestRecord.score === 'number') ? saveData.bestRecord.score : 0;
+    if (ui.lobbyBestScoreText) ui.lobbyBestScoreText.textContent = bestScore.toLocaleString();
 
     const hardOn = !!saveData.hardUnlocked;
     ui.btnDiffNormal.classList.toggle('active', saveData.selectedDiff === 'normal');
     ui.btnDiffHard.classList.toggle('locked', !hardOn);
     ui.btnDiffHard.classList.toggle('hard-active', hardOn && saveData.selectedDiff === 'hard');
     ui.btnDiffHard.textContent = hardOn
-      ? '🔥 HARD (적 강화 · 유물 2택 · 코어 +75%)'
+      ? '🔥 HARD (적 강화 · 유물 2택 · 점수 +75%)'
       : '🔒 HARD (60스테이지 클리어)';
 
-    if (!saveData.unlockedChars[saveData.selectedChar]) {
+    if (!CHAR_MAP[saveData.selectedChar]) {
       saveData.selectedChar = 'runner';
     }
 
     ui.charGrid.innerHTML = '';
     for (const c of CHARACTERS) {
-      const unlocked = !!saveData.unlockedChars[c.id];
-      const selected = unlocked && saveData.selectedChar === c.id;
+      const selected = saveData.selectedChar === c.id;
       const clr = saveData.clearedChars[c.id] || {};
 
-      const card = document.createElement(unlocked ? 'button' : 'div');
-      if (unlocked) {
-        card.type = 'button';
-        card.setAttribute('aria-pressed', selected ? 'true' : 'false');
-      }
-      card.className = `char-card ${selected ? 'selected' : ''} ${unlocked ? '' : 'locked'}`;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      card.className = `char-card ${selected ? 'selected' : ''}`;
       card.dataset.charId = c.id;
 
       let badgeHtml = '';
@@ -629,12 +574,6 @@
         </div>
         <div class="char-weapon">${c.startWeaponLabel}</div>
         <div class="char-trait">${c.traitText}</div>
-        ${!unlocked ? `
-          <div class="char-lock-box">
-            <span class="char-lock-note">🔒 ${c.unlockText}</span>
-            <button type="button" class="char-unlock-btn" data-unlock="${c.id}">💠 ${c.unlockCost} 즉시 해금</button>
-          </div>
-        ` : ''}
       `;
 
       ui.charGrid.appendChild(card);
@@ -674,267 +613,13 @@
 
     if (saveData.bestRecord) {
       ui.bestRecordBox.classList.remove('hidden');
+      if (ui.bestScoreText) ui.bestScoreText.textContent = `${(saveData.bestRecord.score || 0).toLocaleString()}점`;
       ui.bestStageText.textContent = `STAGE ${saveData.bestRecord.stage}`;
       ui.bestTimeText.textContent = formatTime(saveData.bestRecord.elapsed);
       ui.bestKillText.textContent = saveData.bestRecord.kills.toLocaleString();
     } else {
       ui.bestRecordBox.classList.add('hidden');
     }
-  }
-
-  function countShopUnlockedUpgrades() {
-    let cnt = 0;
-    for (const u of UPGRADES) {
-      if ((u.tier || 0) >= 1 && saveData.unlockedUpgrades[u.id]) cnt++;
-    }
-    return cnt;
-  }
-
-  function isTier4Unlocked() {
-    return countShopUnlockedUpgrades() >= CONFIG.TIER4_SHOP_UNLOCK_REQ || !!saveData.boss30Cleared;
-  }
-
-  function countActiveBySlot(slotType) {
-    let cnt = 0;
-    for (const u of UPGRADES) {
-      if (u.slotType !== slotType) continue;
-      if (saveData.unlockedUpgrades[u.id] && !saveData.disabledUpgrades[u.id]) cnt++;
-    }
-    return cnt;
-  }
-
-  function showShopWarn(msg) {
-    if (!ui.shopWarnBanner) return;
-    ui.shopWarnBanner.textContent = msg;
-    ui.shopWarnBanner.classList.remove('hidden');
-    if (shopWarnTimer) clearTimeout(shopWarnTimer);
-    shopWarnTimer = setTimeout(() => {
-      if (ui.shopWarnBanner) ui.shopWarnBanner.classList.add('hidden');
-    }, 2400);
-  }
-
-  function setShopTab(tab) {
-    shopTab = tab === 'weapons' || tab === 'passives' ? tab : 'stats';
-    shopFilter = 'all';
-    if (ui.shopWarnBanner) ui.shopWarnBanner.classList.add('hidden');
-    const body = ui.shopOverlay && ui.shopOverlay.querySelector('.modal-scroll-body');
-    if (body) body.scrollTop = 0;
-    renderShop();
-  }
-
-  function renderShop() {
-    ui.shopCoreText.textContent = saveData.cores.toLocaleString();
-    if (ui.shopTabs) {
-      ui.shopTabs.querySelectorAll('.shop-tab-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.shopTab === shopTab);
-      });
-    }
-
-    if (shopTab === 'stats') {
-      if (ui.shopDesc) {
-        ui.shopDesc.textContent = v68MetaRefundNotice > 0
-          ? `v6.80 영구 강화 30레벨 개편! 기존 투자 코어 💠 +${v68MetaRefundNotice.toLocaleString()} 자동 환불 완료 — 원하는 스탯에 자유롭게 재투자하세요.`
-          : '런마다 모은 네온 코어로 모든 캐릭터의 기초 성능을 최대 Lv.30까지 영구 강화합니다.';
-      }
-      if (ui.shopSubBar) ui.shopSubBar.classList.add('hidden');
-      if (ui.btnShopReset) ui.btnShopReset.classList.remove('hidden');
-      ui.shopGrid.className = 'shop-grid';
-      ui.shopGrid.innerHTML = '';
-
-      const fmtMetaVal = (m, level) => {
-        if (!m.perLv) return '';
-        const raw = Math.round(m.perLv * level * 10) / 10;
-        const sign = m.id === 'meta_armor' ? '-' : '+';
-        const valStr = Number.isInteger(raw) ? String(raw) : raw.toFixed(1);
-        return `${sign}${valStr}${m.unit || ''}`;
-      };
-
-      for (const m of META_UPGRADES) {
-        const lv = saveData.metaUpgrades[m.id] || 0;
-        const isMax = lv >= m.maxLv;
-        const cost = isMax ? 0 : m.costs[lv];
-        const canBuy = !isMax && saveData.cores >= cost;
-
-        let progHtml = '';
-        if (m.maxLv > 10) {
-          const pct = Math.round((lv / m.maxLv) * 100);
-          progHtml = `
-            <div class="shop-lv-bar">
-              <div class="shop-lv-bar-fill ${isMax ? 'maxed' : ''}" style="width:${pct}%"></div>
-            </div>
-          `;
-        } else {
-          let segHtml = '<div class="shop-lv-pips">';
-          for (let i = 0; i < m.maxLv; i++) {
-            const cls = i < lv ? (isMax ? 'maxed' : 'filled') : '';
-            segHtml += `<span class="shop-lv-seg ${cls}"></span>`;
-          }
-          segHtml += '</div>';
-          progHtml = segHtml;
-        }
-
-        const summaryHtml = m.perLv
-          ? `<div class="shop-lv-summary">${isMax
-              ? `누적 <strong>${fmtMetaVal(m, lv)}</strong> (MAX)`
-              : `현재 <strong>${fmtMetaVal(m, lv)}</strong> → 다음 <span class="shop-lv-next">${fmtMetaVal(m, lv + 1)}</span>`}</div>`
-          : '';
-
-        const el = document.createElement('div');
-        el.className = 'shop-item';
-        el.innerHTML = `
-          <div>
-            <div class="shop-item-head">
-              <span class="shop-item-name">${m.icon} ${m.name}</span>
-              <span class="shop-item-lv">Lv.${lv} / ${m.maxLv}</span>
-            </div>
-            ${progHtml}
-            ${summaryHtml}
-            <div class="shop-item-desc">${m.desc}</div>
-          </div>
-          <button class="shop-buy-btn ${isMax ? 'maxed' : ''}" ${isMax || !canBuy ? 'disabled' : ''}>
-            ${isMax ? 'MAX 완료' : `💠 ${cost.toLocaleString()} 코어로 강화`}
-          </button>
-        `;
-
-        if (!isMax) {
-          el.querySelector('.shop-buy-btn').addEventListener('click', () => {
-            if (saveData.cores < cost) return;
-            saveData.cores -= cost;
-            saveData.metaUpgrades[m.id] = lv + 1;
-            persistSave();
-            playUiSfx('pickup');
-            renderShop();
-            renderLobby();
-          });
-        }
-        ui.shopGrid.appendChild(el);
-      }
-      return;
-    }
-
-    const slotType = shopTab === 'weapons' ? 'weapon' : 'passive';
-    const minActive = slotType === 'weapon' ? CONFIG.MIN_ACTIVE_WEAPONS : CONFIG.MIN_ACTIVE_PASSIVES;
-    const slotLabel = slotType === 'weapon' ? '무기' : '패시브';
-    const items = UPGRADES.filter(u => u.slotType === slotType);
-    const activeCount = countActiveBySlot(slotType);
-    const disabledCount = items.filter(u => !!saveData.disabledUpgrades[u.id]).length;
-
-    if (ui.shopDesc) {
-      ui.shopDesc.textContent = v67RefundNotice > 0
-        ? `전체 ${slotLabel}이 기본 해금되었습니다! (구 해금 코어 💠 +${v67RefundNotice.toLocaleString()} 자동 환불 완료) 출현 ON/OFF로 드롭 풀을 관리하세요.`
-        : `모든 ${slotLabel}은 처음부터 전체 해금됩니다. 출현 ON/OFF로 원하는 빌드 드롭 풀만 남겨 커스터마이즈하세요.`;
-    }
-    if (ui.btnShopReset) ui.btnShopReset.classList.add('hidden');
-    if (ui.shopSubBar) {
-      ui.shopSubBar.classList.remove('hidden');
-      ui.shopSubBar.innerHTML = `
-        <div class="shop-subbar-top">
-          <span>출현 ${slotLabel}: <strong>${activeCount} / ${items.length}</strong> (최소 ${minActive}종 유지)</span>
-          <span class="shop-t4-pill">🔓 전체 기본 해금</span>
-        </div>
-        <div class="shop-filter-bar">
-          <button type="button" class="filter-chip ${shopFilter === 'all' ? 'active' : ''}" data-shop-filter="all">전체 (${items.length})</button>
-          <button type="button" class="filter-chip ${shopFilter === 'active' ? 'active' : ''}" data-shop-filter="active">출현 ON (${activeCount})</button>
-          <button type="button" class="filter-chip ${shopFilter === 'disabled' ? 'active' : ''}" data-shop-filter="disabled">봉인 OFF (${disabledCount})</button>
-        </div>
-      `;
-    }
-
-    const filteredItems = items.filter(u => {
-      const disabled = !!saveData.disabledUpgrades[u.id];
-      if (shopFilter === 'active') return !disabled;
-      if (shopFilter === 'disabled') return disabled;
-      return true;
-    });
-
-    ui.shopGrid.className = 'shop-grid shop-tier-container';
-    ui.shopGrid.innerHTML = '';
-
-    if (!filteredItems.length) {
-      ui.shopGrid.innerHTML = '<div class="shop-empty-note">해당 조건에 맞는 항목이 없습니다.</div>';
-      return;
-    }
-
-    const groups = (SHOP_GROUPS && SHOP_GROUPS[slotType]) || [{ id: 'all', label: `전체 ${slotLabel}`, match: () => true }];
-    for (const grp of groups) {
-      const grpItems = filteredItems.filter(grp.match);
-      if (!grpItems.length) continue;
-
-      const section = document.createElement('div');
-      section.className = 'shop-tier-section';
-
-      const head = document.createElement('div');
-      head.className = 'shop-tier-head';
-      head.innerHTML = `<span>${grp.label} (${grpItems.length})</span>`;
-      section.appendChild(head);
-
-      const grid = document.createElement('div');
-      grid.className = 'shop-tier-grid';
-
-      for (const u of grpItems) {
-        const disabled = !!saveData.disabledUpgrades[u.id];
-        const partnerLabel = getEvolutionPartnerLabel(u.id);
-        const tagsHtml = renderTagPillsHtml(u.tags);
-
-        const el = document.createElement('div');
-        el.className = `shop-item${disabled ? ' is-disabled' : ''}`;
-
-        const statusBadge = disabled
-          ? '<span class="shop-item-lv" style="color:#94a3b8;">봉인 OFF</span>'
-          : '<span class="shop-item-lv" style="color:#86efac;">출현 ON</span>';
-
-        const actionHtml = `<button type="button" class="shop-toggle-btn ${disabled ? 'off' : 'on'}">${disabled ? '🚫 출현 봉인됨 (탭하여 ON)' : '✅ 인게임 출현 ON (탭하여 봉인)'}</button>`;
-
-        el.innerHTML = `
-          <div>
-            <div class="shop-item-head">
-              <span class="shop-item-name">${u.icon} ${u.name}</span>
-              ${statusBadge}
-            </div>
-            ${tagsHtml}
-            <div class="shop-item-desc">${u.desc}</div>
-            ${partnerLabel ? `<div class="shop-evo-pair">${partnerLabel}</div>` : ''}
-          </div>
-          ${actionHtml}
-        `;
-
-        el.querySelector('.shop-toggle-btn').addEventListener('click', () => {
-          if (!disabled) {
-            if (countActiveBySlot(slotType) <= minActive) {
-              playUiSfx('curse');
-              showShopWarn(`⚠ ${slotLabel}은(는) 최소 ${minActive}종 이상 활성 상태를 유지해야 합니다!`);
-              return;
-            }
-            saveData.disabledUpgrades[u.id] = true;
-          } else {
-            delete saveData.disabledUpgrades[u.id];
-          }
-          persistSave();
-          playUiSfx('pickup');
-          renderShop();
-        });
-
-        grid.appendChild(el);
-      }
-
-      section.appendChild(grid);
-      ui.shopGrid.appendChild(section);
-    }
-  }
-
-  function resetShopUpgrades() {
-    let refund = 0;
-    for (const m of META_UPGRADES) {
-      const lv = saveData.metaUpgrades[m.id] || 0;
-      for (let i = 0; i < lv; i++) refund += m.costs[i] || 0;
-    }
-    if (refund <= 0) return;
-    saveData.cores += refund;
-    saveData.metaUpgrades = {};
-    persistSave();
-    Sound.play('pickup');
-    renderShop();
-    renderLobby();
   }
 
   function renderCodex() {
@@ -1018,7 +703,6 @@
     const charId = CHAR_MAP[loadout.charId] ? loadout.charId : 'runner';
     const charDef = CHAR_MAP[charId] || CHAR_MAP.runner;
     const skinId = (SKIN_MAP && SKIN_MAP[loadout.skinId]) ? loadout.skinId : 'default';
-    const meta = { ...(loadout.metaUpgrades || {}) };
     const rawSkill = Array.isArray(loadout.equippedSkills) ? loadout.equippedSkills[0] : loadout.skillId;
     const skillDef = SKILL_MAP[rawSkill] || ACTIVE_SKILLS[0];
     const activeSkills = [{ id: skillDef.id, cd: 0, maxCd: skillDef.cd }];
@@ -1036,9 +720,9 @@
       skinId,
       animTime: 0,
       animDir: 0,
-      metaUpgrades: meta,
-      unlockedUpgrades: loadout.unlockedUpgrades ? { ...loadout.unlockedUpgrades } : { ...saveData.unlockedUpgrades },
-      disabledUpgrades: loadout.disabledUpgrades ? { ...loadout.disabledUpgrades } : { ...saveData.disabledUpgrades },
+      metaUpgrades: {},
+      unlockedUpgrades: createDefaultUnlockedUpgrades(),
+      disabledUpgrades: {},
 
       x: half + Math.cos(offsetAngle) * spawnOffset,
       y: half + Math.sin(offsetAngle) * spawnOffset,
@@ -1053,7 +737,7 @@
       shieldReady: false,
       shieldCd: 0,
       shieldMaxCd: 13,
-      revives: meta.meta_revive || 0,
+      revives: CONFIG.BASE_REVIVES ?? 1,
       trail: [],
       visualTrail: [],
       trailTick: 0,
@@ -1096,8 +780,8 @@
       },
       maxBonusCount: 0,
       goldenSupplyCount: 0,
-      rerolls: CONFIG.BASE_REROLLS + (meta.meta_reroll || 0) + ((charDef.stats && charDef.stats.rerollAdd) || 0),
-      banishes: CONFIG.BASE_BANISHES + (meta.meta_banish || 0) + ((charDef.stats && charDef.stats.banishAdd) || 0),
+      rerolls: CONFIG.BASE_REROLLS + ((charDef.stats && charDef.stats.rerollAdd) || 0),
+      banishes: CONFIG.BASE_BANISHES + ((charDef.stats && charDef.stats.banishAdd) || 0),
       banishedIds: {},
       banishMode: false,
       orbitalAngle: 0,
@@ -1138,21 +822,15 @@
         charId: entry.charId,
         skinId: entry.skinId || 'default',
         equippedSkills: [entry.skillId],
-        metaUpgrades: entry.metaUpgrades || {},
-        unlockedUpgrades: entry.unlockedUpgrades || createDefaultUnlockedUpgrades(),
-        disabledUpgrades: entry.disabledUpgrades || {},
         name: entry.name || `P${(entry.slot ?? idx) + 1}`,
         isCoop: true
       }));
     } else {
-      const charId = saveData.unlockedChars[saveData.selectedChar] ? saveData.selectedChar : 'runner';
+      const charId = CHAR_MAP[saveData.selectedChar] ? saveData.selectedChar : 'runner';
       players = [createPlayer(0, {
         charId,
         skinId: getSelectedSkinId(),
         equippedSkills: saveData.equippedSkills,
-        metaUpgrades: saveData.metaUpgrades || {},
-        unlockedUpgrades: saveData.unlockedUpgrades,
-        disabledUpgrades: saveData.disabledUpgrades,
         name: 'P1',
         isCoop: false
       })];
@@ -1180,7 +858,6 @@
       endless: false,
       victoryAchieved: false,
       victoryPendingTimer: 0,
-      bankedCores: 0,
 
       elapsed: 0,
       stage: 1,
@@ -1332,7 +1009,6 @@
     ui.pauseOverlay.classList.add('hidden');
     ui.victoryOverlay.classList.add('hidden');
     ui.gameoverOverlay.classList.add('hidden');
-    ui.shopOverlay.classList.add('hidden');
     ui.codexOverlay.classList.add('hidden');
     if (ui.netConfigOverlay) ui.netConfigOverlay.classList.add('hidden');
     if (ui.hostDisconnectOverlay) ui.hostDisconnectOverlay.classList.add('hidden');
@@ -1377,7 +1053,6 @@
 
   function returnToLobby() {
     if (state) {
-      bankRunCores(state);
       updateBestRecord(state);
     }
     if (Net && Net.getState().connected) {
@@ -1517,14 +1192,7 @@
     const bStage = boss.bossStage || state.stage;
     if (bStage >= 10) tryUnlockCharacter('aegis', '10스테이지 보스');
     if (bStage >= 20) tryUnlockCharacter('arcmage', '20스테이지 보스');
-    if (bStage >= 30) {
-      tryUnlockCharacter('operator', '30스테이지 보스');
-      if (!saveData.boss30Cleared) {
-        saveData.boss30Cleared = true;
-        persistSave();
-        showBanner('👑 30스테이지 보스 격파! 상점 Tier 4 최종 병기가 개방되었습니다!', 'evo');
-      }
-    }
+    if (bStage >= 30) tryUnlockCharacter('operator', '30스테이지 보스');
 
     if (boss.isFinal && !state.victoryAchieved) {
       state.victoryAchieved = true;
@@ -1627,7 +1295,7 @@
     state.mode = 'victory';
     ui.feverFrame.classList.add('hidden');
     Sound.play('evolution');
-    updateBestRecord(state);
+    const rec = updateBestRecord(state);
 
     if (state.isCoop && state.isHost) {
       const endData = buildCoopEndPayload();
@@ -1643,7 +1311,6 @@
       });
     }
 
-    const earned = bankRunCores(state);
     const localP = getLocalPlayer(state);
     const charId = (localP && localP.charId) || state.charId;
     const charDef = CHAR_MAP[charId];
@@ -1662,7 +1329,12 @@
     }
 
     if (ui.btnEndless) ui.btnEndless.classList.toggle('hidden', !!state.isCoop);
-    ui.victoryCoresEarned.innerHTML = `💠 획득 코어: <strong>+${earned.toLocaleString()}</strong> (보유 ${saveData.cores.toLocaleString()})`;
+    const bestSc = (saveData.bestRecord && saveData.bestRecord.score) || rec.score;
+    if (ui.victoryScoreBox) {
+      ui.victoryScoreBox.innerHTML = rec.isNewBest
+        ? `🏆 최종 점수: <strong>${rec.score.toLocaleString()}</strong> <span class="new-best-pill">✨ NEW BEST!</span>`
+        : `🏆 최종 점수: <strong>${rec.score.toLocaleString()}</strong> (최고 ${bestSc.toLocaleString()})`;
+    }
     Combat.bindPlayerContext(state, localP);
     renderBuildSummary(ui.victoryStats, ui.victoryBuild, ui.victoryDetailBox);
     renderCoopMvpBoard(ui.victoryCoopMvp, ui.victoryCoopMvpList);
@@ -1686,7 +1358,7 @@
     ui.feverFrame.classList.add('hidden');
     Sound.stopBgm();
     Sound.play('gameover');
-    updateBestRecord(state);
+    const rec = updateBestRecord(state);
 
     if (state.isCoop && state.isHost) {
       const endData = buildCoopEndPayload();
@@ -1702,9 +1374,13 @@
       });
     }
 
-    const earned = bankRunCores(state);
     if (ui.btnRestartOver) ui.btnRestartOver.classList.toggle('hidden', !!state.isCoop);
-    ui.gameoverCoresEarned.innerHTML = `💠 획득 코어: <strong>+${earned.toLocaleString()}</strong> (보유 ${saveData.cores.toLocaleString()})`;
+    const bestSc = (saveData.bestRecord && saveData.bestRecord.score) || rec.score;
+    if (ui.gameoverScoreBox) {
+      ui.gameoverScoreBox.innerHTML = rec.isNewBest
+        ? `🏆 최종 점수: <strong>${rec.score.toLocaleString()}</strong> <span class="new-best-pill">✨ NEW BEST!</span>`
+        : `🏆 최종 점수: <strong>${rec.score.toLocaleString()}</strong> (최고 ${bestSc.toLocaleString()})`;
+    }
     Combat.bindPlayerContext(state, getLocalPlayer(state));
     renderBuildSummary(ui.gameoverStats, ui.gameoverBuild, ui.gameoverDetailBox);
     renderCoopMvpBoard(ui.gameoverCoopMvp, ui.gameoverCoopMvpList);
@@ -1973,12 +1649,7 @@
   }
 
   function isUpgradeAvailableInPool(u) {
-    const curLv = state.upgrades[u.id] || 0;
-    if (curLv > 0) return true; // 이미 장착한 무기/패시브(파일럿 시작 무기 포함)는 Lv.5까지 출현 보장
-    const bp = state._boundPlayer;
-    const unlocked = (bp && bp.unlockedUpgrades) || saveData.unlockedUpgrades;
-    const disabled = (bp && bp.disabledUpgrades) || saveData.disabledUpgrades;
-    return !!unlocked[u.id] && !disabled[u.id];
+    return !!u;
   }
 
   function isFullBuildMaxed() {
@@ -3880,7 +3551,7 @@
     setTxt('tm', ui.timerText, formatTime(state.elapsed));
     setTxt('bm', ui.biomePill, state.biome.shortLabel);
     setTxt('kl', ui.killText, state.kills.toLocaleString());
-    setTxt('cr', ui.runCoreText, calcTotalRunCores(state).toLocaleString());
+    if (ui.runScoreText) setTxt('sc', ui.runScoreText, calcRunScore(state).toLocaleString());
 
     if (state.endless) {
       setTxt('mbT', ui.modeBadge, '∞');
@@ -6111,30 +5782,10 @@
 
   if (ui.charGrid) {
     ui.charGrid.addEventListener('click', (e) => {
-      const unlockBtn = e.target.closest('.char-unlock-btn[data-unlock]');
-      if (unlockBtn) {
-        e.stopPropagation();
-        const c = CHAR_MAP[unlockBtn.dataset.unlock];
-        if (!c || saveData.unlockedChars[c.id]) return;
-        if (saveData.cores >= c.unlockCost) {
-          saveData.cores -= c.unlockCost;
-          saveData.unlockedChars[c.id] = true;
-          saveData.selectedChar = c.id;
-          persistSave();
-          renderLobby();
-          playUiSfx('evolution');
-        } else {
-          unlockBtn.textContent = `코어 부족 (${c.unlockCost})`;
-          playUiSfx('hurt');
-          setTimeout(() => renderLobby(), 900);
-        }
-        return;
-      }
-
       const card = e.target.closest('.char-card[data-char-id]');
       if (!card) return;
       const charId = card.dataset.charId;
-      if (!saveData.unlockedChars[charId]) return;
+      if (!CHAR_MAP[charId]) return;
       saveData.selectedChar = charId;
       persistSave();
       renderLobby();
@@ -6188,33 +5839,6 @@
     });
   }
   ui.btnStart.addEventListener('click', () => startGame());
-  if (ui.shopTabs) {
-    ui.shopTabs.addEventListener('click', (e) => {
-      const btn = e.target.closest('.shop-tab-btn[data-shop-tab]');
-      if (!btn) return;
-      playUiSfx('pickup');
-      setShopTab(btn.dataset.shopTab);
-    });
-  }
-  if (ui.shopSubBar) {
-    ui.shopSubBar.addEventListener('click', (e) => {
-      const btn = e.target.closest('.filter-chip[data-shop-filter]');
-      if (!btn) return;
-      shopFilter = btn.dataset.shopFilter || 'all';
-      playUiSfx('pickup');
-      renderShop();
-    });
-  }
-  ui.btnOpenShop.addEventListener('click', () => {
-    shopTab = 'stats';
-    shopFilter = 'all';
-    if (ui.shopWarnBanner) ui.shopWarnBanner.classList.add('hidden');
-    renderShop();
-    ui.shopOverlay.classList.remove('hidden');
-  });
-  ui.btnShopClose.addEventListener('click', () => ui.shopOverlay.classList.add('hidden'));
-  if (ui.btnShopCloseTop) ui.btnShopCloseTop.addEventListener('click', () => ui.shopOverlay.classList.add('hidden'));
-  ui.btnShopReset.addEventListener('click', resetShopUpgrades);
 
   if (ui.codexTabs) {
     ui.codexTabs.addEventListener('click', (e) => {
@@ -6246,7 +5870,7 @@
   ui.btnPass.addEventListener('click', passLevelUp);
 
   ui.btnResume.addEventListener('click', togglePause);
-  ui.btnRestartPause.addEventListener('click', () => { bankRunCores(state); startGame(); });
+  ui.btnRestartPause.addEventListener('click', () => { updateBestRecord(state); startGame(); });
   ui.btnLobbyPause.addEventListener('click', returnToLobby);
 
   ui.btnEndless.addEventListener('click', continueEndlessMode);
@@ -6306,7 +5930,7 @@
   let coopLocalReady = false;
 
   function buildLocalNetProfile() {
-    const charId = saveData.unlockedChars[saveData.selectedChar] ? saveData.selectedChar : 'runner';
+    const charId = CHAR_MAP[saveData.selectedChar] ? saveData.selectedChar : 'runner';
     const skinId = getSelectedSkinId();
     const skillId = (saveData.equippedSkills && saveData.equippedSkills[0]) || ACTIVE_SKILLS[0].id;
     const diffId = saveData.hardUnlocked && saveData.selectedDiff === 'hard' ? 'hard' : 'normal';
@@ -6315,9 +5939,9 @@
       skinId,
       skillId,
       diffId,
-      metaUpgrades: { ...(saveData.metaUpgrades || {}) },
-      unlockedUpgrades: { ...(saveData.unlockedUpgrades || {}) },
-      disabledUpgrades: { ...(saveData.disabledUpgrades || {}) }
+      metaUpgrades: {},
+      unlockedUpgrades: createDefaultUnlockedUpgrades(),
+      disabledUpgrades: {}
     };
   }
 
@@ -6656,10 +6280,9 @@
       return;
     }
 
-    let earned = 0;
+    let rec = { score: 0, isNewBest: false };
     if (state) {
-      earned = bankRunCores(state);
-      updateBestRecord(state);
+      rec = updateBestRecord(state);
     }
     state = null;
     Sound.stopBgm();
@@ -6673,8 +6296,11 @@
 
     if (ui.hostDisconnectOverlay) {
       if (ui.hostDiscReason) ui.hostDiscReason.textContent = reason || '방장과의 연결이 끊어졌습니다.';
-      if (ui.hostDiscCores) {
-        ui.hostDiscCores.innerHTML = `💠 현재까지 획득한 코어 <strong>+${earned.toLocaleString()}</strong> 로컬 안전 저장 완료 (보유 ${saveData.cores.toLocaleString()})`;
+      if (ui.hostDiscScoreBox) {
+        const bestSc = (saveData.bestRecord && saveData.bestRecord.score) || rec.score;
+        ui.hostDiscScoreBox.innerHTML = rec.isNewBest
+          ? `🏆 최종 점수: <strong>${rec.score.toLocaleString()}</strong> <span class="new-best-pill">✨ NEW BEST!</span>`
+          : `🏆 최종 점수: <strong>${rec.score.toLocaleString()}</strong> (최고 ${bestSc.toLocaleString()})`;
       }
       ui.hostDisconnectOverlay.classList.remove('hidden');
     } else {
@@ -7066,9 +6692,14 @@
     ui.btnNetConfigClear.addEventListener('click', () => {
       if (!Net) return;
       Net.saveSupabaseConfig('', '');
-      if (ui.inputSupaUrl) ui.inputSupaUrl.value = '';
-      if (ui.inputSupaKey) ui.inputSupaKey.value = '';
-      if (ui.netConfigStatus) ui.netConfigStatus.textContent = '초기화됨 (로컬 멀티탭 테스트 모드)';
+      const cfg = Net.loadSupabaseConfig();
+      if (ui.inputSupaUrl) ui.inputSupaUrl.value = cfg.url || '';
+      if (ui.inputSupaKey) ui.inputSupaKey.value = cfg.key || '';
+      if (ui.netConfigStatus) {
+        ui.netConfigStatus.textContent = Net.isSupabaseConfigured()
+          ? '✓ 기본 Supabase Realtime 서버 설정으로 복원되었습니다.'
+          : '초기화됨 (로컬 멀티탭 테스트 모드)';
+      }
       playUiSfx('pickup');
     });
   }

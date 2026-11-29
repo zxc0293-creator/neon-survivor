@@ -7,12 +7,12 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>네온 코어 서바이버 v6.80</title>
+  <title>네온 코어 서바이버 v6.81</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Rajdhani:wght@600;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=6.80" />
+  <link rel="stylesheet" href="style.css?v=6.81" />
 </head>
 <body>
   <!-- 메인 게임 캔버스 -->
@@ -77,10 +77,10 @@
         <span class="bar-text fever-text" id="feverText">⚡ OVERDRIVE 0%</span>
       </div>
 
-      <!-- 처치 · 코어 · 콤보 · 저주 1줄 통합 -->
+      <!-- 처치 · 점수 · 콤보 · 저주 1줄 통합 -->
       <div class="hud-subrow">
         <span class="substat-chip">💀<strong id="killText">0</strong></span>
-        <span class="substat-chip core-inline">💠<strong id="runCoreText">0</strong></span>
+        <span class="substat-chip core-inline">🏆<strong id="runScoreText">0</strong></span>
         <span id="comboInline" class="combo-pill hidden">🔥<strong id="comboCount">0</strong></span>
         <span id="curseBadge" class="curse-pill hidden">☠<strong id="curseCount">0</strong></span>
       </div>
@@ -132,10 +132,9 @@
     <div class="modal modal-shell start-modal">
       <div class="modal-sticky-head lobby-sticky-head">
         <div class="lobby-topbar">
-          <div class="title-kicker">CO-OP EDITION // v6.80</div>
+          <div class="title-kicker">CO-OP EDITION // v6.81</div>
           <div class="lobby-quick-tools">
-            <div class="core-wallet">💠 <strong id="lobbyCoreText">0</strong></div>
-            <button id="btnOpenShop" type="button" class="quick-pill-btn shop-quick" title="영구 강화 상점">🛒 상점</button>
+            <div class="core-wallet" title="최고 점수">🏆 <strong id="lobbyBestScoreText">0</strong></div>
             <button id="btnOpenCodex" type="button" class="quick-pill-btn codex-quick" title="진화·반응 도감">📖 도감</button>
           </div>
         </div>
@@ -199,7 +198,7 @@
 
           <!-- 최고 기록 -->
           <div id="bestRecordBox" class="best-record hidden">
-            🏆 최고 기록: <strong id="bestStageText">STAGE 1</strong> · <strong id="bestTimeText">00:00</strong> · 처치 <strong id="bestKillText">0</strong>
+            🏆 최고 <strong id="bestScoreText">0점</strong> · <strong id="bestStageText">STAGE 1</strong> · <strong id="bestTimeText">00:00</strong> · 처치 <strong id="bestKillText">0</strong>
           </div>
         </div>
 
@@ -368,7 +367,7 @@
 
       <div class="modal-scroll-body">
         <div id="victoryUnlockNote" class="unlock-banner hidden"></div>
-        <div id="victoryCoresEarned" class="core-reward-box"></div>
+        <div id="victoryScoreBox" class="core-reward-box"></div>
 
         <div id="victoryStats" class="stats-grid"></div>
 
@@ -410,7 +409,7 @@
       </div>
 
       <div class="modal-scroll-body">
-        <div id="gameoverCoresEarned" class="core-reward-box"></div>
+        <div id="gameoverScoreBox" class="core-reward-box"></div>
         <div id="gameoverStats" class="stats-grid"></div>
 
         <div id="gameoverCoopMvp" class="build-section hidden">
@@ -435,42 +434,7 @@
 
       <div class="modal-sticky-foot modal-actions">
         <button id="btnRestartOver" class="primary-btn">다시 도전하기</button>
-        <button id="btnLobbyOver" class="secondary-btn">로비 · 상점으로</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- =========================================================
-       영구 강화 코어 상점 오버레이 (v5.4 3탭 통합: 스탯 / 무기 / 패시브)
-       ========================================================= -->
-  <div id="shopOverlay" class="overlay hidden">
-    <div class="modal modal-shell shop-modal">
-      <div class="modal-sticky-head">
-        <div class="lobby-topbar">
-          <h2>💠 코어 영구 강화 상점</h2>
-          <div class="modal-head-right">
-            <div class="core-wallet">보유 <strong id="shopCoreText">0</strong></div>
-            <button id="btnShopCloseTop" type="button" class="modal-x-btn" aria-label="상점 닫기">✕</button>
-          </div>
-        </div>
-
-        <div id="shopTabs" class="shop-tabs">
-          <button type="button" class="shop-tab-btn active" data-shop-tab="stats">⚡ 스탯 강화</button>
-          <button type="button" class="shop-tab-btn" data-shop-tab="weapons">⚔️ 무기 풀</button>
-          <button type="button" class="shop-tab-btn" data-shop-tab="passives">🧩 패시브 풀</button>
-        </div>
-      </div>
-
-      <div class="modal-scroll-body">
-        <p id="shopDesc" class="game-desc">런마다 모은 네온 코어로 모든 캐릭터의 기초 성능을 영구 강화합니다.</p>
-        <div id="shopSubBar" class="shop-subbar hidden"></div>
-        <div id="shopWarnBanner" class="shop-warn hidden"></div>
-        <div id="shopGrid" class="shop-grid"></div>
-      </div>
-
-      <div class="modal-sticky-foot modal-actions">
-        <button id="btnShopReset" class="secondary-btn danger-btn">🔄 스탯 초기화 (전액 환불)</button>
-        <button id="btnShopClose" class="primary-btn">닫기</button>
+        <button id="btnLobbyOver" class="secondary-btn">로비로 돌아가기</button>
       </div>
     </div>
   </div>
@@ -533,22 +497,22 @@
       <div class="title-kicker">MULTIPLAYER SERVER // SUPABASE REALTIME</div>
       <h2>⚙ 3인 협동 서버 설정</h2>
       <p class="game-desc">
-        <strong>Supabase 무료 프로젝트</strong>의 Project URL과 anon key를 입력하면<br />
-        5G/LTE 스마트폰 간 원격 3인 협동이 즉시 활성화됩니다. (미입력 시 같은 브라우저 3탭 테스트 모드)
+        기본 <strong>Supabase Realtime</strong> 서버가 내장되어 바로 3인 협동 플레이가 가능합니다.<br />
+        별도 개인 서버를 사용하려면 Project URL과 anon key를 입력해 덮어쓸 수 있습니다.
       </p>
       <div class="net-config-form">
         <label class="net-label">Supabase Project URL
           <input id="inputSupaUrl" type="url" placeholder="https://xxxxxxxx.supabase.co" autocomplete="off" />
         </label>
         <label class="net-label">Supabase Anon Public Key
-          <input id="inputSupaKey" type="text" placeholder="eyJhbGciOi..." autocomplete="off" />
+          <input id="inputSupaKey" type="text" placeholder="sb_publishable_..." autocomplete="off" />
         </label>
       </div>
       <div id="netConfigStatus" class="coop-status-note info"></div>
       <div class="modal-actions-col">
         <button id="btnNetConfigSave" type="button" class="primary-btn">💾 저장 및 적용</button>
         <div class="modal-actions">
-          <button id="btnNetConfigClear" type="button" class="secondary-btn">초기화</button>
+          <button id="btnNetConfigClear" type="button" class="secondary-btn">기본 서버 복원</button>
           <button id="btnNetConfigClose" type="button" class="secondary-btn">닫기</button>
         </div>
       </div>
@@ -556,24 +520,24 @@
   </div>
 
   <!-- =========================================================
-       v6.0 방장 이탈 안전 종료 모달 (로컬 코어 저장 완료 안내)
+       v6.0 방장 이탈 안전 종료 모달 (최종 점수 저장 완료 안내)
        ========================================================= -->
   <div id="hostDisconnectOverlay" class="overlay hidden">
     <div class="modal host-disc-modal">
       <div class="gameover-kicker">CONNECTION CLOSED // SAFE EXIT</div>
       <h2>협동 세션 종료</h2>
       <p id="hostDiscReason" class="game-desc">방장과의 연결이 끊어졌습니다.</p>
-      <div id="hostDiscCores" class="core-reward-box"></div>
+      <div id="hostDiscScoreBox" class="core-reward-box"></div>
       <button id="btnHostDiscLobby" type="button" class="primary-btn">로비로 돌아가기</button>
     </div>
   </div>
 
-  <!-- Supabase JS v2 CDN + 게임 스크립트 (v6.80 캐시 무효화 쿼리) -->
+  <!-- Supabase JS v2 CDN + 게임 스크립트 (v6.81 캐시 무효화 쿼리) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="data.js?v=6.80"></script>
-  <script src="audio.js?v=6.80"></script>
-  <script src="net.js?v=6.80"></script>
-  <script src="combat.js?v=6.80"></script>
-  <script src="engine.js?v=6.80"></script>
+  <script src="data.js?v=6.81"></script>
+  <script src="audio.js?v=6.81"></script>
+  <script src="net.js?v=6.81"></script>
+  <script src="combat.js?v=6.81"></script>
+  <script src="engine.js?v=6.81"></script>
 </body>
 </html>

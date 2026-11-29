@@ -17,10 +17,10 @@ window.NetClient = (() => {
   const { CONFIG, CHAR_MAP, ENEMIES, BIOMES, NET_TABLES } = window.GAME_DATA;
 
   // =========================================================
-  // 1. Supabase 접속 설정 (여기 붙여넣거나 로비 설정 UI에서 입력)
+  // 1. Supabase 접속 설정 (v6.81 기본 서버 내장 · 설정 UI에서 변경 가능)
   // =========================================================
-  const DEFAULT_SUPABASE_URL = '';
-  const DEFAULT_SUPABASE_ANON_KEY = '';
+  const DEFAULT_SUPABASE_URL = 'https://upqqpmrwobglhwrqypqb.supabase.co';
+  const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_lZ-ocTtc0E-qnT_la7P25w_umgBwSDx';
   const CFG_STORAGE_KEY = 'neon_core_supabase_cfg_v6';
 
   const INPUT_INTERVAL_MS = 65;     // 일정 방향 유지 시 ~15Hz 입력 송신

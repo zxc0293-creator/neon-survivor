@@ -1,6 +1,6 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.80 - Combat & Reaction Engine (combat.js)
-   근접 빌드·이지스 전면 리워크 / 영구 강화 10종(최대 Lv.30) /
+   NEON CORE SURVIVOR v6.81 - Combat & Reaction Engine (combat.js)
+   근접 빌드·이지스 리워크 / 노-메타 표준 밸런스 /
    원소 연쇄 반응 8종 / 액티브 스킬 6종 / 무기 31종 & 올 진화 31종
    ========================================================= */
 
@@ -379,7 +379,7 @@ window.CombatSystem = (() => {
   }
 
   // =========================================================
-  // 1. 통합 스탯 재계산 (캐릭터 + 영구상점 + 업그레이드 + 유물 + 저주 + 만렙 보너스)
+  // 1. 통합 스탯 재계산 (캐릭터 + 업그레이드 + 유물 + 저주 + 만렙 보너스)
   // =========================================================
   function recomputeStats(state, targetPlayer = null) {
     const target = targetPlayer || state._boundPlayer || state.player;
@@ -387,13 +387,11 @@ window.CombatSystem = (() => {
       return withPlayerContext(state, target, () => recomputeStats(state, target));
     }
     const u = state.upgrades;
-    const meta = state.metaUpgrades || {};
     const mb = state.maxBonuses || {};
     const charDef = CHAR_MAP[state.charId] || CHAR_MAP.runner;
     const cs = charDef.stats || {};
     const diff = DIFFICULTIES[state.diffId] || DIFFICULTIES.normal;
     const lv = (id) => u[id] || 0;
-    const mlv = (id) => meta[id] || 0;
     const rlv = (id) => state.relics[id] || 0;
 
     const caps = CONFIG.MAX_BONUS_CAPS || {};
@@ -405,22 +403,22 @@ window.CombatSystem = (() => {
     const mbCdr = Math.min(caps.cdrAdd ?? 0.10, mb.cdrAdd || 0);
     const mbLuck = Math.min(caps.luckAdd ?? 0.30, mb.luckAdd || 0);
 
-    // v6.80 영구 강화 10종(Lv.30) 및 근접 특화 스탯 반영
-    let dmgMult = 1.0 + mlv('meta_dmg') * 0.015 + lv('power_core') * 0.12 + mbDmg + (state.goldenSupplyCount || 0) * 0.08;
+    // v6.81 노-메타 표준 단일 밸런스 공식 (기본 치명타 8% · 근접 특화 스탯)
+    let dmgMult = 1.0 + lv('power_core') * 0.12 + mbDmg + (state.goldenSupplyCount || 0) * 0.08;
     let cdrAdd = (cs.cdrAdd || 0) + lv('cd_accel') * 0.09 + mbCdr;
-    let moveSpeedMult = 1.0 + (cs.moveSpeedMult || 0) + mlv('meta_spd') * 0.008 + lv('booster') * 0.14 + mbMoveSpd;
-    let maxHp = CONFIG.PLAYER_BASE_HP + (cs.maxHpAdd || 0) + mlv('meta_hp') * 4 + lv('vitality') * 35 + mbMaxHp;
-    let armorDr = (cs.armorDrAdd || 0) + mlv('meta_armor') * 0.005 + lv('armor') * 0.10;
+    let moveSpeedMult = 1.0 + (cs.moveSpeedMult || 0) + lv('booster') * 0.14 + mbMoveSpd;
+    let maxHp = CONFIG.PLAYER_BASE_HP + (cs.maxHpAdd || 0) + lv('vitality') * 35 + mbMaxHp;
+    let armorDr = (cs.armorDrAdd || 0) + lv('armor') * 0.10;
     const regenFlat = lv('regen') * 0.8;
     const regenPct = lv('regen') * 0.004;
     let regenMult = 1.0;
-    let critChance = 0.06 + (cs.critAdd || 0) + mlv('meta_crit') * 0.005 + lv('crit') * 0.10 + lv('luck') * 0.03;
+    let critChance = 0.08 + (cs.critAdd || 0) + lv('crit') * 0.10 + lv('luck') * 0.03;
     let critMult = 1.65 + lv('crit_dmg') * 0.35 + mbCritDmg;
     let areaMult = 1.0 + (cs.areaMult || 0) + lv('tag_aoe') * 0.18;
     let statusMult = 1.0 + (cs.statusMult || 0);
     let reactionDmgMult = 1.0 + (cs.statusMult || 0) + lv('tag_elemental') * 0.24 + mbReaction;
     let pickupMult = 1.0 + lv('magnet') * 0.35;
-    let xpMult = 1.0 + (cs.xpMult || 0) + mlv('meta_xp') * 0.02 + lv('xpamp') * 0.18;
+    let xpMult = 1.0 + (cs.xpMult || 0) + lv('xpamp') * 0.18;
     const extraLevelChoices = lv('xpamp') >= 5 ? 2 : (lv('xpamp') >= 3 ? 1 : 0);
     let luck = (cs.luckAdd || 0) + lv('luck') * 0.22 + mbLuck;
     let bossDmgMult = 1.0;

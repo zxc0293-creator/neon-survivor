@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.80 - Master Data Table (data.js)
+   NEON CORE SURVIVOR v6.81 - Master Data Table (data.js)
    5+5 슬롯 / 12분 60스테이지 템포 / 근접 전면 리워크 /
-   영구 강화 10종(최대 Lv.30) / 상점 드롭 풀 관리 / 올 진화 31종
+   노-메타 표준 밸런스 & 아케이드 점수 시스템 / 올 진화 31종
    ========================================================= */
 
 window.GAME_DATA = (() => {
@@ -11,7 +11,7 @@ window.GAME_DATA = (() => {
     BOSS_INTERVAL: 10,          // 10스테이지마다 보스 출현
     FINAL_STAGE: 60,            // 60스테이지 최종 보스 격파 시 엔딩
     BIOME_STAGES: 12,           // 12스테이지마다 바이옴 전환 (총 5개)
-    BIOME_HP_STEP_MULT: 1.35,   // 새 바이옴 진입 시 잡몹 체력 +35% 계단식 점프
+    BIOME_HP_STEP_MULT: 1.30,   // 새 바이옴 진입 시 잡몹 체력 +30% 계단식 점프
     WAVE_EVENT_INTERVAL: 38,    // 38초마다 웨이브 이벤트 (12분 템포 보정)
     FIELD_OBJECT_INTERVAL: 42,  // 42초마다 보급 포드 / 붉은 제단 출현
     BOSS_TARGET_FIGHT_SEC: 28,  // 평균 DPS 연동 보스 체력 기준(초)
@@ -20,16 +20,14 @@ window.GAME_DATA = (() => {
     BOSS_SHIELD_REGEN_RATIO: 0.20, // 보스 실드 재생 회복 비율 (20%)
     BOSS_SHIELD_REGEN_MAX: 2,      // 보스 실드 재생 전투당 최대 발동 횟수
     DPS_WINDOW_SEC: 12,
-    GLOBAL_DMG_MULT: 0.88,      // v6.80 전역 최종 피해 +10% 버프 (0.80 -> 0.88)
+    GLOBAL_DMG_MULT: 1.00,      // v6.81 노-메타 표준 전역 피해 기준치 (1.00)
 
     WEAPON_SLOTS_BASE: 5,
     PASSIVE_SLOTS_BASE: 5,
     ACTIVE_SKILL_SLOTS: 1,
-    BASE_REROLLS: 3,
-    BASE_BANISHES: 3,
-    MIN_ACTIVE_WEAPONS: 10,
-    MIN_ACTIVE_PASSIVES: 10,
-    TIER4_SHOP_UNLOCK_REQ: 8,
+    BASE_REROLLS: 5,
+    BASE_BANISHES: 5,
+    BASE_REVIVES: 1,
 
     // v6.5 만렙 보너스 최대 누적 상한 (단일 효과 기준)
     MAX_BONUS_CAPS: {
@@ -59,8 +57,8 @@ window.GAME_DATA = (() => {
     ZOOM_DESKTOP: 0.80,
     ZOOM_MOBILE: 0.68,
     PLAYER_RADIUS: 10,
-    PLAYER_BASE_HP: 120,
-    PLAYER_BASE_SPEED: 218,
+    PLAYER_BASE_HP: 150,
+    PLAYER_BASE_SPEED: 236,
     PLAYER_PICKUP_RADIUS: 70,
     MAX_ENEMIES: 200,
     CURSE_APPEAR_CHANCE: 0.38,
@@ -96,17 +94,17 @@ window.GAME_DATA = (() => {
       enemySpdMult: 1.0,
       spawnMult: 1.0,
       relicChoices: 3,
-      coreMult: 1.0
+      scoreMult: 1.0
     },
     hard: {
       id: 'hard',
       name: 'HARD',
-      enemyHpMult: 1.55,
-      enemyDmgMult: 1.45,
-      enemySpdMult: 1.16,
+      enemyHpMult: 1.38,
+      enemyDmgMult: 1.32,
+      enemySpdMult: 1.12,
       spawnMult: 1.20,
       relicChoices: 2,
-      coreMult: 1.75
+      scoreMult: 1.75
     }
   };
 
@@ -120,22 +118,22 @@ window.GAME_DATA = (() => {
     const biomeIdx = getBiomeIndexForStage(stage);
     const biomeHpMult = Math.pow(CONFIG.BIOME_HP_STEP_MULT, biomeIdx);
     return {
-      hpMult:     Math.pow(1 + min * 0.46, 1.40) * biomeHpMult * diff.enemyHpMult,
-      bossHpMult: Math.pow(1 + min * 0.56, 1.42) * diff.enemyHpMult,
+      hpMult:     Math.pow(1 + min * 0.44, 1.38) * biomeHpMult * diff.enemyHpMult,
+      bossHpMult: Math.pow(1 + min * 0.52, 1.40) * diff.enemyHpMult,
       biomeHpMult,
-      dmgMult:    Math.pow(1 + min * 0.32, 1.25) * diff.enemyDmgMult,
-      spdMult:    Math.min(diffId === 'hard' ? 2.15 : 1.95, Math.pow(1 + min * 0.095, 1.18) * diff.enemySpdMult)
+      dmgMult:    Math.pow(1 + min * 0.30, 1.22) * diff.enemyDmgMult,
+      spdMult:    Math.min(diffId === 'hard' ? 2.05 : 1.90, Math.pow(1 + min * 0.090, 1.16) * diff.enemySpdMult)
     };
   }
 
   function getXpForNextLevel(level) {
     const lv = Math.max(1, level);
-    if (lv <= 1) return 32;
-    return Math.round(32 + lv * 26 + Math.pow(lv, 1.92) * 5.2);
+    if (lv <= 1) return 28;
+    return Math.round(28 + lv * 22 + Math.pow(lv, 1.88) * 4.5);
   }
 
   // =========================================================
-  // 1. 4인 개성 캐릭터 & 해금 조건 (v5.4 4대 역할 태그 리밸런스)
+  // 1. 4인 개성 캐릭터 (v6.81 전원 기본 해금)
   // =========================================================
   const CHARACTERS = [
     {
@@ -149,8 +147,7 @@ window.GAME_DATA = (() => {
       traitText: '이동속도 +15% · 경험치 +10% · 투사체 피해 +12%',
       stats: { moveSpeedMult: 0.15, xpMult: 0.10, projDmgMult: 0.12 },
       unlockedByDefault: true,
-      unlockText: '기본 해금',
-      unlockCost: 0
+      unlockText: '기본 해금'
     },
     {
       id: 'aegis',
@@ -162,9 +159,8 @@ window.GAME_DATA = (() => {
       startUpgrades: { aegis_bash: 2 },
       traitText: '최대 체력 +60 · 방어력 +20% · 이동속도 +8% · 근접 피해 +30% · 근접 범위 +20% · 근접 흡혈',
       stats: { maxHpAdd: 60, armorDrAdd: 0.20, moveSpeedMult: 0.08, meleeDmgMult: 0.30, meleeAreaMult: 0.20, meleeLeech: 1 },
-      unlockedByDefault: false,
-      unlockText: '10스테이지 보스 처치',
-      unlockCost: 150
+      unlockedByDefault: true,
+      unlockText: '기본 해금'
     },
     {
       id: 'arcmage',
@@ -176,9 +172,8 @@ window.GAME_DATA = (() => {
       startUpgrades: { chain: 2 },
       traitText: '원소·반응 피해 +25% · 범위 +15% · 피버 충전 +15% · 최대 체력 -15',
       stats: { statusMult: 0.25, areaMult: 0.15, feverGainMult: 0.15, maxHpAdd: -15 },
-      unlockedByDefault: false,
-      unlockText: '20스테이지 보스 또는 진화 1회',
-      unlockCost: 300
+      unlockedByDefault: true,
+      unlockText: '기본 해금'
     },
     {
       id: 'operator',
@@ -190,9 +185,8 @@ window.GAME_DATA = (() => {
       startUpgrades: { drone: 2 },
       traitText: '소환 피해 +20% · 쿨타임 -8% · 치명타 +8% · 행운 증가 · 시작 리롤 +1 / 제외 +1',
       stats: { summonDmgMult: 0.20, cdrAdd: 0.08, critAdd: 0.08, luckAdd: 0.25, rerollAdd: 1, banishAdd: 1 },
-      unlockedByDefault: false,
-      unlockText: '30스테이지 보스 처치',
-      unlockCost: 450
+      unlockedByDefault: true,
+      unlockText: '기본 해금'
     }
   ];
 
@@ -378,7 +372,7 @@ window.GAME_DATA = (() => {
       grid: 'rgba(255, 42, 133, 0.09)',
       border: '#ffd166',
       gimmick: 'gravity_pulse',
-      banner: '🌑 최종 구역: 심연의 일식 (중력 왜곡 · 경험치/코어 보너스 +20%)'
+      banner: '🌑 최종 구역: 심연의 일식 (중력 왜곡 · 경험치/점수 보너스 +20%)'
     }
   ];
 
@@ -707,7 +701,7 @@ window.GAME_DATA = (() => {
   ];
 
   // =========================================================
-  // 6. 무기 진화 31종(올 진화) · 저주 6종 · 보스 유물 9종 · 영구 상점 8종
+  // 6. 무기 진화 31종(올 진화) · 저주 6종 · 보스 유물 9종
   // =========================================================
   const EVOLUTIONS = [
     // --- 기존 유지 (7종) ---
@@ -864,81 +858,6 @@ window.GAME_DATA = (() => {
     }
   ];
 
-  const SHOP_TIERS = [
-    { tier: 0, label: '전체 기본 해금', isTier4: false }
-  ];
-
-  // v6.7 상점 풀 관리용 역할/분류 그룹
-  const SHOP_GROUPS = {
-    weapon: [
-      { id: 'melee',      label: '⚔️ 근접 무기',   match: u => (u.tags || []).includes('melee') },
-      { id: 'summon',     label: '🤖 소환 무기',   match: u => u.category === 'summon' },
-      { id: 'projectile', label: '🎯 투사체 무기', match: u => (u.tags || []).includes('projectile') },
-      { id: 'aoe',        label: '💥 범위 무기',   match: u => !(u.tags || []).includes('melee') && u.category !== 'summon' && !(u.tags || []).includes('projectile') }
-    ],
-    passive: [
-      { id: 'utility', label: '⚡ 유틸 · 역할 패시브', match: u => u.category === 'utility' },
-      { id: 'defense', label: '🛡️ 방어 패시브',        match: u => u.category === 'defense' },
-      { id: 'status',  label: '⚗️ 원소 코어',          match: u => u.category === 'status' }
-    ]
-  };
-
-  // v6.7 전체 기본 해금 전환에 따른 구버전 유료 해금 코어 1회 자동 환불용 테이블
-  const LEGACY_UNLOCK_COSTS = {
-    hammer: 350, flamer: 180, coil: 500, aegis_bash: 200,
-    clone: 650, spider: 380, wisp: 250, pylon: 550, over_sentinel: 400,
-    ricochet: 200, lance: 1100, icicle: 600, arc_boomerang: 220, rail_sniper: 380,
-    laser: 900, mine: 220, thunder: 1200, blackhole: 1000, hazard: 420, trail: 450,
-    pierce: 200, power_core: 200, crit: 850, crit_dmg: 360, magnet: 240,
-    sk_haste: 620, overdrive_core: 380, cd_accel: 580, tag_summon_over: 380, tag_elemental: 180,
-    shield: 520, thorns: 540, vamp: 1000, gravity: 900,
-    st_burn: 400, st_poison: 420, st_mark: 220, st_stun: 350, chain_reactor: 1100
-  };
-
-  // v6.80 영구 강화 30레벨 비용 곡선 생성 헬퍼 & v6.70 환불 테이블
-  function buildMetaCosts(base, step, growth, maxLv) {
-    const arr = [];
-    for (let i = 0; i < maxLv; i++) {
-      const raw = (base + i * step) * Math.pow(growth, i);
-      arr.push(Math.max(10, Math.round(raw / 5) * 5));
-    }
-    return arr;
-  }
-
-  const LEGACY_META_COSTS_V67 = {
-    meta_hp:     [40, 80, 130, 200, 300],
-    meta_dmg:    [50, 95, 155, 230, 340],
-    meta_spd:    [40, 85, 145, 220],
-    meta_xp:     [45, 90, 150, 225, 320],
-    meta_reroll: [70, 150, 260],
-    meta_core:   [60, 120, 200, 310],
-    meta_revive: [380],
-    meta_banish: [120, 260, 480]
-  };
-
-  const META_UPGRADES = [
-    { id: 'meta_hp', name: '기초 장갑 강화', icon: '🛡️', maxLv: 30, perLv: 4, unit: 'HP',
-      costs: buildMetaCosts(25, 14, 1.07, 30), desc: '시작 최대 체력 +4 / 레벨 (최대 +120)' },
-    { id: 'meta_dmg', name: '코어 출력 증폭', icon: '⚔️', maxLv: 30, perLv: 1.5, unit: '%',
-      costs: buildMetaCosts(30, 16, 1.075, 30), desc: '모든 무기 공격력 +1.5% / 레벨 (최대 +45%)' },
-    { id: 'meta_crit', name: '정밀 조준 코어', icon: '🎯', maxLv: 30, perLv: 0.5, unit: '%',
-      costs: buildMetaCosts(30, 15, 1.075, 30), desc: '치명타 확률 +0.5% / 레벨 (최대 +15%)' },
-    { id: 'meta_armor', name: '반응성 장갑판', icon: '🧱', maxLv: 30, perLv: 0.5, unit: '%',
-      costs: buildMetaCosts(30, 15, 1.075, 30), desc: '받는 피해 -0.5% / 레벨 (최대 -15%)' },
-    { id: 'meta_spd', name: '추진기 튜닝', icon: '👟', maxLv: 30, perLv: 0.8, unit: '%',
-      costs: buildMetaCosts(25, 13, 1.07, 30), desc: '기본 이동 속도 +0.8% / 레벨 (최대 +24%)' },
-    { id: 'meta_xp', name: '데이터 수집기', icon: '💎', maxLv: 30, perLv: 2, unit: '%',
-      costs: buildMetaCosts(25, 14, 1.07, 30), desc: '경험치 획득량 +2% / 레벨 (최대 +60%)' },
-    { id: 'meta_core', name: '코어 채굴기', icon: '💠', maxLv: 30, perLv: 3, unit: '%',
-      costs: buildMetaCosts(35, 18, 1.075, 30), desc: '런 종료 시 네온 코어 획득량 +3% / 레벨 (최대 +90%)' },
-    { id: 'meta_reroll', name: '전술 재보급', icon: '🎲', maxLv: 5, perLv: 1, unit: '회',
-      costs: [70, 150, 260, 420, 650], desc: '시작 리롤 횟수 +1 / 레벨 (최대 +5회)' },
-    { id: 'meta_banish', name: '전술 차단', icon: '🚫', maxLv: 5, perLv: 1, unit: '회',
-      costs: [110, 240, 420, 680, 1000], desc: '시작 제외(Banish) 횟수 +1 / 레벨 (최대 +5회)' },
-    { id: 'meta_revive', name: '예비 부활 코어', icon: '💖', maxLv: 2, perLv: 1, unit: '회',
-      costs: [380, 1800], desc: '매 판 시작 시 자동 부활 +1회 (최대 2회)' }
-  ];
-
   // =========================================================
   // 7. 적 11종 · 웨이브 이벤트 5종 · 60스테이지 6보스
   // =========================================================
@@ -990,7 +909,6 @@ window.GAME_DATA = (() => {
   const EVO_MAP = Object.fromEntries(EVOLUTIONS.map(e => [e.id, e]));
   const CURSE_MAP = Object.fromEntries(CURSES.map(c => [c.id, c]));
   const RELIC_MAP = Object.fromEntries(RELICS.map(r => [r.id, r]));
-  const META_MAP = Object.fromEntries(META_UPGRADES.map(m => [m.id, m]));
   const REACTION_MAP = Object.fromEntries(REACTIONS.map(r => [r.id, r]));
 
   // v6.7 네트워크 스냅샷 압축용 고정 인덱스 테이블
@@ -1109,12 +1027,6 @@ window.GAME_DATA = (() => {
     RELIC_MAP,
     GOLDEN_SUPPLY_RELIC,
     MAX_LEVEL_BONUSES,
-    SHOP_TIERS,
-    SHOP_GROUPS,
-    LEGACY_UNLOCK_COSTS,
-    LEGACY_META_COSTS_V67,
-    META_UPGRADES,
-    META_MAP,
     ENEMIES,
     WAVE_EVENTS,
     BOSSES,
