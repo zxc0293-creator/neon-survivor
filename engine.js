@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.992 - Visual Polish & Co-op Engine (engine.js)
+   NEON CORE SURVIVOR v6.993 - Visual Polish & Co-op Engine (engine.js)
    보스 적응형 장갑 & 다중 페이즈(60F 2페이즈 · 80F 히든 3페이즈 엔딩) /
-   근접 사거리·넉백·탄환소거 리밸런싱 / 최대 체력 하향 / 화염방사기 화염 비주얼 개편
+   네온 트레일 버그·화염 개편 / 최고점수 실시간 영구저장 / 혈광 낫·블러드 리퍼 리워크
    ========================================================= */
 
 (() => {
@@ -287,15 +287,23 @@
         }
       }
 
-      // 구버전 최고 기록에 score 필드가 없을 경우 추정 점수 보정
+      // 구버전 최고 기록에 score 필드가 없거나 비정상(NaN 등)일 경우 안전 보정
       let bestRec = parsed.bestRecord && typeof parsed.bestRecord === 'object' ? { ...parsed.bestRecord } : null;
-      if (bestRec && typeof bestRec.score !== 'number') {
-        bestRec.score = Math.round(
-          (bestRec.kills || 0) * 10
-          + Math.max(0, (bestRec.stage || 1) - 1) * 300
-          + Math.floor(bestRec.elapsed || 0) * 5
-          + ((bestRec.stage || 1) >= CONFIG.FINAL_STAGE ? 15000 : 0)
-        );
+      if (bestRec) {
+        if (!Number.isFinite(Number(bestRec.score))) {
+          bestRec.score = Math.round(
+            (bestRec.kills || 0) * 10
+            + Math.max(0, (bestRec.stage || 1) - 1) * 300
+            + Math.floor(bestRec.elapsed || 0) * 5
+            + ((bestRec.stage || 1) >= CONFIG.FINAL_STAGE ? 15000 : 0)
+          );
+        } else {
+          bestRec.score = Math.max(0, Math.round(Number(bestRec.score)));
+        }
+        bestRec.stage = Math.max(1, Math.round(Number(bestRec.stage) || 1));
+        bestRec.maxStage = Math.max(bestRec.stage, Math.round(Number(bestRec.maxStage) || 1));
+        bestRec.elapsed = Math.max(0, Number(bestRec.elapsed) || 0);
+        bestRec.kills = Math.max(0, Math.round(Number(bestRec.kills) || 0));
       }
 
       const selChar = (parsed.selectedChar && CHAR_MAP[parsed.selectedChar]) ? parsed.selectedChar : 'runner';
@@ -405,19 +413,36 @@
 
   function updateBestRecord(st) {
     if (!st) return { score: 0, isNewBest: false };
-    const score = calcRunScore(st);
+    const rawScore = calcRunScore(st);
+    const score = Number.isFinite(rawScore) ? rawScore : 0;
     const prev = saveData.bestRecord;
-    const prevScore = (prev && typeof prev.score === 'number') ? prev.score : -1;
+    const prevScore = (prev && Number.isFinite(Number(prev.score))) ? Number(prev.score) : -1;
+    const prevMaxStage = (prev && Number.isFinite(Number(prev.maxStage || prev.stage))) ? Number(prev.maxStage || prev.stage) : 0;
+    const curStage = Math.max(1, Math.round(st.stage || 1));
+    const nextMaxStage = Math.max(prevMaxStage, curStage);
+
     const better = !prev ||
       score > prevScore ||
-      (score === prevScore && st.stage > prev.stage) ||
-      (score === prevScore && st.stage === prev.stage && st.elapsed > prev.elapsed);
+      (score === prevScore && curStage > (prev.stage || 0)) ||
+      (score === prevScore && curStage === (prev.stage || 0) && (st.elapsed || 0) > (prev.elapsed || 0));
+
     if (better && score > 0) {
-      saveData.bestRecord = { score, stage: st.stage, elapsed: st.elapsed, kills: st.kills };
+      saveData.bestRecord = {
+        score,
+        stage: curStage,
+        maxStage: nextMaxStage,
+        elapsed: st.elapsed || 0,
+        kills: st.kills || 0
+      };
+      st.runBeatBest = true;
       persistSave();
       return { score, isNewBest: true };
     }
-    return { score, isNewBest: false };
+    if (prev && nextMaxStage > prevMaxStage) {
+      prev.maxStage = nextMaxStage;
+      persistSave();
+    }
+    return { score, isNewBest: !!st.runBeatBest };
   }
 
   // 바이옴별 극저대비 배경 입자 풀 생성 (탄환 시인성 최우선 · 24개)
@@ -536,7 +561,7 @@
   }
 
   function renderLobby() {
-    const bestScore = (saveData.bestRecord && typeof saveData.bestRecord.score === 'number') ? saveData.bestRecord.score : 0;
+    const bestScore = (saveData.bestRecord && Number.isFinite(Number(saveData.bestRecord.score))) ? Number(saveData.bestRecord.score) : 0;
     if (ui.lobbyBestScoreText) ui.lobbyBestScoreText.textContent = bestScore.toLocaleString();
 
     const hardOn = !!saveData.hardUnlocked;
@@ -619,10 +644,12 @@
 
     if (saveData.bestRecord) {
       ui.bestRecordBox.classList.remove('hidden');
-      if (ui.bestScoreText) ui.bestScoreText.textContent = `${(saveData.bestRecord.score || 0).toLocaleString()}점`;
-      ui.bestStageText.textContent = `STAGE ${saveData.bestRecord.stage}`;
-      ui.bestTimeText.textContent = formatTime(saveData.bestRecord.elapsed);
-      ui.bestKillText.textContent = saveData.bestRecord.kills.toLocaleString();
+      const dispScore = Number.isFinite(Number(saveData.bestRecord.score)) ? Number(saveData.bestRecord.score) : 0;
+      const dispStage = Math.max(saveData.bestRecord.stage || 1, saveData.bestRecord.maxStage || 0);
+      if (ui.bestScoreText) ui.bestScoreText.textContent = `${dispScore.toLocaleString()}점`;
+      ui.bestStageText.textContent = `STAGE ${dispStage}`;
+      ui.bestTimeText.textContent = formatTime(saveData.bestRecord.elapsed || 0);
+      ui.bestKillText.textContent = (saveData.bestRecord.kills || 0).toLocaleString();
     } else {
       ui.bestRecordBox.classList.add('hidden');
     }
@@ -1259,6 +1286,7 @@
     if (boss.isHiddenBoss && !state.hiddenBossDefeated) {
       state.hiddenBossDefeated = true;
       state.hiddenEndingPendingTimer = 1.65;
+      updateBestRecord(state);
       showBanner('👑 HIDDEN BOSS OMEGA ZERO 격파! TRUE ENDING 달성! (+50,000점)', 'evo');
       if (state.isCoop && state.isHost) {
         handleHostNetEvent({ t: 'boss_def', stage: bStage, name: boss.name, isFinal: 1, isHidden: 1 });
@@ -1269,6 +1297,7 @@
     if (boss.isFinal && !state.victoryAchieved) {
       state.victoryAchieved = true;
       state.victoryPendingTimer = 1.45;
+      updateBestRecord(state);
       showBanner('🏆 ECLIPSE CORE 격파! 미션 완료!', 'evo');
       if (state.isCoop && state.isHost) {
         handleHostNetEvent({ t: 'boss_def', stage: bStage, name: boss.name, isFinal: 1 });
@@ -1276,6 +1305,7 @@
       return;
     }
 
+    updateBestRecord(state);
     showBanner(`🏆 ${boss.name} 격파! 떨어진 유물 상자를 주우세요!`, 'evo');
     if (state.isCoop && state.isHost) {
       handleHostNetEvent({ t: 'boss_def', stage: bStage, name: boss.name, isFinal: 0 });
@@ -3392,9 +3422,11 @@
         }
         if ((pl.upgrades.coil || 0) > 0) {
           pl.kineticDist = (pl.kineticDist || 0) + movedDist;
+          if (state._boundPlayer === pl) state.kineticDist = pl.kineticDist;
         }
         if ((pl.upgrades.trail || 0) > 0) {
           pl.trailDist = (pl.trailDist || 0) + movedDist;
+          if (state._boundPlayer === pl) state.trailDist = pl.trailDist;
         }
       }
 
@@ -3747,7 +3779,17 @@
     setTxt('tm', ui.timerText, formatTime(state.elapsed));
     setTxt('bm', ui.biomePill, state.biome.shortLabel);
     setTxt('kl', ui.killText, state.kills.toLocaleString());
-    if (ui.runScoreText) setTxt('sc', ui.runScoreText, calcRunScore(state).toLocaleString());
+    const curRunScore = calcRunScore(state);
+    if (ui.runScoreText) setTxt('sc', ui.runScoreText, curRunScore.toLocaleString());
+    // v6.993 실시간 최고 점수/최고 스테이지 자동 영구 저장 (1.5초 디바운스)
+    const savedBestSc = (saveData.bestRecord && Number.isFinite(Number(saveData.bestRecord.score))) ? Number(saveData.bestRecord.score) : -1;
+    const savedMaxSt = (saveData.bestRecord && Number.isFinite(Number(saveData.bestRecord.maxStage || saveData.bestRecord.stage)))
+      ? Number(saveData.bestRecord.maxStage || saveData.bestRecord.stage)
+      : 0;
+    if ((curRunScore > savedBestSc || (state.stage || 1) > savedMaxSt) && (state.elapsed || 0) - (state._lastBestSaveAt || 0) >= 1.5) {
+      state._lastBestSaveAt = state.elapsed || 0;
+      updateBestRecord(state);
+    }
 
     if (state.endless) {
       setTxt('mbT', ui.modeBadge, '∞');
@@ -4775,36 +4817,58 @@
       const aMul = allyAlpha(z.ownerId);
       ctx.save();
       ctx.globalAlpha = aMul;
-      if (z.type === 'phoenix_wake') {
-        // 모바일 GC 최적화: 매 프레임 createRadialGradient 대신 2중 동심원 네온 렌더
-        ctx.fillStyle = `rgba(56, 189, 248, ${fade * 0.28})`;
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = `rgba(224, 242, 254, ${fade * 0.42})`;
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, z.r * 0.52, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = `rgba(186, 230, 253, ${fade * 0.72})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
-        ctx.stroke();
-      } else if (z.type === 'fire_trail' || z.type === 'ignis_pool') {
+      if (z.type === 'phoenix_wake' || z.type === 'fire_trail' || z.type === 'ignis_pool') {
+        // v6.993 가산 발광 방사형 화염 풀 + 일렁이는 불꽃 혀 이펙트
+        const isPhoenix = z.type === 'phoenix_wake';
         const isPool = z.type === 'ignis_pool';
-        ctx.fillStyle = isPool ? `rgba(255, 107, 53, ${fade * 0.34})` : `rgba(249, 115, 22, ${fade * 0.28})`;
+        const flTime = (state.elapsed || 0) * 14 + z.x * 0.05 + z.y * 0.03;
+        const pulse = 0.92 + Math.sin(flTime * 0.85) * 0.08;
+        const rad = Math.max(10, z.r * pulse);
+
+        ctx.globalCompositeOperation = 'lighter';
+        const fGrad = ctx.createRadialGradient(z.x, z.y, rad * 0.08, z.x, z.y, rad);
+        if (isPhoenix) {
+          fGrad.addColorStop(0.0, `rgba(255, 255, 255, ${fade * 0.82})`);
+          fGrad.addColorStop(0.35, `rgba(56, 189, 248, ${fade * 0.62})`);
+          fGrad.addColorStop(0.75, `rgba(2, 132, 199, ${fade * 0.34})`);
+          fGrad.addColorStop(1.0, 'rgba(30, 64, 175, 0.0)');
+        } else if (isPool) {
+          fGrad.addColorStop(0.0, `rgba(254, 249, 195, ${fade * 0.84})`);
+          fGrad.addColorStop(0.38, `rgba(249, 115, 22, ${fade * 0.64})`);
+          fGrad.addColorStop(0.78, `rgba(220, 38, 38, ${fade * 0.36})`);
+          fGrad.addColorStop(1.0, 'rgba(153, 27, 27, 0.0)');
+        } else {
+          fGrad.addColorStop(0.0, `rgba(254, 249, 195, ${fade * 0.86})`);
+          fGrad.addColorStop(0.35, `rgba(251, 146, 60, ${fade * 0.66})`);
+          fGrad.addColorStop(0.75, `rgba(239, 68, 68, ${fade * 0.38})`);
+          fGrad.addColorStop(1.0, 'rgba(185, 28, 28, 0.0)');
+        }
+        ctx.fillStyle = fGrad;
         ctx.beginPath();
-        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+        ctx.arc(z.x, z.y, rad, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = isPool ? `rgba(254, 240, 138, ${fade * 0.46})` : `rgba(254, 215, 170, ${fade * 0.40})`;
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, z.r * 0.50, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = isPool ? `rgba(253, 224, 71, ${fade * 0.72})` : `rgba(251, 146, 60, ${fade * 0.62})`;
-        ctx.lineWidth = isPool ? 2.0 : 1.6;
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
-        ctx.stroke();
+
+        // 장판 위에서 일렁이며 솟구치는 불꽃 혀 4~5개
+        const tongueCnt = isPhoenix ? 5 : 4;
+        for (let ti = 0; ti < tongueCnt; ti++) {
+          const ang = (Math.PI * 2 * ti) / tongueCnt + Math.sin(flTime * 0.4 + ti) * 0.35;
+          const distOff = rad * (0.18 + (ti % 2) * 0.22);
+          const bx = z.x + Math.cos(ang) * distOff;
+          const by = z.y + Math.sin(ang) * distOff;
+          const sway = Math.sin(flTime + ti * 1.9) * (rad * 0.16);
+          const fh = rad * (0.42 + 0.20 * Math.abs(Math.sin(flTime * 1.15 + ti * 2.3)));
+          const fw = rad * 0.20;
+
+          ctx.fillStyle = isPhoenix
+            ? `rgba(186, 230, 253, ${fade * 0.65})`
+            : `rgba(253, 224, 71, ${fade * 0.68})`;
+          ctx.beginPath();
+          ctx.moveTo(bx - fw, by + fw * 0.3);
+          ctx.quadraticCurveTo(bx - fw * 0.4 + sway * 0.5, by - fh * 0.55, bx + sway, by - fh);
+          ctx.quadraticCurveTo(bx + fw * 0.4 + sway * 0.5, by - fh * 0.55, bx + fw, by + fw * 0.3);
+          ctx.closePath();
+          ctx.fill();
+        }
       } else {
         const alpha = fade * 0.28;
         const isFire = z.type === 'hellfire' || z.type === 'napalm';
@@ -6386,7 +6450,7 @@
   ui.btnEndless.addEventListener('click', continueEndlessMode);
   ui.btnLobbyVictory.addEventListener('click', returnToLobby);
 
-  ui.btnRestartOver.addEventListener('click', () => startGame());
+  ui.btnRestartOver.addEventListener('click', () => { if (state) updateBestRecord(state); startGame(); });
   ui.btnLobbyOver.addEventListener('click', returnToLobby);
   ui.btnPause.addEventListener('click', togglePause);
 
@@ -6734,6 +6798,7 @@
       updateHud();
     } else if (evt.t === 'end_vic' || evt.t === 'end_over') {
       state.stage = evt.stage || state.stage;
+      state.biome = getBiomeForStage(state.stage);
       state.elapsed = evt.elapsed || state.elapsed;
       state.kills = evt.kills || state.kills;
       state.bossesDefeated = evt.bosses || state.bossesDefeated;
@@ -7224,6 +7289,15 @@
   if (ui.btnNetConfigClose) {
     ui.btnNetConfigClose.addEventListener('click', () => ui.netConfigOverlay.classList.add('hidden'));
   }
+
+  // v6.993 모바일 앱 전환·새로고침·종료 시 진행 중인 런 최고 기록 즉시 영구 저장
+  const flushBestOnExit = () => {
+    if (state) updateBestRecord(state);
+  };
+  window.addEventListener('pagehide', flushBestOnExit);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) flushBestOnExit();
+  });
 
   // =========================================================
   // 초기화 & 프레임 루프

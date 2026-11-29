@@ -1,8 +1,8 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.992 - Master Data Table (data.js)
+   NEON CORE SURVIVOR v6.993 - Master Data Table (data.js)
    6인 파일럿 × 6슬롯 (36무기·36패시브·36진화 · 파일럿 추천 빌드 태그) /
    보스 적응형 장갑 & 다중 페이즈(60F 2페이즈 · 80F 히든 3페이즈) /
-   근접 빌드 사거리·피해·넉백·탄환소거 리밸런싱 / 최대 체력 하향 / 화염 비주얼 개편
+   네온 트레일 버그·화염 개편 / 최고점수 실시간 저장 / 혈광 낫·블러드 리퍼 리워크
    ========================================================= */
 
 window.GAME_DATA = (() => {
@@ -533,7 +533,7 @@ window.GAME_DATA = (() => {
       desc: '좌우 양방향 채찍 연타 · 경험치 자석 펄스' },
     { id: 'blood_scythe', name: '혈광 낫', icon: '🩸', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, tags: ['melee', 'aoe'],
-      desc: '190° 붉은 낫 참격 · 잃은 체력 비례 최대 +45% · 처치 회복' },
+      desc: '170° 붉은 낫 근접 참격 · 잃은 체력 비례 최대 +45% · 처치 회복' },
 
     // --- 🤖 소환 무기 (8종) ---
     { id: 'drone', name: '보조 드론', icon: '🤖', category: 'summon', slotType: 'weapon', maxLv: 5,
@@ -869,7 +869,7 @@ window.GAME_DATA = (() => {
     { id: 'evo_blizzard', name: '블리자드 코어', icon: '💎', weapon: 'wisp', weaponReq: 5, passive: 'tag_summon_over', passiveReq: 3,
       desc: '위습 3기 편대 · 광선 명중 시 연쇄 빙결 파쇄' },
     { id: 'evo_blood_reaper', name: '블러드 리퍼', icon: '🦇', weapon: 'lance', weaponReq: 5, passive: 'vamp', passiveReq: 3,
-      desc: 'HP 소모 삭제 · 거대 흡혈 혈창 5연발' },
+      desc: 'HP 4% 소모(20% 안전선) · 거대 혈창 5연발 · 잃은 체력 비례 최대 +65% 폭딜 · 저체력 흡혈' },
 
     // --- 진화 (10종) ---
     { id: 'evo_solar_flare', name: '솔라 플레어', icon: '☀️', weapon: 'ignis', weaponReq: 5, passive: 'pierce', passiveReq: 3,

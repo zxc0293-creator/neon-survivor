@@ -1,8 +1,8 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.992 - Combat & Reaction Engine (combat.js)
+   NEON CORE SURVIVOR v6.993 - Combat & Reaction Engine (combat.js)
    6인 파일럿 × 6슬롯 (36무기·36패시브·36진화) / 액티브 8종 /
    보스 적응형 장갑 & 폭딜 소프트 캡 · 진짜 2·3페이즈 시스템 /
-   근접 빌드 사거리·피해·넉백·탄환소거 리밸런싱 / 최대 체력 하향 / 화염 불티 강화
+   네온 트레일·코일 솔로 버그 수정 / 혈광 낫 범위 축소 / 블러드 리퍼 하이리스크 리워크
    ========================================================= */
 
 window.CombatSystem = (() => {
@@ -1299,9 +1299,10 @@ window.CombatSystem = (() => {
       enemy.y = clamp(enemy.y + Math.sin(a) * kb, 20, CONFIG.WORLD_SIZE - 20);
     }
 
+    // 🦇 블러드 리퍼 v6.993: HP 55% 이하 저체력 구간에서만 타격 시 소량 흡혈 (풀피 무한 안주 방지)
     if (opts.source === 'evo_blood_reaper' && !opts.isDot) {
-      if ((state.player._reaperHealCd || 0) <= 0) {
-        state.player._reaperHealCd = 0.15;
+      if ((state.player._reaperHealCd || 0) <= 0 && state.player.hp <= (state.player.maxHp || 100) * 0.55) {
+        state.player._reaperHealCd = 0.55;
         state.player.hp = Math.min(state.player.maxHp, state.player.hp + 1.5);
       }
     }
@@ -1350,8 +1351,9 @@ window.CombatSystem = (() => {
         triggerBossPhaseTransition(state, enemy);
         return false;
       }
-      if (opts.source === 'lance' || opts.source === 'evo_blood_reaper') {
-        const heal = opts.source === 'evo_blood_reaper' ? 4 : (2.2 + (state.upgrades.lance || 1) * 0.8);
+      if ((opts.source === 'lance' || opts.source === 'evo_blood_reaper') && (state.player._lanceKillHealCd || 0) <= 0) {
+        state.player._lanceKillHealCd = 0.25;
+        const heal = opts.source === 'evo_blood_reaper' ? 2.5 : 1.8;
         state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
       }
       if ((state.player.plagueLeechTimer || 0) > 0 && enemy.status && enemy.status.poison && enemy.status.poison.time > 0) {
@@ -3027,12 +3029,13 @@ window.CombatSystem = (() => {
       }
     }
 
-    // 16) 키네틱 코일 / 볼트 러너 (⚔️ 근접 💥 범위 ⚡ 전격 · v6.992 근접 범위 축소 · 탄환 소거 제거)
+    // 16) 키네틱 코일 / 볼트 러너 (⚔️ 근접 💥 범위 ⚡ 전격 · v6.993 p.kineticDist 직접 연동으로 솔로 이동 충전 복구)
     const coilLv = u.coil || 0;
     if (coilLv > 0) {
       const isEvo = !!evo.evo_voltrunner;
-      // 시간 경과 자동 충전 (제자리·좁은 보스전 대응)
-      state.kineticDist = (state.kineticDist || 0) + 45 * dt;
+      // 시간 경과 자동 충전 (제자리·좁은 보스전 대응) + 이동 충전(p.kineticDist) 통합
+      p.kineticDist = (p.kineticDist || 0) + 45 * dt;
+      state.kineticDist = p.kineticDist;
 
       if (isEvo) {
         t.coilAura = (t.coilAura || 0) - dt;
@@ -3052,8 +3055,9 @@ window.CombatSystem = (() => {
       }
 
       const threshold = Math.max(60, 130 - coilLv * 12) * cdr;
-      if ((state.kineticDist || 0) >= threshold) {
-        state.kineticDist -= threshold;
+      if ((p.kineticDist || 0) >= threshold) {
+        p.kineticDist -= threshold;
+        state.kineticDist = p.kineticDist;
         const ringR = (isEvo ? 165 : (102 + coilLv * 10)) * meleeScale;
         const dmg = isEvo ? 96 : (42 + coilLv * 17);
         p.coilSpeedTimer = Math.max(p.coilSpeedTimer || 0, 1.5);
@@ -3146,7 +3150,7 @@ window.CombatSystem = (() => {
       }
     }
 
-    // 19) 크림슨 랜스 / 블러드 리퍼 (🎯 투사체 ☠️ 독)
+    // 19) 크림슨 랜스 / 블러드 리퍼 (🎯 투사체 ☠️ 독 · v6.993 하이리스크-하이리턴 광전사 리워크)
     const lnLv = u.lance || 0;
     if (lnLv > 0) {
       t.lance = (t.lance || 0) - dt;
@@ -3155,10 +3159,18 @@ window.CombatSystem = (() => {
         const target = findNearestEnemy(state, p.x, p.y, 640);
         if (target) {
           t.lance = (isEvo ? 0.92 : Math.max(0.95, 1.95 - lnLv * 0.18)) * cdr;
-          if (!isEvo && p.hp > 1) {
+          if (isEvo) {
+            const minSafeHp = Math.max(1, Math.floor((p.maxHp || CONFIG.PLAYER_BASE_HP) * 0.20));
+            if (p.hp > minSafeHp) {
+              const hpCost = p.hp * 0.04;
+              p.hp = Math.max(minSafeHp, p.hp - hpCost);
+            }
+          } else if (p.hp > 1) {
             const hpCost = p.hp * 0.025;
             p.hp = Math.max(1, p.hp - hpCost);
           }
+          const missingRatio = clamp(Math.max(0, (p.maxHp || CONFIG.PLAYER_BASE_HP) - p.hp) / Math.max(1, p.maxHp || CONFIG.PLAYER_BASE_HP) / 0.70, 0, 1);
+          const lanceDmg = isEvo ? Math.round(86 * (1 + missingRatio * 0.65)) : (48 + lnLv * 22);
           const count = isEvo ? (5 + Math.floor(multiLv / 2)) : (1 + Math.floor(multiLv / 2));
           const baseA = Math.atan2(target.y - p.y, target.x - p.x);
           const spread = isEvo ? 0.16 : 0.12;
@@ -3172,7 +3184,7 @@ window.CombatSystem = (() => {
               x: p.x, y: p.y,
               vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
               r: (isEvo ? 8.5 : 6.0) * pSize,
-              dmg: isEvo ? 96 : (48 + lnLv * 22),
+              dmg: lanceDmg,
               pierce: (isEvo ? 12 : 6) + pierceLv,
               life: 1.45,
               color: isEvo ? '#ff2a85' : '#e11d48',
@@ -3218,14 +3230,15 @@ window.CombatSystem = (() => {
       }
     }
 
-    // 21) 네온 트레일 / 피닉스 웨이크 (💥 범위 🔥 화염)
+    // 21) 네온 트레일 / 피닉스 웨이크 (💥 범위 🔥 화염 · v6.993 p.trailDist 직접 연동으로 솔로 미생성 버그 수정 + 점화 불티)
     const trLv = u.trail || 0;
     if (trLv > 0) {
       const isEvo = !!evo.evo_phoenix_wake;
       const stepDist = 36;
       const maxTrails = isEvo ? 20 : 14;
-      while ((state.trailDist || 0) >= stepDist) {
-        state.trailDist -= stepDist;
+      while ((p.trailDist || 0) >= stepDist) {
+        p.trailDist -= stepDist;
+        state.trailDist = p.trailDist;
         let trailCount = 0;
         let oldestIdx = -1;
         for (let i = 0; i < state.zones.length; i++) {
@@ -3252,6 +3265,10 @@ window.CombatSystem = (() => {
           life, maxLife: life,
           type: isEvo ? 'phoenix_wake' : 'fire_trail'
         });
+        // 발밑 점화 불티 파티클
+        if (state.particles.length < 235) {
+          spawnParticles(state, p.x, p.y, isEvo ? '#7dd3fc' : '#fb923c', isEvo ? 3 : 2, 70);
+        }
       }
     }
 
@@ -3481,14 +3498,14 @@ window.CombatSystem = (() => {
       }
     }
 
-    // 26) 🩸 혈광 낫 / 🌑 크림슨 이클립스 (⚔️ 근접 💥 범위 · v6.992 근접 사거리 축소 · 탄환 베기 제거 · 저체력 폭주 · 처치 회복)
+    // 26) 🩸 혈광 낫 / 🌑 크림슨 이클립스 (⚔️ 근접 💥 범위 · v6.993 범위 추가 축소 · 탄환 베기 없음 · 저체력 폭주 · 처치 회복)
     const scytheLv = u.blood_scythe || 0;
     if (scytheLv > 0) {
       t.blood_scythe = (t.blood_scythe || 0) - dt;
       if (t.blood_scythe <= 0) {
         const isEvo = !!evo.evo_crimson_eclipse;
         t.blood_scythe = (isEvo ? 0.72 : Math.max(0.75, 1.50 - scytheLv * 0.14)) * cdr;
-        const range = (isEvo ? 140 : (88 + scytheLv * 8)) * meleeScale;
+        const range = (isEvo ? 108 : (68 + scytheLv * 6)) * meleeScale;
         const missingNorm = clamp(Math.max(0, (p.maxHp || CONFIG.PLAYER_BASE_HP) - p.hp) / Math.max(1, p.maxHp || CONFIG.PLAYER_BASE_HP) / 0.70, 0, 1);
         const bloodScale = 1 + missingNorm * (isEvo ? 0.75 : 0.45);
         const dmg = Math.round((isEvo ? 92 : (38 + scytheLv * 14)) * bloodScale);
@@ -3496,7 +3513,7 @@ window.CombatSystem = (() => {
         const faceA = nearTarget
           ? Math.atan2(nearTarget.y - p.y, nearTarget.x - p.x)
           : Math.atan2(p.facingY || 0, p.facingX || 1);
-        const halfArc = isEvo ? Math.PI : 1.66;
+        const halfArc = isEvo ? Math.PI : 1.48;
         const src = isEvo ? 'evo_crimson_eclipse' : 'blood_scythe';
 
         addEffect(state, {
@@ -3537,9 +3554,9 @@ window.CombatSystem = (() => {
             state.bullets.push({
               kind: 'blood_wave', source: 'evo_crimson_eclipse', isEvo: true,
               x: p.x, y: p.y,
-              vx: Math.cos(wa) * 450, vy: Math.sin(wa) * 450,
-              r: 10 * meleeScale, dmg: Math.round(54 * bloodScale),
-              pierce: 99, life: 0.36, color: '#f43f5e', hitSet: new Set()
+              vx: Math.cos(wa) * 400, vy: Math.sin(wa) * 400,
+              r: 8.5 * meleeScale, dmg: Math.round(54 * bloodScale),
+              pierce: 99, life: 0.28, color: '#f43f5e', hitSet: new Set()
             });
           }
         }
@@ -3695,6 +3712,7 @@ window.CombatSystem = (() => {
     if ((p.plagueLeechTimer || 0) > 0) p.plagueLeechTimer = Math.max(0, p.plagueLeechTimer - dt);
     if ((p._plagueHitCd || 0) > 0) p._plagueHitCd = Math.max(0, p._plagueHitCd - dt);
     if ((p._reaperHealCd || 0) > 0) p._reaperHealCd = Math.max(0, p._reaperHealCd - dt);
+    if ((p._lanceKillHealCd || 0) > 0) p._lanceKillHealCd = Math.max(0, p._lanceKillHealCd - dt);
     if ((p._vampHealCd || 0) > 0) p._vampHealCd = Math.max(0, p._vampHealCd - dt);
     if ((p._meleeBossHealCd || 0) > 0) p._meleeBossHealCd = Math.max(0, p._meleeBossHealCd - dt);
     if ((p._meleeKillHealCd || 0) > 0) p._meleeKillHealCd = Math.max(0, p._meleeKillHealCd - dt);
