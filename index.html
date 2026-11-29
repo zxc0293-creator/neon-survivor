@@ -7,12 +7,12 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>네온 코어 서바이버 v6.85</title>
+  <title>네온 코어 서바이버 v6.90</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Rajdhani:wght@600;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=6.85" />
+  <link rel="stylesheet" href="style.css?v=6.90" />
 </head>
 <body>
   <!-- 메인 게임 캔버스 -->
@@ -132,7 +132,7 @@
     <div class="modal modal-shell start-modal">
       <div class="modal-sticky-head lobby-sticky-head">
         <div class="lobby-topbar">
-          <div class="title-kicker">CO-OP EDITION // v6.85</div>
+          <div class="title-kicker">CO-OP EDITION // v6.90</div>
           <div class="lobby-quick-tools">
             <div class="core-wallet" title="최고 점수">🏆 <strong id="lobbyBestScoreText">0</strong></div>
             <button id="btnOpenCodex" type="button" class="quick-pill-btn codex-quick" title="진화·반응 도감">📖 도감</button>
@@ -448,7 +448,7 @@
         <div class="lobby-topbar">
           <h2>📖 진화 · 원소 반응 도감</h2>
           <div class="modal-head-right">
-            <div id="codexProgress" class="core-wallet">진화 0 / 30</div>
+            <div id="codexProgress" class="core-wallet">진화 0 / 36</div>
             <button id="btnCodexCloseTop" type="button" class="modal-x-btn" aria-label="도감 닫기">✕</button>
           </div>
         </div>
@@ -458,7 +458,7 @@
         </div>
 
         <div id="codexTabs" class="codex-tabs">
-          <button type="button" class="codex-tab-btn active" data-codex-tab="evo">★ 무기 진화 (30)</button>
+          <button type="button" class="codex-tab-btn active" data-codex-tab="evo">★ 무기 진화 (36)</button>
           <button type="button" class="codex-tab-btn" data-codex-tab="reaction">⚗️ 원소 반응 (8)</button>
         </div>
 
@@ -473,7 +473,7 @@
         <p class="game-desc">무기 Lv.5 + 짝 패시브 Lv.3 달성 시 진화 카드가 등장합니다. 원소 반응은 연쇄로 터집니다!</p>
 
         <div id="codexEvoSection" class="codex-section">
-          <h3>★ 무기 진화 30종</h3>
+          <h3>★ 무기 진화 36종</h3>
           <div id="codexEvoGrid" class="codex-grid"></div>
         </div>
 
@@ -532,12 +532,12 @@
     </div>
   </div>
 
-  <!-- Supabase JS v2 CDN + 게임 스크립트 (v6.85 캐시 무효화 쿼리) -->
+  <!-- Supabase JS v2 CDN + 게임 스크립트 (v6.90 캐시 무효화 쿼리) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="data.js?v=6.85"></script>
-  <script src="audio.js?v=6.85"></script>
-  <script src="net.js?v=6.85"></script>
-  <script src="combat.js?v=6.85"></script>
-  <script src="engine.js?v=6.85"></script>
+  <script src="data.js?v=6.90"></script>
+  <script src="audio.js?v=6.90"></script>
+  <script src="net.js?v=6.90"></script>
+  <script src="combat.js?v=6.90"></script>
+  <script src="engine.js?v=6.90"></script>
 </body>
 </html>

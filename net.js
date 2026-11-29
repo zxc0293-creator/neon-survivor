@@ -835,6 +835,7 @@ window.NetClient = (() => {
         : 0;
       const effMoveSpd = ((p.stats && p.stats.moveSpeed) || CONFIG.PLAYER_BASE_SPEED)
         * ((p.skillSpeedTimer || 0) > 0 ? 1.35 : 1.0)
+        * ((p.overdriveBurstTimer || 0) > 0 ? 1.25 : 1.0)
         * comboSpd;
       return [
         p.id,
@@ -971,6 +972,7 @@ window.NetClient = (() => {
       for (const d of (p.drones || [])) sm.push([Math.round(d.x), Math.round(d.y), SUMMON_IDX.drone, p.id, p.evolutions.evo_swarm ? 1 : 0, Math.round((d.angle || 0) * 10)]);
       for (const w of (p.wisps || [])) sm.push([Math.round(w.x), Math.round(w.y), SUMMON_IDX.wisp, p.id, p.evolutions.evo_blizzard ? 1 : 0, 0]);
       for (const sn of (p.sentinels || [])) sm.push([Math.round(sn.x), Math.round(sn.y), SUMMON_IDX.sentinel, p.id, p.evolutions.evo_hyper_sentinel ? 1 : 0, Math.round((sn.angle || 0) * 10)]);
+      for (const bt of (p.bats || [])) sm.push([Math.round(bt.x), Math.round(bt.y), SUMMON_IDX.bat, p.id, p.evolutions.evo_vampire_swarm ? 1 : 0, Math.round((bt.angle || 0) * 10)]);
       for (const cl of (p.clones || [])) sm.push([Math.round(cl.x), Math.round(cl.y), SUMMON_IDX.clone, p.id, p.evolutions.evo_mirror ? 1 : 0, 0]);
       for (const orb of (p.orbitals || [])) sm.push([Math.round(orb.x), Math.round(orb.y), SUMMON_IDX.orbital, p.id, orb.isEvo ? 1 : 0, Math.round((orb.angle || 0) * 10), Math.round(orb.r)]);
       for (const py of (p.pylons || [])) sm.push([Math.round(py.x), Math.round(py.y), SUMMON_IDX.pylon, p.id, p.evolutions.evo_fortress ? 1 : 0, Math.round(py.linkR || 260), Math.round(py.r || 10)]);
@@ -1134,6 +1136,7 @@ window.NetClient = (() => {
       p.drones.length = 0;
       p.wisps.length = 0;
       if (p.sentinels) p.sentinels.length = 0;
+      if (p.bats) p.bats.length = 0;
       p.clones.length = 0;
       p.orbitals.length = 0;
       p.pylons.length = 0;
@@ -1223,7 +1226,9 @@ window.NetClient = (() => {
         : (kind === 'lance' ? (isEvo ? '#fb7185' : '#f43f5e')
         : (kind === 'icicle' ? (isEvo ? '#e0f2fe' : '#67e8f9')
         : (kind === 'boomerang' ? (isEvo ? '#ffd166' : '#38bdf8')
-        : (kind === 'rail' ? (isEvo ? '#fff5cc' : '#fde047') : (BULLET_COLOR_MAP[kind] || '#00f0ff')))));
+        : (kind === 'photon_arrow' ? (isEvo ? '#67e8f9' : '#34d399')
+        : (kind === 'blood_wave' ? '#f43f5e'
+        : (kind === 'rail' ? (isEvo ? '#fff5cc' : '#fde047') : (BULLET_COLOR_MAP[kind] || '#00f0ff')))))));
       return { x: r[0], y: r[1], vx: r[2], vy: r[3], r: r[4] / 10, kind, ownerId: r[6], isEvo, color };
     });
 
@@ -1258,6 +1263,10 @@ window.NetClient = (() => {
       else if (sType === 'sentinel' && owner) {
         if (!owner.sentinels) owner.sentinels = [];
         owner.sentinels.push({ x: r[0], y: r[1], angle: (r[5] || 0) / 10, isEvo, ownerId });
+      }
+      else if (sType === 'bat' && owner) {
+        if (!owner.bats) owner.bats = [];
+        owner.bats.push({ x: r[0], y: r[1], angle: (r[5] || 0) / 10, isEvo, ownerId });
       }
       else if (sType === 'clone' && owner) owner.clones.push({ x: r[0], y: r[1], isEvo, ownerId });
       else if (sType === 'orbital' && owner) owner.orbitals.push({ x: r[0], y: r[1], angle: (r[5] || 0) / 10, r: r[6] || 9, isEvo, ownerId });

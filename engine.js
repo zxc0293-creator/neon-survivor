@@ -1,7 +1,7 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.85 - Visual Polish & Co-op Engine (engine.js)
-   6인 파일럿 / 5+5 슬롯 / 12분 60스테이지 템포 / 근접 전면 리워크 /
-   노-메타 표준 밸런스 & 아케이드 점수 시스템 / 3인 협동
+   NEON CORE SURVIVOR v6.90 - Visual Polish & Co-op Engine (engine.js)
+   6인 파일럿 × 6슬롯 (36무기·36패시브·36진화) / 액티브 8종 /
+   보스 유물 12종 단일 통일 / 3인 협동
    ========================================================= */
 
 (() => {
@@ -632,8 +632,11 @@
     if (ui.codexTabs) {
       ui.codexTabs.querySelectorAll('.codex-tab-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.codexTab === codexTab);
+        if (btn.dataset.codexTab === 'evo') btn.textContent = `★ 무기 진화 (${EVOLUTIONS.length})`;
       });
     }
+    const evoHeading = ui.codexEvoSection && ui.codexEvoSection.querySelector('h3');
+    if (evoHeading) evoHeading.textContent = `★ 무기 진화 ${EVOLUTIONS.length}종`;
     if (ui.codexFilterBar) {
       ui.codexFilterBar.classList.toggle('hidden', codexTab !== 'evo');
       ui.codexFilterBar.querySelectorAll('.filter-chip').forEach(btn => {
@@ -755,6 +758,8 @@
       bashGuardTimer: 0,
       skillDashTimer: 0,
       plagueLeechTimer: 0,
+      overdriveBurstTimer: 0,
+      grazeDmgTimer: 0,
       eliminated: false,
       disconnected: false,
       input: { dx: 0, dy: 0, pendingSkill: null },
@@ -792,6 +797,7 @@
       drones: [],
       wisps: [],
       sentinels: [],
+      bats: [],
       clones: [],
       orbitals: [],
       pylons: [],
@@ -932,6 +938,7 @@
       drones: localP.drones,
       wisps: localP.wisps,
       sentinels: localP.sentinels,
+      bats: localP.bats,
       spiders: [],
       pylons: localP.pylons,
       pendingSlams: localP.pendingSlams,
@@ -2032,8 +2039,12 @@
       } else {
         state.relics[r.id] = (state.relics[r.id] || 0) + 1;
         if (r.id === 'relic_reroll') {
-          state.rerolls += 4;
-          state.banishes += 2;
+          state.rerolls += 5;
+          state.banishes += 3;
+        }
+        if (r.id === 'relic_aegis_core') {
+          pl.revives = (pl.revives || 0) + 1;
+          if (pl.id === state.localPlayerId) state.revives = (state.revives || 0) + 1;
         }
         Combat.recomputeStats(state, pl);
         if (isLocalViewer) {
@@ -2434,7 +2445,7 @@
         <div class="card-top">
           <span class="card-type">${isFallback ? '👑 상한 대체 보상' : '👑 특수 유물'}</span>
           <span class="card-top-right">
-            <span class="card-lvl">${isFallback ? 'MAX FALLBACK' : (owned > 0 ? `보유 ${owned}/${maxS}` : `최대 ${maxS}중첩`)}</span>
+            <span class="card-lvl">${isFallback ? 'MAX FALLBACK' : (maxS === 1 ? '고유 유물' : (owned > 0 ? `보유 ${owned}/${maxS}` : `최대 ${maxS}중첩`))}</span>
             <span class="kbd-hint card-kbd">${idx + 1}</span>
           </span>
         </div>
@@ -2497,8 +2508,11 @@
     } else {
       state.relics[r.id] = (state.relics[r.id] || 0) + 1;
       if (r.id === 'relic_reroll') {
-        state.rerolls += 4;
-        state.banishes += 2;
+        state.rerolls += 5;
+        state.banishes += 3;
+      }
+      if (r.id === 'relic_aegis_core') {
+        state.revives = (state.revives || 0) + 1;
       }
 
       Combat.recomputeStats(state);
@@ -3173,7 +3187,8 @@
 
         const pMoveSpd = ((pl.stats && pl.stats.moveSpeed) || CONFIG.PLAYER_BASE_SPEED)
           * ((pl.skillSpeedTimer || 0) > 0 ? 1.35 : 1.0)
-          * ((pl.coilSpeedTimer || 0) > 0 ? 1.18 : 1.0);
+          * ((pl.coilSpeedTimer || 0) > 0 ? 1.18 : 1.0)
+          * ((pl.overdriveBurstTimer || 0) > 0 ? 1.25 : 1.0);
         const targetVx = dx * pMoveSpd * comboSpd * feverSpd;
         const targetVy = dy * pMoveSpd * comboSpd * feverSpd;
 
@@ -3915,6 +3930,20 @@
       ctx.beginPath();
       ctx.arc(p.x, p.y, bR, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2-2) 오버드라이브 각성(sk_overdrive_burst) 활성화 시 네온 폭주 링
+    if ((p.overdriveBurstTimer || 0) > 0) {
+      const obPulse = 0.5 + 0.5 * Math.sin(t * 16);
+      ctx.save();
+      ctx.strokeStyle = `rgba(244, 63, 94, ${0.55 + obPulse * 0.4})`;
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r + 12 + obPulse * 4, t * 5, t * 5 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
     }
 
@@ -5026,6 +5055,29 @@
           ctx.fill();
         }
 
+        // 🦇 블러드 서번트 / 🧛 뱀파이어 로드 편대 렌더링
+        const isVampLord = !!(pl.evolutions && pl.evolutions.evo_vampire_swarm);
+        for (const bt of (pl.bats || [])) {
+          const evoB = isVampLord || bt.isEvo;
+          const flap = Math.sin(state.elapsed * 18 + (bt.angle || 0)) * (evoB ? 5.5 : 4.2);
+          ctx.save();
+          ctx.translate(bt.x, bt.y);
+          ctx.fillStyle = evoB ? '#ff2a85' : '#f43f5e';
+          ctx.strokeStyle = evoB ? '#ffe4e6' : '#fda4af';
+          ctx.lineWidth = evoB ? 1.8 : 1.4;
+          ctx.beginPath();
+          ctx.moveTo(0, -3);
+          ctx.lineTo(evoB ? 10 : 7.5, -2 + flap);
+          ctx.lineTo(3, 3);
+          ctx.lineTo(0, 4.5);
+          ctx.lineTo(-3, 3);
+          ctx.lineTo(evoB ? -10 : -7.5, -2 + flap);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
         const pOrbs = pl.orbitals || [];
         if (pOrbs.length > 0 && pl.upgrades && (pl.upgrades.orbital || 0) > 0) {
           const orbLv = pl.upgrades.orbital || 0;
@@ -5079,7 +5131,7 @@
         ctx.fill();
         ctx.fillStyle = isIcicle ? '#ffffff' : '#ffe4e6';
         ctx.fillRect(-len * 0.25, -1.6, len * 0.7, 3.2);
-      } else if (b.kind === 'katana_wave') {
+      } else if (b.kind === 'katana_wave' || b.kind === 'blood_wave') {
         const ang = Math.atan2(b.vy, b.vx);
         const rad = Math.max(12, b.r || 16);
         ctx.translate(b.x, b.y);
@@ -5090,9 +5142,28 @@
         ctx.beginPath();
         ctx.arc(-rad * 0.35, 0, rad, -1.05, 1.05);
         ctx.stroke();
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = b.kind === 'blood_wave' ? '#ffe4e6' : '#ffffff';
         ctx.lineWidth = b.isEvo ? 2.8 : 2.0;
         ctx.stroke();
+      } else if (b.kind === 'photon_arrow') {
+        const ang = Math.atan2(b.vy, b.vx);
+        const len = b.isEvo ? 24 : 18;
+        ctx.translate(b.x, b.y);
+        ctx.rotate(ang);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = b.isEvo ? 4.2 : 3.0;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-len * 0.65, 0);
+        ctx.lineTo(len * 0.55, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(len * 0.72, 0);
+        ctx.lineTo(len * 0.15, -3.5);
+        ctx.lineTo(len * 0.15, 3.5);
+        ctx.closePath();
+        ctx.fill();
       } else if (b.kind === 'boomerang') {
         ctx.translate(b.x, b.y);
         ctx.rotate(state.elapsed * (b.isEvo ? 18 : 13));
@@ -5248,6 +5319,42 @@
         ctx.beginPath();
         ctx.arc(ef.x, ef.y, ef.r, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      } else if (ef.type === 'whip_lash') {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const mx = (ef.x1 + ef.x2) * 0.5;
+        const my = (ef.y1 + ef.y2) * 0.5;
+        const dx = ef.x2 - ef.x1;
+        const dy = ef.y2 - ef.y1;
+        const dlen = Math.max(1, Math.hypot(dx, dy));
+        const nx = -dy / dlen;
+        const ny = dx / dlen;
+        const bend = Math.sin(progress * Math.PI) * (ef.isEvo ? 22 : 15);
+        ctx.strokeStyle = ef.color || '#00f0ff';
+        ctx.lineWidth = (ef.isEvo ? 12 : 8) * (1 - progress * 0.35);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(ef.x1, ef.y1);
+        ctx.quadraticCurveTo(mx + nx * bend, my + ny * bend, ef.x2, ef.y2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = ef.isEvo ? 4.2 : 2.6;
+        ctx.stroke();
+        ctx.restore();
+      } else if (ef.type === 'ion_beam') {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const bw = (ef.isEvo ? 46 : 30) * (1 - progress * 0.45);
+        ctx.fillStyle = ef.color === '#fde047' ? 'rgba(253, 224, 71, 0.32)' : 'rgba(56, 189, 248, 0.32)';
+        ctx.fillRect(ef.x - bw * 0.5, ef.y - 380, bw, 380);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(ef.x - bw * 0.18, ef.y - 380, bw * 0.36, 380);
+        ctx.strokeStyle = ef.color || '#38bdf8';
+        ctx.lineWidth = ef.isEvo ? 4 : 2.8;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, ef.r * (0.45 + progress * 0.6), 0, Math.PI * 2);
+        ctx.stroke();
         ctx.restore();
       } else if (ef.type === 'slash') {
         ctx.save();
@@ -6348,6 +6455,7 @@
     pl.drones = [];
     pl.wisps = [];
     pl.sentinels = [];
+    pl.bats = [];
     pl.clones = [];
     pl.orbitals = [];
     pl.pylons = [];
