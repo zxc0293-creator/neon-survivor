@@ -590,23 +590,6 @@ window.CombatSystem = (() => {
   function getOcCdrMult() { return 1.0; }
   function getOcPierceAdd() { return 0; }
 
-  function onPlayerHpLost(state, p, isSelfCost = false) {
-    if (!state || !p) return;
-    const pcLv = (p.upgrades && p.upgrades.pain_converter) || (state.upgrades && state.upgrades.pain_converter) || 0;
-    if (pcLv <= 0) return;
-    if (isSelfCost) {
-      const nowT = state.elapsed || 0;
-      if ((p._painSelfCdUntil || 0) > nowT) return;
-      p._painSelfCdUntil = nowT + 0.65;
-    }
-    p.painStacks = Math.min(3, (p.painStacks || 0) + 1);
-    p.painTimer = 4.5;
-    if (p.painStacks === 3 && (p._painSparkCd || 0) <= 0) {
-      p._painSparkCd = 1.5;
-      spawnParticles(state, p.x, p.y, '#f43f5e', 5, 110);
-    }
-  }
-
   // =========================================================
   // 1. 통합 스탯 재계산 (캐릭터 + 업그레이드 + 유물 + 저주 + 만렙 보너스)
   // =========================================================
@@ -705,24 +688,22 @@ window.CombatSystem = (() => {
     const mbCdr = Math.min(caps.cdrAdd ?? 0.10, mb.cdrAdd || 0);
     const mbLuck = Math.min(caps.luckAdd ?? 0.30, mb.luckAdd || 0);
 
-    // v6.995 노-메타 표준 밸런스 공식 (행운 모듈 자석 통합 · 피의 서약 · 고통 전환기)
-    const bpLv = lv('blood_pact');
-    const pcLv = lv('pain_converter');
-    let dmgMult = 1.0 + lv('power_core') * 0.12 + bpLv * 0.15 + mbDmg + (state.goldenSupplyCount || 0) * 0.08;
-    let cdrAdd = (cs.cdrAdd || 0) + lv('cd_accel') * 0.09 + bpLv * 0.03 + mbCdr;
+    // v7.0 패시브 개편(32종): 고통 전환기/피의 서약/탄도 가속기/군체 지휘관 삭제 반영
+    let dmgMult = 1.0 + lv('power_core') * 0.12 + mbDmg + (state.goldenSupplyCount || 0) * 0.08;
+    let cdrAdd = (cs.cdrAdd || 0) + lv('cd_accel') * 0.09 + mbCdr;
     let moveSpeedMult = 1.0 + (cs.moveSpeedMult || 0) + lv('booster') * 0.14 + mbMoveSpd;
     let maxHp = CONFIG.PLAYER_BASE_HP + (cs.maxHpAdd || 0) + lv('vitality') * 4 + mbMaxHp;
     let armorDr = (CONFIG.PLAYER_BASE_ARMOR || 0.08) + (cs.armorDrAdd || 0) + lv('armor') * 0.08;
     let critChance = 0.08 + (cs.critAdd || 0) + lv('crit') * 0.10 + lv('luck') * 0.03;
     let critMult = 1.65 + (cs.critDmgAdd || 0) + lv('crit_dmg') * 0.35 + mbCritDmg;
-    let areaMult = 1.0 + (cs.areaMult || 0) + lv('tag_aoe') * 0.18;
+    let areaMult = 1.0 + (cs.areaMult || 0) + lv('tag_aoe') * 0.13;
     let statusMult = 1.0 + (cs.statusMult || 0);
-    let reactionDmgMult = 1.0 + (cs.statusMult || 0) + lv('tag_elemental') * 0.24 + mbReaction;
+    let reactionDmgMult = 1.0 + (cs.statusMult || 0) + lv('tag_elemental') * 0.18 + mbReaction;
     let pickupMult = 1.0 + lv('luck') * 0.18;
     const xpLv = lv('xpamp');
     let xpMult = 1.0 + (cs.xpMult || 0) + xpLv * 0.18;
-    const xpLevelHealRatio = xpLv > 0 ? (0.02 + xpLv * 0.02) : 0;   // Lv.1~5: 4% ~ 12% 회복
     const xpOverchargeDmg = xpLv > 0 ? (0.06 + xpLv * 0.04) : 0;    // Lv.1~5: +10% ~ +26% (6초)
+    const xpOverchargeSpd = xpLv > 0 ? 0.10 : 0;                     // 6초간 이속 +10%
     let luck = (cs.luckAdd || 0) + lv('luck') * 0.22 + mbLuck;
     let bossDmgMult = 1.0 + (cs.bossDmgMultAdd || 0);
     let shieldDmgMult = 1.0 + (cs.shieldDmgMultAdd || 0);
@@ -739,10 +720,8 @@ window.CombatSystem = (() => {
     let feverGainMult = 1.0 + (cs.feverGainMult || 0) + odCoreLv * 0.30;
     let feverDuration = CONFIG.FEVER_DURATION + odCoreLv * 0.8 + (state.evolutions && state.evolutions.evo_fever_reactor ? 2.5 : 0);
 
-    // 역할 특화 패시브
-    const ballisticsLv = lv('tag_ballistics');
+    // 역할·전용 특화 패시브
     const meleeLv = lv('tag_melee');
-    const sumCmdLv = lv('tag_summon_cmd');
     const sumOverLv = lv('tag_summon_over');
     const precLv = lv('tag_precision');
     const frenzyLv = lv('blood_frenzy');
@@ -763,16 +742,16 @@ window.CombatSystem = (() => {
     areaMult += (tsEf.areaAdd || 0);
     reactionDmgMult += (tsEf.reactionDmgAdd || 0);
 
-    const projDmgMult = 1.0 + (cs.projDmgMult || 0) + ballisticsLv * 0.18 + (tsEf.projDmgAdd || 0);
+    const projDmgMult = 1.0 + (cs.projDmgMult || 0) + (tsEf.projDmgAdd || 0);
     const projSpeedMult = 1.0 + precLv * 0.10 + (tsEf.projSpeedAdd || 0);
     const projPierceAdd = tsEf.projPierceAdd || 0;
-    const meleeDmgMult = 1.0 + (cs.meleeDmgMult || 0) + meleeLv * 0.14 + (tsEf.meleeDmgAdd || 0);
-    const meleeAreaMult = 1.0 + (cs.meleeAreaMult || 0) + meleeLv * 0.06;
-    const meleeKnockMult = 1.0 + meleeLv * 0.06 + (tsEf.meleeKnockAdd || 0);
+    const meleeDmgMult = 1.0 + (cs.meleeDmgMult || 0) + meleeLv * 0.12 + (tsEf.meleeDmgAdd || 0);
+    const meleeAreaMult = 1.0 + (cs.meleeAreaMult || 0) + meleeLv * 0.05;
+    const meleeKnockMult = 1.0 + meleeLv * 0.05 + (tsEf.meleeKnockAdd || 0);
     const meleeLeech = cs.meleeLeech || 0;
-    const summonDmgMult = 1.0 + (cs.summonDmgMult || 0) + sumCmdLv * 0.22;
+    const summonDmgMult = 1.0 + (cs.summonDmgMult || 0) + sumOverLv * 0.10;
     const summonCountAdd = Math.ceil(sumOverLv / 2);
-    const summonDurMult = 1.0 + sumOverLv * 0.25 + (tsEf.summonDurAdd || 0);
+    const summonDurMult = 1.0 + sumOverLv * 0.20 + (tsEf.summonDurAdd || 0);
     const summonCdMult = Math.max(0.65, 1 / (1 + (tsEf.summonRateAdd || 0)));
     const burnDmgMult = 1.0 + (tsEf.burnDmgAdd || 0);
     const burnDurMult = 1.0 + (tsEf.burnDurAdd || 0);
@@ -789,8 +768,10 @@ window.CombatSystem = (() => {
     const frenzyDmgMax = frenzyLv * 0.12;
     const frenzyCritMax = frenzyLv * 0.03;
     const grazeRadiusMult = 1.0 + evadeLv * 0.16;
-    const grazeDmgBonus = evadeLv * 0.08;
+    const grazeSpeedBonus = evadeLv * 0.08;
+    const grazeCdrBonus = evadeLv * 0.05;
     const executeDmgBonus = execLv * 0.14;
+    const executeThreshold = execLv > 0 ? (0.11 + execLv * 0.01) : 0; // Lv.1~5: 12% ~ 16%
     const executeCdRefund = execLv * 0.08;
     let shieldCdMult = 1.0;
     let reactionChainAdd = 0;
@@ -799,14 +780,12 @@ window.CombatSystem = (() => {
     let passiveSlots = CONFIG.PASSIVE_SLOTS_BASE;
     let evoPassiveDiscount = 0;
     let evoDmgBonus = 0;
-    const painDmgPerStack = pcLv * 0.035;
-    const painCritPerStack = pcLv * 0.015;
 
     let enemyHpMult = 1.0;
     let enemySpdMult = 1.0;
     let enemyDmgMult = 1.0;
     let spawnMult = diff.spawnMult;
-    let maxHpMult = 1.0 - bpLv * 0.05;
+    let maxHpMult = 1.0;
 
     // 보스/제단 유물 12종 효과 (진화 촉매: 무기 Lv.4 즉시 진화 & MAX)
     if (rlv('relic_wpn_slot') > 0) {
@@ -910,8 +889,8 @@ window.CombatSystem = (() => {
       reactionDmgMult,
       pickupRadius,
       xpMult,
-      xpLevelHealRatio,
       xpOverchargeDmg,
+      xpOverchargeSpd,
       luck,
       bossDmgMult,
       shieldDmgMult,
@@ -922,8 +901,10 @@ window.CombatSystem = (() => {
       frenzyDmgMax,
       frenzyCritMax,
       grazeRadiusMult,
-      grazeDmgBonus,
+      grazeSpeedBonus,
+      grazeCdrBonus,
       executeDmgBonus,
+      executeThreshold,
       executeCdRefund,
       reactionChainAdd,
       skillCdMult,
@@ -960,8 +941,6 @@ window.CombatSystem = (() => {
       passiveSlots,
       evoPassiveDiscount,
       evoDmgBonus,
-      painDmgPerStack,
-      painCritPerStack,
       enemyHpMult,
       enemySpdMult,
       enemyDmgMult,
@@ -1409,7 +1388,7 @@ window.CombatSystem = (() => {
       applyStatus(state, enemy, 'poison', 4.5, { dps: (5 + u.st_poison * 4) * state.stats.dmgMult });
     }
     if (u.st_mark > 0 && Math.random() < 0.28 + u.st_mark * 0.10) {
-      applyStatus(state, enemy, 'mark', 5.0, { bonus: 0.25 + u.st_mark * 0.05 });
+      applyStatus(state, enemy, 'mark', 5.0, { bonus: 0.15 + u.st_mark * 0.03 });
     }
     if (u.st_stun > 0 && Math.random() < 0.10 + u.st_stun * 0.04) {
       applyStatus(state, enemy, 'stun', 0.65 + u.st_stun * 0.15);
@@ -1500,12 +1479,10 @@ window.CombatSystem = (() => {
       if (!opts.skipDmgMult && (opts.source === 'laser' || opts.source === 'evo_rotary_laser' || opts.source === 'evo_prism_focus')) dmg *= 1.25;
     }
 
-    // 🩸 저체력·광폭 계열 피해 보너스 합연산 그룹화 (배수진 + 크림슨 광폭 + 광전사 코어 + 고통 전환기)
-    const painActiveStacks = ((state.player.painTimer || 0) > 0 && (state.player.painStacks || 0) > 0) ? state.player.painStacks : 0;
+    // 🩸 저체력·광폭 계열 피해 보너스 합연산 그룹화 (배수진 + 크림슨 광폭 + 광전사 코어)
     const berserkRatio = getBerserkRatio(state);
     const missingNorm = clamp(Math.max(0, (state.player.maxHp || CONFIG.PLAYER_BASE_HP) - state.player.hp) / Math.max(1, state.player.maxHp || CONFIG.PLAYER_BASE_HP) / 0.70, 0, 1);
     let lowHpBonus = 0;
-    if (painActiveStacks > 0 && (stats.painDmgPerStack || 0) > 0) lowHpBonus += painActiveStacks * stats.painDmgPerStack;
     if (state.curses && state.curses.curse_last_stand && state.player.hp <= state.player.maxHp * 0.5) lowHpBonus += 0.45;
     if (berserkRatio > 0) lowHpBonus += berserkRatio * 0.45;
     if ((stats.frenzyDmgMax || 0) > 0 && missingNorm > 0) lowHpBonus += missingNorm * stats.frenzyDmgMax;
@@ -1513,27 +1490,22 @@ window.CombatSystem = (() => {
       dmg *= (1 + Math.min(2.10, lowHpBonus));
     }
 
-    // 💨 위상 회피기(evasion_thruster): 그레이즈 후 2.5초간 공격력 증가
-    if ((state.player.grazeDmgTimer || 0) > 0 && (stats.grazeDmgBonus || 0) > 0) {
-      dmg *= (1 + stats.grazeDmgBonus);
-    }
     // 💎 경험치 증폭기(xpamp): 레벨업 후 6초간 공격력 과충전
     if ((state.player.xpOverchargeTimer || 0) > 0 && (stats.xpOverchargeDmg || 0) > 0) {
       dmg *= (1 + stats.xpOverchargeDmg);
     }
-    // 💀 처형 모듈(execute_module): 체력 40% 이하 적에게 추가 피해
-    if ((stats.executeDmgBonus || 0) > 0 && enemy.hp <= (enemy.maxHp || 1) * 0.40) {
+    // 💀 처형 모듈(execute_module): 체력 35% 이하 적에게 추가 피해
+    if ((stats.executeDmgBonus || 0) > 0 && enemy.hp <= (enemy.maxHp || 1) * 0.35) {
       dmg *= (1 + stats.executeDmgBonus);
     }
 
     const burstCritAdd = (state.player.overdriveBurstTimer || 0) > 0 ? 0.35 : 0;
     const frenzyCritAdd = (stats.frenzyCritMax || 0) * missingNorm;
-    const painCritAdd = painActiveStacks * (stats.painCritPerStack || 0);
     const iceStunCrit = ((stats.iceStunCritAdd || 0) > 0 && enemy.status && ((enemy.status.slow || 0) > 0 || (enemy.status.stun || 0) > 0))
       ? stats.iceStunCritAdd
       : 0;
     let isCrit = false;
-    if (!opts.noCrit && Math.random() < stats.critChance + (opts.bonusCrit || 0) + tagCritAdd + burstCritAdd + frenzyCritAdd + painCritAdd + iceStunCrit) {
+    if (!opts.noCrit && Math.random() < stats.critChance + (opts.bonusCrit || 0) + tagCritAdd + burstCritAdd + frenzyCritAdd + iceStunCrit) {
       isCrit = true;
       dmg *= stats.critMult;
     }
@@ -1725,6 +1697,14 @@ window.CombatSystem = (() => {
             if (enemy.dead) return true;
           }
         }
+      }
+    }
+
+    // 💀 처형 모듈(execute_module): 일반 적 HP 12~16% 이하 즉결 처형 (보스·엘리트·실드 제외)
+    if (!enemy.dead && !enemy.isBoss && !enemy.isElite && (enemy.shield || 0) <= 0 && enemy.hp > 0 && (stats.executeThreshold || 0) > 0) {
+      if (enemy.hp <= (enemy.maxHp || 1) * stats.executeThreshold) {
+        enemy.hp = 0;
+        addFloatText(state, enemy.x, enemy.y - enemy.r - 12, 'EXECUTE!', '#34d399', 13, true);
       }
     }
 
@@ -2040,9 +2020,9 @@ window.CombatSystem = (() => {
       });
     }
 
-    // 아이템 드롭
+    // 아이템 드롭 (일반 몹 회복/자석 드롭률 안전 상한 캡 적용)
     const luckyBonus = state.stats.luck;
-    if (enemy.isBoss || enemy.isElite || Math.random() < 0.017 + luckyBonus * 0.028) {
+    if (enemy.isBoss || enemy.isElite || Math.random() < Math.min(0.042, 0.017 + luckyBonus * 0.022)) {
       const isMagnet = Math.random() < 0.35;
       state.pickups.push({ x: enemy.x, y: enemy.y, type: isMagnet ? 'magnet' : 'heal', r: 10 });
     }
@@ -2289,7 +2269,6 @@ window.CombatSystem = (() => {
       }
     }
     p.hp -= dmg;
-    onPlayerHpLost(state, p, false);
     p.invuln = 0.78;
     if (localCtx) {
       state.camera.shake = Math.max(state.camera.shake, 8);
@@ -3008,7 +2987,8 @@ window.CombatSystem = (() => {
       : 0;
     const bloodAuraCdr = evo.evo_blood_aura ? (1 / (1 + bloodAuraMissing * 0.25)) : 1.0;
     const beaconCdr = (p.tacticalBeaconTimer || 0) > 0 ? 0.80 : 1.0; // 전술 거점 포대 공속 +25%
-    const cdr = Math.max(0.22, state.stats.cdrMult * comboCdr * feverCdr * linkCdr * berserkCdr * burstCdr * bloodAuraCdr * beaconCdr);
+    const grazeCdr = ((p.grazeBoostTimer || 0) > 0 && (state.stats.grazeCdrBonus || 0) > 0) ? Math.max(0.75, 1 - state.stats.grazeCdrBonus) : 1.0;
+    const cdr = Math.max(0.22, state.stats.cdrMult * comboCdr * feverCdr * linkCdr * berserkCdr * burstCdr * bloodAuraCdr * beaconCdr * grazeCdr);
     const area = state.stats.areaMult;
     const meleeArea = state.stats.meleeAreaMult || 1;
     const aoeArea = state.stats.aoeAreaMult || 1;
@@ -3251,7 +3231,6 @@ window.CombatSystem = (() => {
             const nextHp = Math.max(minSafeHp, p.hp - p.hp * costRatio);
             hpSpent = Math.max(0, p.hp - nextHp);
             p.hp = nextHp;
-            if (hpSpent > 0) onPlayerHpLost(state, p, true);
           }
           const missingNorm = clamp(Math.max(0, (p.maxHp || CONFIG.PLAYER_BASE_HP) - p.hp) / Math.max(1, p.maxHp || CONFIG.PLAYER_BASE_HP) / 0.70, 0, 1);
           const bnScale = Math.min(getOcAreaMult(state, 'blood_nova') > 1 ? 1.48 : 1.35, meleeScale * getOcAreaMult(state, 'blood_nova'));
@@ -4309,7 +4288,6 @@ window.CombatSystem = (() => {
             if (p.hp > minSafeHp) {
               const hpCost = p.hp * (isEvoA ? 0.04 : 0.025);
               p.hp = Math.max(minSafeHp, p.hp - hpCost);
-              onPlayerHpLost(state, p, true);
             }
           }
           const missingRatio = clamp(Math.max(0, (p.maxHp || CONFIG.PLAYER_BASE_HP) - p.hp) / Math.max(1, p.maxHp || CONFIG.PLAYER_BASE_HP) / 0.70, 0, 1);
@@ -4707,7 +4685,6 @@ window.CombatSystem = (() => {
           if (p.hp > minSafeHp) {
             const hpCost = p.hp * (isEvoA ? 0.03 : 0.02);
             p.hp = Math.max(minSafeHp, p.hp - hpCost);
-            onPlayerHpLost(state, p, true);
           }
           const baseA = Math.abs(p.facingX || 0) >= Math.abs(p.facingY || 0)
             ? ((p.facingX || 1) >= 0 ? 0 : Math.PI)
@@ -5036,7 +5013,8 @@ window.CombatSystem = (() => {
       : 0;
     const bloodAuraCdr = evo.evo_blood_aura ? (1 / (1 + bloodAuraMissing * 0.25)) : 1.0;
     const beaconCdr = (p.tacticalBeaconTimer || 0) > 0 ? 0.80 : 1.0; // 전술 거점 포대 공속 +25%
-    const cdr = Math.max(0.22, state.stats.cdrMult * comboCdr * feverCdr * linkCdr * berserkCdr * burstCdr * bloodAuraCdr * beaconCdr);
+    const grazeCdr = ((p.grazeBoostTimer || 0) > 0 && (state.stats.grazeCdrBonus || 0) > 0) ? Math.max(0.75, 1 - state.stats.grazeCdrBonus) : 1.0;
+    const cdr = Math.max(0.22, state.stats.cdrMult * comboCdr * feverCdr * linkCdr * berserkCdr * burstCdr * bloodAuraCdr * beaconCdr * grazeCdr);
 
     // 피닉스 웨이크 초당 최대 +8 HP 리키 버킷 충전
     state.phoenixHealBudget = Math.min(8, (state.phoenixHealBudget ?? 8) + 8 * dt);
@@ -5068,19 +5046,14 @@ window.CombatSystem = (() => {
     if ((p._titanHealCd || 0) > 0) p._titanHealCd = Math.max(0, p._titanHealCd - dt);
     if ((p._deadeyeCdrCd || 0) > 0) p._deadeyeCdrCd = Math.max(0, p._deadeyeCdrCd - dt);
     if ((p.overdriveBurstTimer || 0) > 0) p.overdriveBurstTimer = Math.max(0, p.overdriveBurstTimer - dt);
-    if ((p.grazeDmgTimer || 0) > 0) p.grazeDmgTimer = Math.max(0, p.grazeDmgTimer - dt);
+    if ((p.grazeBoostTimer || 0) > 0) p.grazeBoostTimer = Math.max(0, p.grazeBoostTimer - dt);
     if ((p.xpOverchargeTimer || 0) > 0) p.xpOverchargeTimer = Math.max(0, p.xpOverchargeTimer - dt);
     if ((p._grazeThornsCd || 0) > 0) p._grazeThornsCd = Math.max(0, p._grazeThornsCd - dt);
     if ((p._execCdRefundCd || 0) > 0) p._execCdRefundCd = Math.max(0, p._execCdRefundCd - dt);
     if ((p._batHealCd || 0) > 0) p._batHealCd = Math.max(0, p._batHealCd - dt);
     if ((p._scytheHealCd || 0) > 0) p._scytheHealCd = Math.max(0, p._scytheHealCd - dt);
     if ((p._whipHealCd || 0) > 0) p._whipHealCd = Math.max(0, p._whipHealCd - dt);
-    if ((p._painSparkCd || 0) > 0) p._painSparkCd = Math.max(0, p._painSparkCd - dt);
     if ((p._grazeRicochetCd || 0) > 0) p._grazeRicochetCd = Math.max(0, p._grazeRicochetCd - dt);
-    if ((p.painTimer || 0) > 0) {
-      p.painTimer = Math.max(0, p.painTimer - dt);
-      if (p.painTimer <= 0) p.painStacks = 0;
-    }
     if ((p.skillDashTimer || 0) > 0) {
       p.skillDashTimer = Math.max(0, p.skillDashTimer - dt);
       const dashSpd = Math.max(540, (state.stats.moveSpeed || CONFIG.PLAYER_BASE_SPEED) * 2.45);
@@ -5855,7 +5828,8 @@ window.CombatSystem = (() => {
         const linkCdr = state.player.coopLinked ? (1 - (CONFIG.COOP_LINK_CDR_BONUS || 0.07)) : 1.0;
         const berserkCdr = 1 - getBerserkRatio(state) * 0.18;
         const burstCdr = (state.player.overdriveBurstTimer || 0) > 0 ? 0.65 : 1.0;
-        const cdr = Math.max(0.22, state.stats.cdrMult * comboCdr * feverCdr * linkCdr * berserkCdr * burstCdr);
+        const grazeCdr = ((state.player.grazeBoostTimer || 0) > 0 && (state.stats.grazeCdrBonus || 0) > 0) ? Math.max(0.75, 1 - state.stats.grazeCdrBonus) : 1.0;
+        const cdr = Math.max(0.22, state.stats.cdrMult * comboCdr * feverCdr * linkCdr * berserkCdr * burstCdr * grazeCdr);
         tr.life -= dt;
         if (tr.life <= 0) { state.turrets.splice(i, 1); return; }
 
@@ -6784,12 +6758,12 @@ window.CombatSystem = (() => {
             if (!eb.grazedBy[p.id]) {
               eb.grazedBy[p.id] = true;
               withPlayerContext(state, p, () => {
-                const extraCd = (state.stats.grazeDmgBonus || 0) > 0 ? 0.25 : 0;
+                const extraCd = (state.stats.grazeCdrBonus || 0) > 0 ? 0.25 : 0;
                 for (const sk of state.activeSkills) {
                   if (sk.cd > 0) sk.cd = Math.max(0, sk.cd - (CONFIG.GRAZE_CD_REDUCE + extraCd));
                 }
-                if ((state.stats.grazeDmgBonus || 0) > 0) {
-                  p.grazeDmgTimer = 2.5;
+                if ((state.stats.grazeSpeedBonus || 0) > 0 || (state.stats.grazeCdrBonus || 0) > 0) {
+                  p.grazeBoostTimer = 3.0;
                 }
                 // 🌵 가시 장갑(thorns) v6.90 개선: 그레이즈 시에도 50% 미니 반사 충격파 발동 (0.85초 쿨)
                 const thLv = state.upgrades.thorns || 0;

@@ -847,10 +847,8 @@
       skillDashTimer: 0,
       plagueLeechTimer: 0,
       overdriveBurstTimer: 0,
-      grazeDmgTimer: 0,
+      grazeBoostTimer: 0,
       xpOverchargeTimer: 0,
-      painStacks: 0,
-      painTimer: 0,
       eliminated: false,
       disconnected: false,
       input: { dx: 0, dy: 0, pendingSkill: null },
@@ -1781,13 +1779,15 @@
 
     for (const { u, lv } of ownedUpgrades) {
       const cat = CATEGORY_META[u.category];
+      const ownerCh = u.owner && CHAR_MAP[u.owner] ? CHAR_MAP[u.owner] : null;
+      const exclBadge = ownerCh ? ` · ★ ${ownerCh.shortName || ownerCh.name} 전용` : '';
       items.push({
         key: `upg_${u.id}`,
         css: u.slotType === 'weapon' ? 'weapon' : 'passive',
-        label: `${u.icon} ${u.name} Lv.${lv}`,
+        label: `${u.icon} ${u.name} Lv.${lv}${ownerCh ? ' [전용]' : ''}`,
         icon: u.icon,
         title: `${u.name} (Lv.${lv}/${u.maxLv})`,
-        tag: cat ? cat.label : '모듈',
+        tag: `${cat ? cat.label : '모듈'}${exclBadge}`,
         desc: u.desc,
         hint: getEvolutionHint(u.id, saveData.discoveredEvos, st.upgrades, s.evoPassiveDiscount || 0)
       });
@@ -1938,11 +1938,10 @@
     return false;
   }
 
-  // v7.0 전용(23종)/공용(13종) 무기 풀 단일 필터 함수 (추후 전체 36무기 자유 모드 토글 지원)
+  // v7.0 전용(무기 23 + 패시브 6)/공용(무기 13 + 패시브 26) 풀 단일 필터 함수
   function isUpgradeAvailableInPool(u, st = state) {
     if (!u) return false;
-    if (u.slotType !== 'weapon') return true;
-    if (FREE_WEAPON_POOL_MODE) return true;
+    if (FREE_WEAPON_POOL_MODE && u.slotType === 'weapon') return true;
     if (!u.owner) return true;
     const curCharId = st && ((st.player && st.player.charId) || st.charId);
     return u.owner === curCharId;
@@ -2208,13 +2207,13 @@
       return true;
     });
 
-    // v7.0 가중 랜덤 추첨: 현재 파일럿 전용 무기 등장 가중치 2.0배 + 보유/진화 직전 보정
+    // v7.0 가중 랜덤 추첨: 현재 파일럿 전용 무기·패시브 등장 가중치 2.0배 + 보유/진화 직전 보정
     const curCharId = (state.player && state.player.charId) || state.charId;
     const weighted = pool.map(u => {
       let w = 1.0;
       const curLv = state.upgrades[u.id] || 0;
+      if (u.owner && u.owner === curCharId) w *= 2.0;
       if (u.slotType === 'weapon') {
-        if (u.owner && u.owner === curCharId) w *= 2.0;
         const branches = getWeaponEvoBranches(u.id);
         if (branches.length > 0 && !isWeaponEvolvedForState(u.id, state) && curLv + 1 >= getWeaponEvoReqLv(u.id, state)) {
           w *= 1.75;
@@ -2386,7 +2385,7 @@
           pipsHtml = renderLevelPipsHtml(cur, isWeapon ? reqLv : item.data.maxLv);
         }
         const baseTags = isWeapon ? (item.data.tags || []).slice(0, 3) : [];
-        tagsHtml = renderTagPillsHtml(baseTags, isWeapon ? (item.data.owner || null) : null);
+        tagsHtml = renderTagPillsHtml(baseTags, item.data.owner || null);
         if (isWeapon) {
           const progHtml = renderTagSetProgressHtml(item.data.id, state.upgrades);
           if (progHtml) tagsHtml += progHtml;
@@ -3332,24 +3331,15 @@
     const alive = Combat.getAlivePlayers(state);
     for (const pl of alive) {
       const st = pl.stats || {};
-      const healRatio = st.xpLevelHealRatio || 0;
       const dmgBoost = st.xpOverchargeDmg || 0;
-      if (healRatio <= 0 && dmgBoost <= 0) continue;
-      let healAmt = 0;
-      if (healRatio > 0 && pl.hp < pl.maxHp) {
-        healAmt = Math.max(1, Math.round(pl.maxHp * healRatio));
-        pl.hp = Math.min(pl.maxHp, pl.hp + healAmt);
-      }
-      if (dmgBoost > 0) {
-        pl.xpOverchargeTimer = 6.0;
-      }
+      const spdBoost = st.xpOverchargeSpd || 0;
+      if (dmgBoost <= 0 && spdBoost <= 0) continue;
+      pl.xpOverchargeTimer = 6.0;
       Combat.addEffect(state, {
         type: 'ring', x: pl.x, y: pl.y, r: 14, maxR: 88,
         color: '#38bdf8', life: 0.34, maxLife: 0.34
       });
-      const label = healAmt > 0
-        ? `💎 +${healAmt}HP · ATK+${Math.round(dmgBoost * 100)}%`
-        : `💎 OVERCHARGE +${Math.round(dmgBoost * 100)}%`;
+      const label = `💎 OVERCHARGE ATK+${Math.round(dmgBoost * 100)}% · SPD+${Math.round(spdBoost * 100)}%`;
       Combat.addFloatText(state, pl.x, pl.y - 24, label, '#7dd3fc', 13, true, { ownerId: pl.id });
     }
   }
@@ -3916,6 +3906,8 @@
           * ((pl.coilSpeedTimer || 0) > 0 ? 1.18 : 1.0)
           * ((pl.magnetSpeedTimer || 0) > 0 ? 1.22 : 1.0)
           * ((pl.overdriveBurstTimer || 0) > 0 ? 1.25 : 1.0)
+          * ((pl.xpOverchargeTimer || 0) > 0 && (pl.stats && pl.stats.xpOverchargeSpd || 0) > 0 ? (1 + pl.stats.xpOverchargeSpd) : 1.0)
+          * ((pl.grazeBoostTimer || 0) > 0 && (pl.stats && pl.stats.grazeSpeedBonus || 0) > 0 ? (1 + pl.stats.grazeSpeedBonus) : 1.0)
           * bloodAuraSpd;
         const targetVx = dx * pMoveSpd * comboSpd * feverSpd;
         const targetVy = dy * pMoveSpd * comboSpd * feverSpd;
@@ -4965,20 +4957,6 @@
       ctx.arc(p.x, p.y, p.r + 9, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-    }
-
-    // v6.995 고통 변환기(pain_converter) 광기 스택 오라
-    if ((p.painTimer || 0) > 0 && (p.painStacks || 0) > 0) {
-      const pPulse = 0.75 + Math.sin(t * 14) * 0.25;
-      const pRatio = Math.min(1, p.painStacks / 3);
-      ctx.save();
-      ctx.strokeStyle = `rgba(244, 63, 94, ${(0.45 + pRatio * 0.42) * pPulse})`;
-      ctx.lineWidth = 1.8 + p.painStacks * 0.7;
-      ctx.setLineDash([5, 4]);
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r + 13 + p.painStacks * 2, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
     }
 
     // 협동 모드 식별 태그(P1/P2/P3) & 미니 체력바 (커스텀 스킨 착용 시 머리 겹침 방지 +6px 상향)
