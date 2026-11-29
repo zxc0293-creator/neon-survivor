@@ -1,6 +1,6 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.81 - Visual Polish & Co-op Engine (engine.js)
-   5+5 슬롯 / 12분 60스테이지 템포 / 근접 전면 리워크 /
+   NEON CORE SURVIVOR v6.85 - Visual Polish & Co-op Engine (engine.js)
+   6인 파일럿 / 5+5 슬롯 / 12분 60스테이지 템포 / 근접 전면 리워크 /
    노-메타 표준 밸런스 & 아케이드 점수 시스템 / 3인 협동
    ========================================================= */
 
@@ -556,6 +556,7 @@
       card.setAttribute('aria-pressed', selected ? 'true' : 'false');
       card.className = `char-card ${selected ? 'selected' : ''}`;
       card.dataset.charId = c.id;
+      card.style.setProperty('--char-accent', c.color);
 
       let badgeHtml = '';
       if (clr.hard) badgeHtml = '<span class="char-badge hard">👑 HARD</span>';
@@ -3901,7 +3902,23 @@
     ctx.arc(p.x, p.y, p.r * (feverOn ? 3.5 : (isCustomSkin ? 3.0 : 2.7)), 0, Math.PI * 2);
     ctx.fill();
 
-    // 3) 4인 캐릭터 전용 메카 실루엣 또는 장착 스킨 픽셀 스프라이트
+    // 2-1) 크림슨 전용 저체력 혈광 폭주 오라 링 (기본 메카·스킨 공통 표시)
+    const crimsonBerserk = pCharId === 'crimson'
+      ? Math.min(1, Math.max(0, (p.maxHp - p.hp) / Math.max(1, p.maxHp)) / 0.70)
+      : 0;
+    if (crimsonBerserk > 0.08) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * (6 + crimsonBerserk * 10));
+      const bR = p.r + 7 + crimsonBerserk * 7 + pulse * 3;
+      ctx.save();
+      ctx.strokeStyle = `rgba(244, 63, 94, ${0.28 + crimsonBerserk * 0.55})`;
+      ctx.lineWidth = 1.6 + crimsonBerserk * 1.8;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, bR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3) 6인 캐릭터 전용 메카 실루엣 또는 장착 스킨 픽셀 스프라이트
     ctx.save();
     ctx.translate(p.x, p.y);
 
@@ -4025,6 +4042,85 @@
 
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(-3.2, -3.2, 6.4, 6.4);
+    } else if (pCharId === 'deadeye') {
+      // 데드아이: 회전 조준경 레티클 + 전방 레이저 가이드 + 장신 레일건 스텔스 기체
+      const retR = p.r + 6.5;
+      ctx.strokeStyle = `${pCol}aa`;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(0, 0, retR, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 4; i++) {
+        const ra = t * 1.4 + (Math.PI * i) / 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ra) * (retR - 2.5), Math.sin(ra) * (retR - 2.5));
+        ctx.lineTo(Math.cos(ra) * (retR + 3.5), Math.sin(ra) * (retR + 3.5));
+        ctx.stroke();
+      }
+
+      ctx.rotate(faceAngle);
+      // 전방 얇은 레이저 조준선
+      ctx.strokeStyle = `${pCol}66`;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(p.r + 8, 0);
+      ctx.lineTo(p.r + 28, 0);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 스텔스 삼각 섀시 + 전방 레일 포신
+      ctx.fillStyle = '#06261d';
+      ctx.strokeStyle = pCol;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(p.r + 8, 0);
+      ctx.lineTo(2, -3.2);
+      ctx.lineTo(-p.r * 0.85, -p.r - 1.5);
+      ctx.lineTo(-p.r * 0.45, 0);
+      ctx.lineTo(-p.r * 0.85, p.r + 1.5);
+      ctx.lineTo(2, 3.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 조준 코어
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(2.5, 0, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (pCharId === 'crimson') {
+      // 크림슨: 양옆 혈광 블레이드 윙 + 역삼각 광전사 코어
+      ctx.rotate(faceAngle);
+      // 좌우 낫 형상 블레이드 윙
+      ctx.strokeStyle = crimsonBerserk > 0.35 ? '#fb7185' : pCol;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-2, -p.r * 0.55);
+      ctx.quadraticCurveTo(p.r * 0.65, -p.r - 5, p.r + 5, -p.r * 0.38);
+      ctx.moveTo(-2, p.r * 0.55);
+      ctx.quadraticCurveTo(p.r * 0.65, p.r + 5, p.r + 5, p.r * 0.38);
+      ctx.stroke();
+
+      // 광전사 코어 섀시
+      ctx.fillStyle = '#2a0714';
+      ctx.strokeStyle = pCol;
+      ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      ctx.moveTo(p.r + 3.5, 0);
+      ctx.lineTo(-p.r * 0.55, -p.r * 0.95);
+      ctx.lineTo(-p.r * 1.05, 0);
+      ctx.lineTo(-p.r * 0.55, p.r * 0.95);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 맥동하는 혈광 코어
+      const coreR = 3.0 + crimsonBerserk * 1.4;
+      ctx.fillStyle = crimsonBerserk > 0.4 ? '#ffe4e6' : '#fda4af';
+      ctx.beginPath();
+      ctx.arc(0.5, 0, coreR, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       // 코어 러너: 날렵한 네온 전투기 날개 + 후방 부스터 불꽃
       ctx.rotate(faceAngle);

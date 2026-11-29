@@ -1,6 +1,6 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.81 - Combat & Reaction Engine (combat.js)
-   근접 빌드·이지스 리워크 / 노-메타 표준 밸런스 /
+   NEON CORE SURVIVOR v6.85 - Combat & Reaction Engine (combat.js)
+   6인 파일럿(데드아이·크림슨 추가) / 근접 빌드·이지스 리워크 / 노-메타 표준 밸런스 /
    원소 연쇄 반응 8종 / 액티브 스킬 6종 / 무기 31종 & 올 진화 31종
    ========================================================= */
 
@@ -345,6 +345,13 @@ window.CombatSystem = (() => {
     };
   }
 
+  function getBerserkRatio(state) {
+    if (!state || !state.stats || !(state.stats.berserkScale > 0) || !state.player) return 0;
+    const maxHp = Math.max(1, state.player.maxHp || CONFIG.PLAYER_BASE_HP);
+    const missing = Math.max(0, maxHp - state.player.hp) / maxHp;
+    return clamp(missing / 0.70, 0, 1);
+  }
+
   function addFever(state, baseAmount, raw = false) {
     if (!state.fever) return;
     const feverDur = (state.stats && state.stats.feverDuration) || CONFIG.FEVER_DURATION;
@@ -413,7 +420,7 @@ window.CombatSystem = (() => {
     const regenPct = lv('regen') * 0.004;
     let regenMult = 1.0;
     let critChance = 0.08 + (cs.critAdd || 0) + lv('crit') * 0.10 + lv('luck') * 0.03;
-    let critMult = 1.65 + lv('crit_dmg') * 0.35 + mbCritDmg;
+    let critMult = 1.65 + (cs.critDmgAdd || 0) + lv('crit_dmg') * 0.35 + mbCritDmg;
     let areaMult = 1.0 + (cs.areaMult || 0) + lv('tag_aoe') * 0.18;
     let statusMult = 1.0 + (cs.statusMult || 0);
     let reactionDmgMult = 1.0 + (cs.statusMult || 0) + lv('tag_elemental') * 0.24 + mbReaction;
@@ -421,10 +428,13 @@ window.CombatSystem = (() => {
     let xpMult = 1.0 + (cs.xpMult || 0) + lv('xpamp') * 0.18;
     const extraLevelChoices = lv('xpamp') >= 5 ? 2 : (lv('xpamp') >= 3 ? 1 : 0);
     let luck = (cs.luckAdd || 0) + lv('luck') * 0.22 + mbLuck;
-    let bossDmgMult = 1.0;
-    let shieldDmgMult = 1.0;
+    let bossDmgMult = 1.0 + (cs.bossDmgMultAdd || 0);
+    let shieldDmgMult = 1.0 + (cs.shieldDmgMultAdd || 0);
     let evoDmgMult = 1.0;
-    let vampBonus = 0;
+    let vampBonus = cs.vampBonusAdd || 0;
+    const critMark = cs.critMark || 0;
+    const critKillCdr = cs.critKillCdr || 0;
+    const berserkScale = cs.berserkScale || 0;
 
     // 스킬 증폭기 & 오버드라이브 코어 (역할 분리)
     const skHasteLv = lv('sk_haste');
@@ -564,6 +574,9 @@ window.CombatSystem = (() => {
       shieldDmgMult,
       evoDmgMult,
       vampBonus,
+      critMark,
+      critKillCdr,
+      berserkScale,
       skillCdMult,
       skillPowerMult,
       feverGainMult,
@@ -1095,6 +1108,11 @@ window.CombatSystem = (() => {
     if (state.curses && state.curses.curse_last_stand && state.player.hp <= state.player.maxHp * 0.5) {
       dmg *= 1.45;
     }
+    // 🩸 크림슨 고유 특성: 잃은 체력 비례 광폭화 (HP 30% 이하에서 공격력 최대 +45%)
+    const berserkRatio = getBerserkRatio(state);
+    if (berserkRatio > 0) {
+      dmg *= (1 + berserkRatio * 0.45);
+    }
 
     let isCrit = false;
     if (!opts.noCrit && Math.random() < stats.critChance + (opts.bonusCrit || 0) + tagCritAdd) {
@@ -1125,7 +1143,12 @@ window.CombatSystem = (() => {
       } else if (!opts.isDot) {
         window.SoundEngine.play('hit');
       }
-      if (!opts.isDot) tryApplyCoreStatuses(state, enemy);
+      if (!opts.isDot) {
+        tryApplyCoreStatuses(state, enemy);
+        if (isCrit && (stats.critMark || 0) > 0 && !enemy.dead) {
+          applyStatus(state, enemy, 'mark', 3.0, { bonus: 0.30 });
+        }
+      }
       return false;
     }
 
@@ -1133,6 +1156,10 @@ window.CombatSystem = (() => {
 
     if (!opts.isDot) {
       tryApplyCoreStatuses(state, enemy);
+      // 🎯 데드아이 고유 특성: 치명타 적중 시 대상에게 약점 표식 부여 (+30% 받는 피해)
+      if (isCrit && (stats.critMark || 0) > 0 && !enemy.dead) {
+        applyStatus(state, enemy, 'mark', 3.0, { bonus: 0.30 });
+      }
       window.SoundEngine.play(isCrit ? 'crit' : 'hit');
       if (isCrit) {
         spawnDirectionalSparks(state, enemy.x, enemy.y, Math.atan2(enemy.y - state.player.y, enemy.x - state.player.x), '#ffd166', 4);
@@ -1214,6 +1241,16 @@ window.CombatSystem = (() => {
       if (opts.source === 'evo_rail_cannon' && state.timers && (state.timers.rail_sniper || 0) > 0 && !state.timers._railRefunded) {
         state.timers._railRefunded = true;
         state.timers.rail_sniper *= 0.60;
+      }
+      // 🎯 데드아이 고유 특성: 치명타 처치 시 대기 중인 모든 무기 쿨타임 22% 즉시 단축 (내부 쿨 0.5초)
+      if (isCrit && (stats.critKillCdr || 0) > 0 && (state.player._deadeyeCdrCd || 0) <= 0 && state.timers) {
+        state.player._deadeyeCdrCd = 0.50;
+        for (const tk of Object.keys(state.timers)) {
+          if (tk.startsWith('_')) continue;
+          if (typeof state.timers[tk] === 'number' && state.timers[tk] > 0) {
+            state.timers[tk] *= 0.78;
+          }
+        }
       }
       handleEnemyDeath(state, enemy, opts);
       return true;
@@ -2175,7 +2212,8 @@ window.CombatSystem = (() => {
     const comboCdr = 1 - getComboBuffs(state).cdrBonus;
     const feverCdr = state.fever && state.fever.active > 0 ? 0.72 : 1.0;
     const linkCdr = p.coopLinked ? (1 - (CONFIG.COOP_LINK_CDR_BONUS || 0.07)) : 1.0;
-    const cdr = Math.max(0.25, state.stats.cdrMult * comboCdr * feverCdr * linkCdr);
+    const berserkCdr = 1 - getBerserkRatio(state) * 0.18;
+    const cdr = Math.max(0.25, state.stats.cdrMult * comboCdr * feverCdr * linkCdr * berserkCdr);
     const area = state.stats.areaMult;
     const meleeArea = state.stats.meleeAreaMult || 1;
     const aoeArea = state.stats.aoeAreaMult || 1;
@@ -3227,7 +3265,8 @@ window.CombatSystem = (() => {
     const comboCdr = 1 - getComboBuffs(state).cdrBonus;
     const feverCdr = state.fever && state.fever.active > 0 ? 0.72 : 1.0;
     const linkCdr = p.coopLinked ? (1 - (CONFIG.COOP_LINK_CDR_BONUS || 0.07)) : 1.0;
-    const cdr = Math.max(0.25, state.stats.cdrMult * comboCdr * feverCdr * linkCdr);
+    const berserkCdr = 1 - getBerserkRatio(state) * 0.18;
+    const cdr = Math.max(0.25, state.stats.cdrMult * comboCdr * feverCdr * linkCdr * berserkCdr);
 
     // 피닉스 웨이크 초당 최대 +8 HP 리키 버킷 충전
     state.phoenixHealBudget = Math.min(8, (state.phoenixHealBudget ?? 8) + 8 * dt);
@@ -3255,6 +3294,7 @@ window.CombatSystem = (() => {
     if ((p._meleeBossHealCd || 0) > 0) p._meleeBossHealCd = Math.max(0, p._meleeBossHealCd - dt);
     if ((p._meleeKillHealCd || 0) > 0) p._meleeKillHealCd = Math.max(0, p._meleeKillHealCd - dt);
     if ((p._titanHealCd || 0) > 0) p._titanHealCd = Math.max(0, p._titanHealCd - dt);
+    if ((p._deadeyeCdrCd || 0) > 0) p._deadeyeCdrCd = Math.max(0, p._deadeyeCdrCd - dt);
     if ((p.skillDashTimer || 0) > 0) {
       p.skillDashTimer = Math.max(0, p.skillDashTimer - dt);
       const dashSpd = Math.max(540, (state.stats.moveSpeed || CONFIG.PLAYER_BASE_SPEED) * 2.45);
@@ -3683,7 +3723,8 @@ window.CombatSystem = (() => {
       withPlayerContext(state, owner, () => {
         const area = state.stats.areaMult;
         const pierceLv = state.upgrades.pierce || 0;
-        const cdr = Math.max(0.25, state.stats.cdrMult * comboCdr * feverCdr);
+        const berserkCdr = 1 - getBerserkRatio(state) * 0.18;
+        const cdr = Math.max(0.25, state.stats.cdrMult * comboCdr * feverCdr * berserkCdr);
         tr.life -= dt;
         if (tr.life <= 0) { state.turrets.splice(i, 1); return; }
         tr.fireCd -= dt;
@@ -4588,6 +4629,7 @@ window.CombatSystem = (() => {
     recomputeStats,
     getAverageDps,
     getComboBuffs,
+    getBerserkRatio,
     addFever,
     applyStatus,
     damageEnemy,

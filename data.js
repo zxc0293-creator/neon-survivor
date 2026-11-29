@@ -1,6 +1,6 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.81 - Master Data Table (data.js)
-   5+5 슬롯 / 12분 60스테이지 템포 / 근접 전면 리워크 /
+   NEON CORE SURVIVOR v6.85 - Master Data Table (data.js)
+   5+5 슬롯 / 12분 60스테이지 템포 / 6인 파일럿 / 근접 전면 리워크 /
    노-메타 표준 밸런스 & 아케이드 점수 시스템 / 올 진화 31종
    ========================================================= */
 
@@ -133,7 +133,7 @@ window.GAME_DATA = (() => {
   }
 
   // =========================================================
-  // 1. 4인 개성 캐릭터 (v6.81 전원 기본 해금)
+  // 1. 6인 개성 캐릭터 (v6.85 전원 기본 해금)
   // =========================================================
   const CHARACTERS = [
     {
@@ -185,6 +185,45 @@ window.GAME_DATA = (() => {
       startUpgrades: { drone: 2 },
       traitText: '소환 피해 +20% · 쿨타임 -8% · 치명타 +8% · 행운 증가 · 시작 리롤 +1 / 제외 +1',
       stats: { summonDmgMult: 0.20, cdrAdd: 0.08, critAdd: 0.08, luckAdd: 0.25, rerollAdd: 1, banishAdd: 1 },
+      unlockedByDefault: true,
+      unlockText: '기본 해금'
+    },
+    {
+      id: 'deadeye',
+      name: '데드아이',
+      role: '저격 · 보스 킬러',
+      icon: '🎯',
+      color: '#34d399',
+      startWeaponLabel: '레일 저격총 Lv.2 (보스·고체력 우선 고치명 관통)',
+      startUpgrades: { rail_sniper: 2 },
+      traitText: '치명타 +15% · 치명 피해 +35% · 보스·실드 피해 +20% · 쿨타임 -10% · 치명 표식 · 치명 처치 쿨감',
+      stats: {
+        critAdd: 0.15,
+        critDmgAdd: 0.35,
+        bossDmgMultAdd: 0.20,
+        shieldDmgMultAdd: 0.20,
+        cdrAdd: 0.10,
+        critMark: 1,
+        critKillCdr: 1
+      },
+      unlockedByDefault: true,
+      unlockText: '기본 해금'
+    },
+    {
+      id: 'crimson',
+      name: '크림슨',
+      role: '광전사 · 흡혈',
+      icon: '🩸',
+      color: '#f43f5e',
+      startWeaponLabel: '크림슨 랜스 Lv.2 (HP 소모 관통 혈창 · 처치 회복 · ☠️ 맹독)',
+      startUpgrades: { lance: 2 },
+      traitText: '최대 체력 +30 · 이속 +6% · 처치 흡혈 +8% · 잃은 체력 비례 광폭화 (공격력 최대 +45% · 쿨타임 -18%)',
+      stats: {
+        maxHpAdd: 30,
+        moveSpeedMult: 0.06,
+        vampBonusAdd: 0.08,
+        berserkScale: 1
+      },
       unlockedByDefault: true,
       unlockText: '기본 해금'
     }
