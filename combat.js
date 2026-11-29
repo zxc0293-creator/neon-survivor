@@ -1,5 +1,5 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.995 - Combat & Reaction Engine (combat.js)
+   NEON CORE SURVIVOR v6.9991 - Combat & Reaction Engine (combat.js)
    무기 Lv.5 자동 진화(촉매 시 Lv.4 MAX) · 2D 공간 그리드 최적화 ·
    6인 파일럿 밸런스 & 멀티플레이 소유권·동기화 안정화
    ========================================================= */
@@ -3655,7 +3655,7 @@ window.CombatSystem = (() => {
           }
         }
         if (bestTarget) {
-          t.rail_sniper = (isEvo ? 1.85 : Math.max(1.55, 2.65 - railLv * 0.22)) * cdr * getOcCdrMult(state, 'rail_sniper');
+          t.rail_sniper = (isEvo ? 2.05 : Math.max(1.65, 2.80 - railLv * 0.22)) * cdr * getOcCdrMult(state, 'rail_sniper');
           t._railRefunded = false;
           const ang = Math.atan2(bestTarget.y - p.y, bestTarget.x - p.x);
           if (isEvo) {
@@ -3669,7 +3669,7 @@ window.CombatSystem = (() => {
               source: 'evo_rail_cannon', isEvo: true,
               angle: ang, len,
               x1: p.x, y1: p.y, x2, y2,
-              width: 22 * area, dmg: 135,
+              width: 22 * area, dmg: 110,
               bonusCrit: 1.0,
               tickTimer: 0, life: 0.26, maxLife: 0.26,
               color: '#fde047'
@@ -3677,7 +3677,7 @@ window.CombatSystem = (() => {
             addEffect(state, { type: 'explosion', x: bestTarget.x, y: bestTarget.y, r: 12, maxR: 92 * area, color: '#fde047', life: 0.28, maxLife: 0.28 });
             for (const e of state.enemies) {
               if (!e.dead && distSq(bestTarget.x, bestTarget.y, e.x, e.y) <= (92 * area) * (92 * area)) {
-                damageEnemy(state, e, 110, { source: 'evo_rail_cannon', color: '#fde047', bonusCrit: 1.0 });
+                damageEnemy(state, e, 90, { source: 'evo_rail_cannon', color: '#fde047', bonusCrit: 1.0 });
               }
             }
           } else {
@@ -3692,7 +3692,7 @@ window.CombatSystem = (() => {
                 x: p.x, y: p.y,
                 vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
                 r: 5.5 * pSize,
-                dmg: 62 + railLv * 28,
+                dmg: 54 + railLv * 24,
                 bonusCrit: 0.45,
                 pierce: 4 + railLv + pierceLv,
                 life: 0.95,
@@ -4220,7 +4220,7 @@ window.CombatSystem = (() => {
       if (d.fireCd <= 0) {
         const target = findNearestEnemy(state, d.x, d.y, isSwarm ? 470 : 380);
         if (target) {
-          d.fireCd = (isSwarm ? 0.27 : Math.max(0.32, 0.78 - droneLv * 0.09)) * cdr;
+          d.fireCd = (isSwarm ? 0.31 : Math.max(0.36, 0.84 - droneLv * 0.08)) * cdr;
           const baseA = Math.atan2(target.y - d.y, target.x - d.x);
           const shots = multiLv >= 2 ? 2 : 1;
           for (let s = 0; s < shots; s++) {
@@ -4234,7 +4234,7 @@ window.CombatSystem = (() => {
               vx: Math.cos(a) * (470 * (1 + pierceLv * 0.08)),
               vy: Math.sin(a) * (470 * (1 + pierceLv * 0.08)),
               speed: 390, r: 3.7,
-              dmg: isSwarm ? 27 : (13 + droneLv * 5),
+              dmg: isSwarm ? 21 : (11 + droneLv * 4),
               blastR: 34, pierce: Math.floor(pierceLv / 2),
               life: 1.25, color: isSwarm ? '#ffd166' : '#c084fc', hitSet: new Set()
             });

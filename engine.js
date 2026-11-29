@@ -1,5 +1,5 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.995 - Visual Polish & Co-op Engine (engine.js)
+   NEON CORE SURVIVOR v6.9991 - Visual Polish & Co-op Engine (engine.js)
    무기 Lv.5 자동 진화(촉매 시 Lv.4 즉시 MAX) · 자유 패시브 /
    6인 파일럿 × 6슬롯 & 렌더링·멀티플레이 최적화
    ========================================================= */

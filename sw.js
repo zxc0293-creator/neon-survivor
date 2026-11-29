@@ -1,17 +1,17 @@
 /* =========================================================
-   NEON CORE SURVIVOR v6.995 - Service Worker (sw.js)
+   NEON CORE SURVIVOR v6.9991 - Service Worker (sw.js)
    네트워크 우선(최신 업데이트 즉시 반영) + 오프라인 캐시 폴백
    ========================================================= */
-const CACHE_NAME = 'neon-survivor-v6.995';
+const CACHE_NAME = 'neon-survivor-v6.9991';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './style.css?v=6.995',
-  './data.js?v=6.995',
-  './audio.js?v=6.995',
-  './net.js?v=6.995',
-  './combat.js?v=6.995',
-  './engine.js?v=6.995',
+  './style.css?v=6.9991',
+  './data.js?v=6.9991',
+  './audio.js?v=6.9991',
+  './net.js?v=6.9991',
+  './combat.js?v=6.9991',
+  './engine.js?v=6.9991',
   './manifest.json',
   './assets/icons/favicon-32.png',
   './assets/icons/apple-touch-icon.png',
