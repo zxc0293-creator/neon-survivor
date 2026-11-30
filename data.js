@@ -889,8 +889,8 @@ window.GAME_DATA = (() => {
       effect: { dmgMult: 0.25, areaMult: 0.28, enemyHpMult: 0.20, enemyDmgMult: 0.20, spawnMult: 0.20 } },
     { id: 'curse_last_stand', name: '배수진의 각오', icon: '🔥',
       desc: 'HP 50% 이하일 때 모든 피해 +45% · 흡혈 +6%',
-      penalty: '최대 체력 -20% · 재생 -50%',
-      effect: { maxHpMult: -0.20, regenMult: -0.50, lastStandDmg: 0.45, lastStandVamp: 0.06 } }
+      penalty: '최대 체력 -20%',
+      effect: { maxHpMult: -0.20, lastStandDmg: 0.45, lastStandVamp: 0.06 } }
   ];
 
   const RELICS = [
