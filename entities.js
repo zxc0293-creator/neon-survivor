@@ -512,10 +512,10 @@
           d.shotCount = (d.shotCount || 0) + 1;
           const isMissileSalvo = isSwarm && (d.shotCount % 5 === 0);
           const baseA = Math.atan2(target.y - d.y, target.x - d.x);
-          const shots = multiLv >= 2 ? 2 : 1;
+          const shots = 1 + (multiLv > 0 ? Math.ceil(multiLv * 0.67) : 0);
           for (let s = 0; s < shots; s++) {
             if (state.bullets.length >= 280) break;
-            const a = baseA + (shots > 1 ? (s === 0 ? -0.09 : 0.09) : 0);
+            const a = baseA + (shots > 1 ? (s - (shots - 1) / 2) * 0.10 : 0);
             state.bullets.push({
               kind: isMissileSalvo ? 'homing' : 'drone',
               source: isGuardian ? 'evo_guardian_drone' : (isSwarm ? 'evo_swarm' : 'drone'),
@@ -525,7 +525,7 @@
               vy: Math.sin(a) * (470 * (1 + pierceLv * 0.08)),
               speed: 410, r: isMissileSalvo ? 5.2 : 3.7,
               dmg: isMissileSalvo ? 36 : (isSwarm ? 22 : (isGuardian ? 26 : (11 + droneLv * 4))),
-              blastR: isMissileSalvo ? 52 * area : 34, pierce: Math.floor(pierceLv / 2),
+              blastR: isMissileSalvo ? 52 * area : 34, pierce: pierceLv,
               life: isMissileSalvo ? 2.0 : 1.25, color: isGuardian ? '#38bdf8' : (isSwarm ? '#ffd166' : '#c084fc'), hitSet: new Set()
             });
           }
@@ -737,8 +737,6 @@
       const nowT = state.elapsed || 0;
       for (let i = state.pylons.length - 1; i >= 0; i--) {
         state.pylons[i].ownerId = p.id;
-        state.pylons[i].life -= dt;
-        if (state.pylons[i].life <= 0) state.pylons.splice(i, 1);
       }
 
       // v7.0 아크 테더 타워(B): 플레이어 <-> 파일런(<=420px) 전격선 절단(선폭 18px, 적별 0.25s 틱) + 6연쇄 낙뢰
@@ -873,13 +871,13 @@
       switchEntityOwner(owner);
       const area = state.stats.areaMult;
       const pierceLv = (state.upgrades.pierce || 0) + (state.stats.projPierceAdd || 0);
+      const multiLv = state.upgrades.multishot || 0;
       const linkCdr = state.player.coopLinked ? (1 - (CONFIG.COOP_LINK_CDR_BONUS || 0.07)) : 1.0;
       const berserkCdr = 1 - getBerserkRatio(state) * 0.18;
       const burstCdr = (state.player.overdriveBurstTimer || 0) > 0 ? 0.65 : 1.0;
       const grazeCdr = ((state.player.grazeBoostTimer || 0) > 0 && (state.stats.grazeCdrBonus || 0) > 0) ? Math.max(0.75, 1 - state.stats.grazeCdrBonus) : 1.0;
       const cdr = Math.max(0.22, state.stats.cdrMult * comboCdr * feverCdr * linkCdr * berserkCdr * burstCdr * grazeCdr);
-      tr.life -= dt;
-      if (tr.life <= 0) { swapPop(state.turrets, i); continue; }
+      const evoCdr = (tr.isEvo || tr.isTacticalBeacon) ? (state.stats.evoCdrMult || 1.0) : 1.0;
 
       // v7.0 전술 거점 포대(B): 반경 내 아군 모든 무기 공속 +25% · 받피감 20% + 주기적 근접 넉백
       if (tr.isTacticalBeacon) {
@@ -907,11 +905,12 @@
       if (tr.fireCd <= 0) {
         const target = findNearestEnemy(state, tr.x, tr.y, tr.range);
         if (target) {
-          tr.fireCd = tr.fireRate * cdr * (state.stats.summonCdMult || 1);
-          const a = Math.atan2(target.y - tr.y, target.x - tr.x);
+          tr.fireCd = tr.fireRate * cdr * evoCdr * (state.stats.summonCdMult || 1);
+          const baseA = Math.atan2(target.y - tr.y, target.x - tr.x);
+          const shots = 1 + (multiLv > 0 ? Math.ceil(multiLv * 0.67) : 0);
           if (tr.isEvo) {
-            const x2 = tr.x + Math.cos(a) * 520;
-            const y2 = tr.y + Math.sin(a) * 520;
+            const x2 = tr.x + Math.cos(baseA) * 520;
+            const y2 = tr.y + Math.sin(baseA) * 520;
             addEffect(state, {
               type: 'frost_beam', x1: tr.x, y1: tr.y, x2, y2,
               isEvo: true, color: '#fde047', life: 0.16, maxLife: 0.16
@@ -921,7 +920,9 @@
                 damageEnemy(state, e, tr.dmg, { source: 'evo_railgun_turret', color: '#fde047' });
               }
             });
-            if (state.bullets.length < 280) {
+            for (let si = 0; si < shots; si++) {
+              if (state.bullets.length >= 280) break;
+              const a = baseA + (shots > 1 ? (si - (shots - 1) / 2) * 0.14 : 0);
               state.bullets.push({
                 kind: 'homing', source: 'evo_railgun_turret', ownerId: state.player.id,
                 x: tr.x, y: tr.y,
@@ -930,14 +931,18 @@
                 life: 2.4, color: '#ff6b8b', hitSet: new Set()
               });
             }
-          } else if (state.bullets.length < 280) {
-            state.bullets.push({
-              kind: 'turret', source: tr.isTacticalBeacon ? 'evo_tactical_beacon' : 'turret', ownerId: state.player.id,
-              x: tr.x, y: tr.y,
-              vx: Math.cos(a) * 520, vy: Math.sin(a) * 520,
-              r: 4.0, dmg: tr.dmg, pierce: Math.floor(pierceLv / 2),
-              life: 1.05, color: tr.isTacticalBeacon ? '#38bdf8' : '#60a5fa', hitSet: new Set()
-            });
+          } else {
+            for (let si = 0; si < shots; si++) {
+              if (state.bullets.length >= 280) break;
+              const a = baseA + (shots > 1 ? (si - (shots - 1) / 2) * 0.09 : 0);
+              state.bullets.push({
+                kind: 'turret', source: tr.isTacticalBeacon ? 'evo_tactical_beacon' : 'turret', ownerId: state.player.id,
+                x: tr.x, y: tr.y,
+                vx: Math.cos(a) * 520, vy: Math.sin(a) * 520,
+                r: 4.0, dmg: tr.dmg, pierce: pierceLv,
+                life: 1.05, color: tr.isTacticalBeacon ? '#38bdf8' : '#60a5fa', hitSet: new Set()
+              });
+            }
           }
         }
       }
@@ -985,6 +990,7 @@
         bm.y2 = p.y + Math.sin(bm.angle) * bm.len;
       }
 
+      if (bm.noDamage) continue;
       bm.tickTimer -= dt;
       if (bm.tickTimer <= 0) {
         bm.tickTimer = 0.14;
@@ -1638,11 +1644,57 @@
             b.hitSet.add(e);
             const wasMarked = !!(e.status && e.status.mark && e.status.mark.time > 0);
             const finMult = (b.isFinisher && (e.isBoss || (e.shield || 0) > 0)) ? 1.50 : (b.isFinisher ? 1.25 : 1.0);
-            damageEnemy(state, e, Math.round(b.dmg * finMult), {
+            const died = damageEnemy(state, e, Math.round(b.dmg * finMult), {
               source: b.source, color: b.isFinisher ? '#fde047' : b.color,
               bonusCrit: (b.isEvo && wasMarked) ? 1.0 : (b.bonusCrit || 0.25),
               forceStatus: 'mark', statusDur: 5.0, statusExtra: { bonus: b.isEvo ? 0.45 : 0.30 }
             });
+            if (b.isKillchain && (b.chainDepth || 0) < 3) {
+              let triggerChain = !!died;
+              if (!triggerChain && !e.dead && (e.isBoss || e.isElite)) {
+                e._kcHits = (e._kcHits || 0) + 1;
+                if (e._kcHits >= 3) { e._kcHits = 0; triggerChain = true; }
+              }
+              if (triggerChain) {
+                const cands = [];
+                forEachEnemyNear(state, e.x, e.y, 380, (cand) => {
+                  if (cand !== e && !cand.dead && (cand.invulnTimer || 0) <= 0) {
+                    cands.push({ cand, d2: distSq(e.x, e.y, cand.x, cand.y) });
+                  }
+                });
+                cands.sort((a, c) => a.d2 - c.d2);
+                const ocArea = getOcAreaMult(state, 'mark_revolver');
+                const ocPierce = getOcPierceAdd(state, 'mark_revolver');
+                const chainCount = Math.min(2, cands.length);
+                for (let ci = 0; ci < chainCount; ci++) {
+                  if (state.bullets.length >= 290) break;
+                  const tgt = cands[ci].cand;
+                  const ca = Math.atan2(tgt.y - e.y, tgt.x - e.x);
+                  const cSpd = 900 * (state.stats.projSpeedMult || 1);
+                  const hitSet = new Set([e]);
+                  state.bullets.push({
+                    kind: 'revolver',
+                    source: 'evo_killchain_revolver',
+                    ownerId: b.ownerId,
+                    isEvo: true,
+                    isKillchain: true,
+                    chainDepth: (b.chainDepth || 0) + 1,
+                    x: e.x, y: e.y,
+                    vx: Math.cos(ca) * cSpd, vy: Math.sin(ca) * cSpd,
+                    r: 5.0 * ocArea,
+                    dmg: Math.round(b.dmg * 0.85),
+                    bonusCrit: 0.45,
+                    pierce: 1 + pierceLv + ocPierce,
+                    life: 0.75,
+                    color: '#fde047',
+                    hitSet
+                  });
+                }
+                if (chainCount > 0) {
+                  addEffect(state, { type: 'ring', x: e.x, y: e.y, r: 8, maxR: 34, color: '#fde047', life: 0.20, maxLife: 0.20 });
+                }
+              }
+            }
             if (b.isFinisher) {
               const br = 76 * state.stats.areaMult * getOcAreaMult(state, 'mark_revolver');
               addEffect(state, { type: 'explosion', x: e.x, y: e.y, r: 10, maxR: br, color: '#fde047', life: 0.26, maxLife: 0.26 });

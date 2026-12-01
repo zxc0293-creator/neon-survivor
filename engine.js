@@ -786,6 +786,7 @@
       hiddenEndingPendingTimer: 0,
 
       elapsed: 0,
+      stageElapsed: 0,
       stage: 1,
       biome: getBiomeForStage(1),
       lastBossStage: 0,
@@ -1869,6 +1870,9 @@
     const dt = rawDt * timeScale;
     const localP = getLocalPlayer(state);
     state.elapsed += dt;
+    if (!App.hasActiveBoss || !App.hasActiveBoss()) {
+      state.stageElapsed = (state.stageElapsed || 0) + dt;
+    }
 
     if (state.combo.count > 0) {
       state.combo.timer -= dt;
@@ -1881,8 +1885,8 @@
       state.fever.gauge = (state.fever.active / feverDur) * CONFIG.FEVER_MAX;
     }
 
-    // 스테이지 · 바이옴 전환 · 보스 출현 체크
-    const nextStage = Math.floor(state.elapsed / CONFIG.STAGE_DURATION) + 1;
+    // 스테이지 · 바이옴 전환 · 보스 출현 체크 (보스전 중에는 스테이지 타이머 정지)
+    const nextStage = Math.floor((state.stageElapsed || 0) / CONFIG.STAGE_DURATION) + 1;
     if (nextStage > state.stage) {
       const cappedStage = (!state.endless && nextStage > CONFIG.FINAL_STAGE) ? CONFIG.FINAL_STAGE : nextStage;
       if (cappedStage > state.stage) {

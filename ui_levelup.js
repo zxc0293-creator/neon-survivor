@@ -51,33 +51,15 @@
     return { weapons, passives };
   }
 
-  function getWeaponEvoReqLv(weaponId, st = App.state) {
+  function getWeaponEvoReqLv(weaponId) {
     const branches = getWeaponEvoBranches(weaponId);
     if (!branches || !branches.length) return 99;
-    const disc = (st && st.stats && st.stats.evoPassiveDiscount) || 0;
-    return Math.max(1, (branches[0].weaponReq || 5) - disc);
+    return Math.max(1, branches[0].weaponReq || 5);
   }
 
   function isWeaponEvolvedForState(weaponId, st = App.state) {
     if (!st || !st.evolutions) return false;
     return hasWeaponEvolved(st.evolutions, weaponId);
-  }
-
-  function getReadyEvoWeaponsForCatalyst(st = App.state) {
-    if (!st || !st.upgrades) return [];
-    const list = [];
-    for (const [wid, lv] of Object.entries(st.upgrades)) {
-      if (lv <= 0) continue;
-      const u = UPGRADE_MAP[wid];
-      if (!u || u.slotType !== 'weapon') continue;
-      const branches = getWeaponEvoBranches(wid);
-      if (!branches || !branches.length) continue;
-      if (isWeaponEvolvedForState(wid, st)) continue;
-      if (lv >= getWeaponEvoReqLv(wid, st)) {
-        list.push(wid);
-      }
-    }
-    return list;
   }
 
   function isUpgradeMaxedForState(u, st = App.state) {
@@ -418,13 +400,16 @@
     return choices;
   }
 
-  function renderTagPillsHtml(tags, ownerCharId = null) {
+  function renderTagPillsHtml(tags, ownerCharId = null, canPierce = false) {
     const pills = [];
     if (tags && tags.length) {
       for (const t of tags) {
         const tm = TAG_META[t];
         if (tm) pills.push(`<span class="tag-pill ${tm.css}">${tm.label}</span>`);
       }
+    }
+    if (canPierce) {
+      pills.push('<span class="tag-pill tag-pierce">🏹 관통 가능</span>');
     }
     if (ownerCharId && CHAR_MAP[ownerCharId]) {
       const ch = CHAR_MAP[ownerCharId];
@@ -545,7 +530,7 @@
           pipsHtml = renderLevelPipsHtml(cur, isWeapon ? reqLv : item.data.maxLv);
         }
         const baseTags = isWeapon ? (item.data.tags || []).slice(0, 3) : [];
-        tagsHtml = renderTagPillsHtml(baseTags, item.data.owner || null);
+        tagsHtml = renderTagPillsHtml(baseTags, item.data.owner || null, !!(isWeapon && item.data.canPierce));
         if (isWeapon) {
           const progHtml = renderTagSetProgressHtml(item.data.id, App.state.upgrades);
           if (progHtml) tagsHtml += progHtml;
@@ -749,28 +734,6 @@
           if (pl.id === App.state.localPlayerId) App.state.revives = (App.state.revives || 0) + 1;
         }
         Combat.recomputeStats(App.state, pl);
-        if (r.id === 'relic_evo_catalyst') {
-          const readyWeapons = getReadyEvoWeaponsForCatalyst(App.state);
-          for (const wid of readyWeapons) {
-            const branches = getWeaponEvoBranches(wid);
-            if (!branches.length) continue;
-            const pickedId = evoPicks && evoPicks[wid];
-            const evoDef = (pickedId && branches.find(b => b.id === pickedId)) || branches[0];
-            App.state.evolutions[evoDef.id] = true;
-            evolvedList.push(evoDef);
-            if (isLocalViewer) {
-              saveData.discoveredEvos[evoDef.id] = true;
-            }
-          }
-          if (evolvedList.length > 0) {
-            Combat.recomputeStats(App.state, pl);
-            if (isLocalViewer) {
-              persistSave();
-              Sound.play('evolution');
-              triggerEvoCutin(evolvedList[evolvedList.length - 1], false);
-            }
-          }
-        }
         if (isLocalViewer) {
           Sound.play('pickup');
           showBanner(`👑 유물 획득: ${r.icon} ${r.name}!`, 'evo');
@@ -1270,24 +1233,6 @@
     if (App.state.mode === 'coop_relic') {
       const picked = App.currentRelics[index];
       if (!picked) return;
-      if (picked.id === 'relic_evo_catalyst') {
-        // 촉매 획득 시 이미 보유 중인 Lv.4 미진화 무기 즉시 A/B 2택 큐
-        const readyWeapons = [];
-        for (const [wid, lv] of Object.entries(App.state.upgrades || {})) {
-          if (lv < 4) continue;
-          const u = UPGRADE_MAP[wid];
-          if (!u || u.slotType !== 'weapon') continue;
-          if (getWeaponEvoBranches(wid).length > 0 && !isWeaponEvolvedForState(wid, App.state)) {
-            readyWeapons.push(wid);
-          }
-        }
-        if (readyWeapons.length > 0) {
-          App.coopEvoContext = { kind: 'relic', relicIdx: index, queue: readyWeapons, picks: {} };
-          Sound.play('evolution');
-          renderEvoChoiceModal(readyWeapons[0], readyWeapons.length, true);
-          return;
-        }
-      }
       if (App.state.isHost) handleHostCoopRelicPick(App.state.localPlayerId, index);
       else if (Net) {
         if (picked.id !== 'relic_golden_supply') {
@@ -1329,15 +1274,6 @@
 
       Combat.recomputeStats(App.state);
 
-      // ✨ 진화 촉매 획득 시점 큐 처리: 보유 중인 Lv.4 미진화 무기 즉시 A/B 진화 2택 연속 실행
-      if (r.id === 'relic_evo_catalyst') {
-        const readyWeapons = getReadyEvoWeaponsForCatalyst(App.state);
-        if (!App.state.pendingEvoQueue) App.state.pendingEvoQueue = [];
-        for (const wid of readyWeapons) {
-          if (!App.state.pendingEvoQueue.includes(wid)) App.state.pendingEvoQueue.push(wid);
-        }
-      }
-
       Sound.play('pickup');
       showBanner(`👑 유물 획득: ${r.icon} ${r.name}!`, 'evo');
     }
@@ -1354,7 +1290,6 @@
     getSlotCounts,
     getWeaponEvoReqLv,
     isWeaponEvolvedForState,
-    getReadyEvoWeaponsForCatalyst,
     isUpgradeMaxedForState,
     isUpgradeAvailableInPool,
     isFullBuildMaxed,

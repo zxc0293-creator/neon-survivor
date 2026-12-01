@@ -13,7 +13,7 @@ window.GAME_DATA = (() => {
     HIDDEN_BOSS_STAGE: 80,      // 무한모드 80스테이지 히든 최종 보스 (3페이즈)
     BIOME_STAGES: 12,           // 12스테이지마다 바이옴 전환 (총 5개)
     BIOME_HP_STEP_MULT: 1.38,   // v7.0 새 바이옴 진입 시 잡몹 체력 +38% 계단식 점프
-    WAVE_EVENT_INTERVAL: 38,    // 38초마다 웨이브 이벤트 (12분 템포 보정)
+    WAVE_EVENT_INTERVAL: 32,    // v7.16: 38 -> 32초마다 웨이브 이벤트 (전투 밀도 강화)
     FIELD_OBJECT_INTERVAL: 42,  // 42초마다 보급 포드 / 붉은 제단 출현
     BOSS_TARGET_FIGHT_SEC: 40,  // v7.0 평균 DPS 연동 보스 체력 기준(초)
     BOSS_DPS_WEIGHT: 0.60,      // v7.2 광역 평균 DPS -> 1:1 보스 환산 계수 (0.88 -> 0.60, 웨이브 AoE 합산 DPS 과대 반영 완화)
@@ -67,7 +67,7 @@ window.GAME_DATA = (() => {
     PLAYER_BASE_ARMOR: 0.08,
     PLAYER_BASE_SPEED: 236,
     PLAYER_PICKUP_RADIUS: 88,
-    MAX_ENEMIES: 200,
+    MAX_ENEMIES: 260,
     CURSE_APPEAR_CHANCE: 0.38,
 
     // v6.0~6.61 3인 협동 멀티플레이 설정
@@ -124,13 +124,13 @@ window.GAME_DATA = (() => {
     const min = Math.max(0, elapsedSec / 60);
     const biomeIdx = getBiomeIndexForStage(stage);
     const biomeHpMult = Math.pow(CONFIG.BIOME_HP_STEP_MULT, biomeIdx);
-    // v7.2 밸런스: 6분(30스테이지) 이후 적 대미지 성장률을 65%로 완화 (60~80층 적 원샷 180~278 -> 약 17~22% 감소)
-    const dmgMin = min <= 6 ? min : 6 + (min - 6) * 0.65;
+    // v7.16 밸런스: 4분(20스테이지) 이후 적 대미지 성장률을 대폭 완화해 후반 억까 원샷 방지
+    const dmgMin = min <= 4 ? min : (min <= 8 ? 4 + (min - 4) * 0.48 : 5.92 + (min - 8) * 0.28);
     return {
       hpMult:     Math.pow(1 + min * 0.58, 1.49) * biomeHpMult * diff.enemyHpMult,
       bossHpMult: Math.pow(1 + min * 0.65, 1.48) * diff.enemyHpMult,
       biomeHpMult,
-      dmgMult:    Math.pow(1 + dmgMin * 0.33, 1.25) * diff.enemyDmgMult,
+      dmgMult:    Math.pow(1 + dmgMin * 0.25, 1.12) * diff.enemyDmgMult,
       spdMult:    Math.min(diffId === 'hard' ? 2.05 : 1.90, Math.pow(1 + min * 0.090, 1.16) * diff.enemySpdMult)
     };
   }
@@ -555,14 +555,14 @@ window.GAME_DATA = (() => {
       tier: 0, unlockCost: 0, owner: 'aegis', primaryRole: 'melee', tags: ['melee'],
       desc: '근접 고속 회전 칼날 · 적 밀치기' },
     { id: 'katana', name: '네온 카타나', icon: '⚔️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: 'aegis', primaryRole: 'melee', tags: ['melee'],
+      tier: 0, unlockCost: 0, owner: 'aegis', primaryRole: 'melee', tags: ['melee'], canPierce: true,
       desc: '자동 조준 근접 베기(직격 1.22배) + 짧은 관통 검기 파동 · 🎯 표식' },
     { id: 'hammer', name: '썬더 해머', icon: '🔨', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, owner: 'aegis', primaryRole: 'melee', tags: ['melee', 'aoe', 'volt'],
       desc: '전방 직선 지진 균열 + 끝점 충격파 폭발 · 💫 기절 · ⚡ 감전' },
     { id: 'flamer', name: '플라즈마 화염방사기', icon: '🔥', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, owner: null, primaryRole: 'melee', tags: ['melee', 'aoe', 'fire'],
-      desc: '고온 화염 방사 · 화상 적 +35% 추가 피해 · 🔥 화상' },
+      desc: '연속 고온 화염 방사 · 화상 적 +35% 추가 피해 · 🔥 화상' },
     { id: 'coil', name: '키네틱 코일', icon: '⚡', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, owner: null, primaryRole: 'melee', tags: ['melee', 'aoe', 'volt'],
       desc: '이동·시간 충전 → 고압 전격 링 + 1.5초 이속 +18% · ⚡ 감전' },
@@ -571,7 +571,7 @@ window.GAME_DATA = (() => {
       desc: '자동 조준 근접 방패 충격파 · 체력 비례 피해 · 기절 · 3기 타격 시 임시 방벽' },
     { id: 'blood_whip', name: '선혈 사슬', icon: '⛓️', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'melee', tags: ['melee', 'aoe', 'poison'],
-      desc: 'HP 2% 소모(20% 안전선) 좌우 핏빛 채찍 · 잃은 체력 비례 +50% · ☠️ 맹독' },
+      desc: 'HP 2% 소모(20% 안전선) 자동 조준 광역 핏빛 사슬 · 잃은 체력 비례 +50% · ☠️ 맹독' },
     { id: 'blood_scythe', name: '혈광 낫', icon: '🩸', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'melee', tags: ['melee', 'aoe'],
       desc: '170° 붉은 낫 근접 참격 · 잃은 체력 비례 최대 +45% · 처치 회복' },
@@ -581,13 +581,13 @@ window.GAME_DATA = (() => {
 
     // --- 🤖 소환 무기 (7종) ---
     { id: 'drone', name: '보조 드론', icon: '🤖', category: 'summon', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: 'operator', primaryRole: 'summon', tags: ['summon'],
+      tier: 0, unlockCost: 0, owner: 'operator', primaryRole: 'summon', tags: ['summon'], canPierce: true,
       desc: '주변 적을 자동 사격하는 전투 드론 소환' },
     { id: 'turret', name: '터렛 설치', icon: '🗼', category: 'summon', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: 'operator', primaryRole: 'summon', tags: ['summon'],
+      tier: 0, unlockCost: 0, owner: 'operator', primaryRole: 'summon', tags: ['summon'], canPierce: true,
       desc: '현재 위치에 고속 연사 고정 포대 설치' },
     { id: 'clone', name: '홀로 분신', icon: '👥', category: 'summon', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: 'operator', primaryRole: 'summon', tags: ['summon'],
+      tier: 0, unlockCost: 0, owner: 'operator', primaryRole: 'summon', tags: ['summon'], canPierce: true,
       desc: '뒤를 따르며 탄환을 함께 쏘는 잔상 분신' },
     { id: 'wisp', name: '프로스트 위습', icon: '❄️', category: 'summon', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, owner: null, primaryRole: 'summon', tags: ['summon', 'ice'],
@@ -604,34 +604,34 @@ window.GAME_DATA = (() => {
 
     // --- 🎯 투사체 무기 (10종) ---
     { id: 'pulse', name: '펄스 캐논', icon: '🔫', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: 'runner', primaryRole: 'projectile', tags: ['projectile'],
+      tier: 0, unlockCost: 0, owner: 'runner', primaryRole: 'projectile', tags: ['projectile'], canPierce: true,
       desc: '가장 가까운 적에게 고속 에너지 탄환 사격' },
     { id: 'homing', name: '호밍 미사일', icon: '🚀', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, owner: null, primaryRole: 'projectile', tags: ['projectile', 'aoe'],
       desc: '자동 추적 광역 폭발 유도 미사일 발사' },
     { id: 'shrapnel', name: '분열탄', icon: '🎇', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: null, primaryRole: 'projectile', tags: ['projectile'],
+      tier: 0, unlockCost: 0, owner: null, primaryRole: 'projectile', tags: ['projectile'], canPierce: true,
       desc: '적 처치 · 보스 8타마다 관통 파편 비산' },
     { id: 'ricochet_disc', name: '리코셰 디스크', icon: '💿', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: 'runner', primaryRole: 'projectile', tags: ['projectile'],
+      tier: 0, unlockCost: 0, owner: 'runner', primaryRole: 'projectile', tags: ['projectile'], canPierce: true,
       desc: '적 사이를 3~5회 고속 도탄하는 네온 원반 · 도탄마다 피해 +8% 증폭' },
     { id: 'lance', name: '크림슨 랜스', icon: '🩸', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'projectile', tags: ['projectile', 'poison'],
+      tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'projectile', tags: ['projectile', 'poison'], canPierce: true,
       desc: 'HP 2.5% 소모 고화력 관통 혈창 · 처치 시 회복 · ☠️ 맹독' },
     { id: 'icicle', name: '아이시클 랜스', icon: '❄️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: null, primaryRole: 'projectile', tags: ['projectile', 'ice'],
+      tier: 0, unlockCost: 0, owner: null, primaryRole: 'projectile', tags: ['projectile', 'ice'], canPierce: true,
       desc: '관통 빙창 · ❄️ 냉기 (냉기 적 +35% 추가 피해)' },
     { id: 'arc_boomerang', name: '아크 부메랑', icon: '🪃', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: 'runner', primaryRole: 'projectile', tags: ['projectile', 'aoe'],
+      tier: 0, unlockCost: 0, owner: 'runner', primaryRole: 'projectile', tags: ['projectile', 'aoe'], canPierce: true,
       desc: '적을 무한 관통해 날아갔다 돌아오는 왕복 부메랑' },
     { id: 'rail_sniper', name: '레일 저격총', icon: '🎯', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: 'deadeye', primaryRole: 'projectile', tags: ['projectile'],
+      tier: 0, unlockCost: 0, owner: 'deadeye', primaryRole: 'projectile', tags: ['projectile'], canPierce: true,
       desc: '보스·고체력 적 우선 초고속 관통 저격 (치명타 +45%)' },
     { id: 'photon_crossbow', name: '포톤 석궁', icon: '🏹', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: null, primaryRole: 'projectile', tags: ['projectile'],
+      tier: 0, unlockCost: 0, owner: null, primaryRole: 'projectile', tags: ['projectile'], canPierce: true,
       desc: '보스·표식 우선 2연발 광속 화살(치명 +20%) · 치명 시 3방향 광파 분열' },
     { id: 'mark_revolver', name: '팬텀 리볼버', icon: '🔫', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: 'deadeye', primaryRole: 'projectile', tags: ['projectile'],
+      tier: 0, unlockCost: 0, owner: 'deadeye', primaryRole: 'projectile', tags: ['projectile'], canPierce: true,
       desc: '보스·표식 우선 3~4연발 초고속 팬닝 저격(치명 +25%) · 🎯 표식 부여' },
 
     // --- 💥 범위 무기 (10종) ---
@@ -710,7 +710,7 @@ window.GAME_DATA = (() => {
       desc: '모든 공격 범위 +13%' },
     { id: 'tag_summon_over', name: '소환 과부하 코어', icon: '🔋', category: 'utility', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0, owner: 'operator', tags: ['summon'],
-      desc: '소환 개체수 증가 · 지속시간 +20% · 소환 무기 공격력 +10%' },
+      desc: '소환 개체수 증가 · 소환 공속 +8% · 소환 무기 공격력 +10%' },
     { id: 'tag_elemental', name: '원소 촉매', icon: '⚗️', category: 'status', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0, owner: null, tags: ['fire', 'volt', 'ice', 'poison'],
       desc: '원소 연쇄 반응 피해 +18%' },
@@ -898,8 +898,8 @@ window.GAME_DATA = (() => {
       desc: '무기 슬롯 +1 확장 (5→6)' },
     { id: 'relic_pas_slot', name: '패시브 확장 모듈', icon: '🧩', maxStack: 1,
       desc: '패시브 슬롯 +1 확장 (5→6)' },
-    { id: 'relic_evo_catalyst', name: '진화 촉매', icon: '✨', maxStack: 1,
-      desc: '무기 Lv.4 조기 진화(보유 Lv.4 즉시 진화) · 진화 무기 피해 +15%' },
+    { id: 'relic_evo_catalyst', name: '진화 증폭기', icon: '✨', maxStack: 1,
+      desc: '진화 무기 피해 +25% · 진화 무기 쿨타임 -10%' },
     { id: 'relic_boss_slayer', name: '거신 학살자', icon: '👑', maxStack: 1,
       desc: '보스·엘리트·실드 피해 +38%' },
     { id: 'relic_overdrive', name: '네온 오버드라이브', icon: '🌟', maxStack: 1,
@@ -974,31 +974,31 @@ window.GAME_DATA = (() => {
   };
 
   const WAVE_EVENTS = [
-    { id: 'surround',     banner: '⚠ 웨이브: 고속 러너 사방 포위망!', minStage: 3,  pattern: 'ring',  enemyType: 'runner',  count: 20 },
-    { id: 'elite_squad',  banner: '⚠ 웨이브: 정예 엘리트 분대 출현!', minStage: 4,  pattern: 'squad', enemyType: 'elite',   count: 3, escortType: 'shielder', escortCount: 3 },
-    { id: 'charger_rush', banner: '⚠ 웨이브: 돌진 특공대 기습!',      minStage: 6,  pattern: 'flank', enemyType: 'charger', count: 10 },
-    { id: 'barrage_line', banner: '⚠ 웨이브: 탄막 포격진 전개!',      minStage: 9,  pattern: 'ring',  enemyType: 'barrage', count: 8 },
-    { id: 'hydra_swarm',  banner: '⚠ 웨이브: 군체 분열기 대침공!',    minStage: 11, pattern: 'ring',  enemyType: 'hydra',   count: 8 }
+    { id: 'surround',     banner: '⚠ 웨이브: 고속 러너 사방 포위망!', minStage: 3,  pattern: 'ring',  enemyType: 'runner',  count: 24 },
+    { id: 'elite_squad',  banner: '⚠ 웨이브: 정예 엘리트 분대 출현!', minStage: 4,  pattern: 'squad', enemyType: 'elite',   count: 4, escortType: 'shielder', escortCount: 3 },
+    { id: 'charger_rush', banner: '⚠ 웨이브: 돌진 특공대 기습!',      minStage: 6,  pattern: 'flank', enemyType: 'charger', count: 12 },
+    { id: 'barrage_line', banner: '⚠ 웨이브: 탄막 포격진 전개!',      minStage: 9,  pattern: 'ring',  enemyType: 'barrage', count: 10 },
+    { id: 'hydra_swarm',  banner: '⚠ 웨이브: 군체 분열기 대침공!',    minStage: 11, pattern: 'ring',  enemyType: 'hydra',   count: 10 }
   ];
 
   const BOSSES = [
     { stage: 10, id: 'sentinel', name: 'OMEGA SENTINEL', r: 30, baseHp: 2700, spd: 92, dmg: 24, color: '#ff2a85',
-      patterns: ['ring', 'telegraph_dash', 'aimed'] },
+      patterns: ['twin_dash', 'shockwave_nova', 'aimed'] },
     { stage: 20, id: 'overlord', name: 'CRIMSON OVERLORD', r: 34, baseHp: 5200, spd: 82, dmg: 28, color: '#f97316',
-      patterns: ['spiral', 'summon', 'ring'] },
+      patterns: ['curtain_sweep', 'meteor_cross', 'summon'] },
     { stage: 30, id: 'fortress', name: 'AEGIS FORTRESS', r: 36, baseHp: 8600, spd: 70, dmg: 30, color: '#38bdf8',
-      shieldRatio: 0.45, shieldRegenRatio: 0.20, maxShieldRegens: 2, hasSatellites: true, patterns: ['shield_regen', 'ring', 'aimed'] },
+      shieldRatio: 0.45, shieldRegenRatio: 0.20, maxShieldRegens: 2, hasSatellites: true, patterns: ['shield_regen', 'shockwave_nova', 'sniper_beam'] },
     { stage: 40, id: 'stalker', name: 'PHANTOM STALKER', r: 28, baseHp: 12400, spd: 108, dmg: 32, color: '#a855f7',
-      patterns: ['blink', 'decoy', 'sniper_beam'] },
+      patterns: ['blink', 'cross_sniper', 'decoy', 'twin_dash'] },
     { stage: 50, id: 'architect', name: 'VOID ARCHITECT', r: 34, baseHp: 17200, spd: 88, dmg: 35, color: '#e879f9',
-      patterns: ['void_well', 'meteor_zone', 'spiral'] },
+      patterns: ['void_well', 'meteor_cross', 'curtain_sweep'] },
     { stage: 60, id: 'eclipse', name: 'ECLIPSE CORE', r: 40, baseHp: 21500, spd: 94, dmg: 38, color: '#ffd166',
       isFinal: true, maxPhase: 2, shieldRatio: 0.30,
       phaseHpMults: [1.0, 1.25],
       phaseShieldRatios: [0.30, 0.30],
       phaseColors: ['#ffd166', '#ff2a85'],
-      patterns: ['rot_laser', 'ring', 'aimed'],
-      phase2Patterns: ['rot_laser', 'meteor_zone', 'spiral', 'telegraph_dash'] }
+      patterns: ['rot_laser', 'shockwave_nova', 'curtain_sweep'],
+      phase2Patterns: ['rot_laser', 'cross_sniper', 'meteor_cross', 'twin_dash'] }
   ];
 
   // v7.0 무한모드 80스테이지 히든 최종 보스 (진짜 3페이즈)
@@ -1019,9 +1019,9 @@ window.GAME_DATA = (() => {
     phaseColors: ['#c084fc', '#ff2a85', '#00f0ff'],
     hasSatellites: true,
     satelliteCount: 4,
-    patterns: ['sniper_beam', 'void_well', 'ring', 'spiral'],
-    phase2Patterns: ['rot_laser', 'meteor_zone', 'blink', 'telegraph_dash', 'spiral'],
-    phase3Patterns: ['rot_laser', 'cross_sniper', 'meteor_zone', 'void_well', 'ring', 'telegraph_dash']
+    patterns: ['sniper_beam', 'void_well', 'shockwave_nova', 'curtain_sweep'],
+    phase2Patterns: ['rot_laser', 'meteor_cross', 'blink', 'twin_dash', 'curtain_sweep'],
+    phase3Patterns: ['rot_laser', 'cross_sniper', 'meteor_cross', 'void_well', 'shockwave_nova', 'twin_dash']
   };
 
   // 빠른 조회 맵
@@ -1063,7 +1063,7 @@ window.GAME_DATA = (() => {
     summonTypes: ['drone', 'wisp', 'turret', 'pylon', 'clone', 'orbital', 'sentinel', 'bat', 'behemoth', 'beacon', 'decoy'],
     fieldObjTypes: ['supply_pod', 'red_altar'],
     pickupTypes: ['heal', 'magnet'],
-    hazardTypes: ['meteor', 'sniper', 'void_well', 'rot_laser', 'volt_strike', 'toxic_mist', 'grav_ripple']
+    hazardTypes: ['meteor', 'sniper', 'void_well', 'rot_laser', 'nova_charge', 'volt_strike', 'toxic_mist', 'grav_ripple']
   };
 
   function getSourceTags(srcId) {
@@ -1163,7 +1163,7 @@ window.GAME_DATA = (() => {
         id: 'summon', icon: '🤖', name: '소환', color: '#c084fc',
         tiers: [
           { count: 2, label: '소환 공속 +10%', effects: { summonRateAdd: 0.10 } },
-          { count: 4, label: '소환 공속 +20% · 지속시간 +20%', effects: { summonRateAdd: 0.20, summonDurAdd: 0.20 } }
+          { count: 4, label: '소환 공속 +20% · 소환 피해 +15%', effects: { summonRateAdd: 0.20, summonDmgAdd: 0.15 } }
         ]
       }
     },

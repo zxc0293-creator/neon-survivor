@@ -342,8 +342,8 @@
     const ocPierce = getOcPierceAdd(state, ocKey);
 
     const count = isClone
-      ? Math.max(1, 1 + Math.floor(multiLv / 2)) + ocCount
-      : (isMinigun ? (5 + multiLv + ocCount) : (isFluxSplit ? (3 + Math.floor(multiLv / 2)) : (1 + multiLv)));
+      ? Math.max(1, 1 + multiLv) + ocCount
+      : (isMinigun ? (5 + multiLv + ocCount) : (isFluxSplit ? (3 + multiLv + ocCount) : (1 + multiLv + ocCount)));
     const baseAngle = Math.atan2(target.y - originY, target.x - originX);
     const spread = isMinigun ? 0.075 : (isFluxSplit ? 0.12 : 0.14);
     const speed = (isMinigun ? 690 : (isFluxSplit ? 620 : (isMirror ? 560 : 515))) * (1 + pierceLv * 0.10) * pSpeed;
@@ -608,7 +608,17 @@
     const pSize = 1; // v7.2 레거시 정리: projSizeMult 상수 1 고정
     const sumCd = state.stats.summonCdMult || 1;
     const sumAdd = state.stats.summonCountAdd || 0;
-    const sumDur = state.stats.summonDurMult || 1;
+    const evoCdr = state.stats.evoCdrMult || 1.0;
+    if (evoCdr < 1) {
+      const extraDt = dt * (1 / evoCdr - 1);
+      for (const eid in evo) {
+        if (!evo[eid]) continue;
+        const edef = EVO_MAP[eid];
+        if (edef && (t[edef.weapon] || 0) > 0) {
+          t[edef.weapon] -= extraDt;
+        }
+      }
+    }
     const voltCdr = Math.max(0.75, 1 - (state.stats.voltCdrAdd || 0));
     const multiLv = u.multishot || 0;
     const pierceLv = (u.pierce || 0) + (state.stats.projPierceAdd || 0);
@@ -764,7 +774,8 @@
           if (priTarget) {
             t.homing = 1.45 * cdr;
             if (!state.pendingRevolvers) state.pendingRevolvers = [];
-            for (let si = 0; si < 12; si++) {
+            const swarmShots = 12 + multiLv * 2;
+            for (let si = 0; si < swarmShots; si++) {
               if (state.pendingRevolvers.length >= 60) break;
               state.pendingRevolvers.push({
                 delay: si * 0.055,
@@ -778,7 +789,7 @@
           const target = findNearestEnemy(state, p.x, p.y, 640);
           if (target) {
             t.homing = (isEvoA ? 1.15 : Math.max(0.88, 2.15 - homingLv * 0.22)) * cdr * getOcCdrMult(state, 'homing');
-            const count = (isEvoA ? 3 : (1 + Math.floor(homingLv / 2))) + Math.floor(multiLv / 2) + getOcCountAdd(state, 'homing');
+            const count = (isEvoA ? 3 : (1 + Math.floor(homingLv / 2))) + multiLv + getOcCountAdd(state, 'homing');
             const ocArea = getOcAreaMult(state, 'homing');
             for (let i = 0; i < count; i++) {
               const a = Math.atan2(target.y - p.y, target.x - p.x) + (i - (count - 1) / 2) * 0.32;
@@ -920,24 +931,44 @@
     const laserLv = u.laser || 0;
     if (laserLv > 0) {
       if (evo.evo_rotary_laser) {
-        // v7.0 로터리 레이저 어레이(A): 4갈래 레이저가 플레이어 중심으로 상시 회전 절단
-        t.rotaryAngle = (t.rotaryAngle || 0) + dt * (1.15 / Math.max(0.55, cdr)); // v7.2: 회전 속도 1.55 -> 1.15 rad/s (단일 보스 체류 시간 증가)
+        // v7.16 로터리 레이저 어레이(A): 전방 위협 방향 2갈래 초고출력 레이저 저속 교차 스윕 (±50°)
+        const threat = findNearestEnemy(state, p.x, p.y, 650);
+        const targetCenterA = threat
+          ? Math.atan2(threat.y - p.y, threat.x - p.x)
+          : Math.atan2(p.facingY || 0, p.facingX || 1);
+        if (t.rotaryCenterA === undefined) t.rotaryCenterA = targetCenterA;
+        let diffC = targetCenterA - t.rotaryCenterA;
+        while (diffC > Math.PI) diffC -= Math.PI * 2;
+        while (diffC < -Math.PI) diffC += Math.PI * 2;
+        t.rotaryCenterA += clamp(diffC, -4.5 * dt, 4.5 * dt);
+
+        t.rotaryAngle = (t.rotaryAngle || 0) + dt * (1.25 / Math.max(0.60, cdr * evoCdr));
+        const sweepOff = Math.sin(t.rotaryAngle) * 0.87; // ±50° 교차 가위 스윕
+        const rotaryLen = 430 * Math.sqrt(area * aoeArea);
+        const rotaryW = 26 * area * aoeArea;
+
         let rotaryCount = 0;
-        for (let bi = 0; bi < state.beams.length; bi++) {
+        for (let bi = state.beams.length - 1; bi >= 0; bi--) {
           const bm = state.beams[bi];
           if (bm.isRotary && (bm.ownerId ?? 0) === p.id) {
+            if (bm.rotaryIdx >= 2) {
+              state.beams.splice(bi, 1);
+              continue;
+            }
             bm.life = 0.25;
             bm.maxLife = 0.25;
-            bm.angle = t.rotaryAngle + bm.rotaryIdx * (Math.PI * 0.5);
-            bm.len = 365 * Math.sqrt(area * aoeArea);
-            bm.width = 20 * area * aoeArea; // v7.2: 16 -> 20
+            bm.angle = t.rotaryCenterA + (bm.rotaryIdx === 0 ? sweepOff : -sweepOff);
+            bm.len = rotaryLen;
+            bm.width = rotaryW;
+            bm.dmg = 82;
+            bm.bonusCrit = 0.25;
+            bm.color = '#00f0ff';
             rotaryCount++;
           }
         }
-        if (rotaryCount < 4) {
-          for (let ri = rotaryCount; ri < 4; ri++) {
-            const ang = t.rotaryAngle + ri * (Math.PI * 0.5);
-            const len = 365 * Math.sqrt(area * aoeArea);
+        if (rotaryCount < 2) {
+          for (let ri = rotaryCount; ri < 2; ri++) {
+            const ang = t.rotaryCenterA + (ri === 0 ? sweepOff : -sweepOff);
             state.beams.push({
               source: 'evo_rotary_laser',
               ownerId: p.id,
@@ -946,16 +977,16 @@
               rotaryIdx: ri,
               angle: ang,
               x1: p.x, y1: p.y,
-              x2: p.x + Math.cos(ang) * len,
-              y2: p.y + Math.sin(ang) * len,
-              len,
-              width: 20 * area * aoeArea,
-              dmg: 48, // v7.2: 32 -> 48 (회전 절단 1:1 성능 보정)
-              bonusCrit: 0.20,
+              x2: p.x + Math.cos(ang) * rotaryLen,
+              y2: p.y + Math.sin(ang) * rotaryLen,
+              len: rotaryLen,
+              width: rotaryW,
+              dmg: 82,
+              bonusCrit: 0.25,
               tickTimer: 0,
               life: 0.25,
               maxLife: 0.25,
-              color: '#38bdf8'
+              color: '#00f0ff'
             });
           }
         }
@@ -1048,30 +1079,31 @@
         }
         if (nearEnemy) {
           if (isEvoB) {
-            // v7.0 킬 체인 리볼버(B): 4방향 동시 사격 · 표식 처치 시 전이 + 쿨 50% 반환 (하한 35%)
+            // v7.16 킬 체인 리볼버(B): 가장 가까운 위협 방향 전방 집중 부채꼴 + 처치/보스 3타 시 주변 2기 자동 연쇄탄
             t._killchainRefunded = false;
-            // v7.2 밸런스: 4방향 분산으로 1:1 보스전 성능이 Lv.4 대비 -73%였던 문제 → 타겟 조준 집중탄 2발(128) + 측면 3발(62) 구성, 쿨 1.15 -> 1.05
-            t.mark_revolver = t._revolverBaseCd = 1.05 * cdr;
+            t.mark_revolver = t._revolverBaseCd = 1.00 * cdr;
             const baseA = Math.atan2(nearEnemy.y - p.y, nearEnemy.x - p.x);
-            const spd = 840 * pSpeed;
+            const spd = 880 * pSpeed;
             const ocArea = getOcAreaMult(state, 'mark_revolver');
             const ocPierce = getOcPierceAdd(state, 'mark_revolver');
-            for (let k = 0; k < 5; k++) {
+            const count = 4 + multiLv + getOcCountAdd(state, 'mark_revolver');
+            const spread = count > 1 ? Math.min(0.11, 0.44 / (count - 1)) : 0;
+            for (let k = 0; k < count; k++) {
               if (state.bullets.length >= 280) break;
-              const focused = k < 2;
-              const a = focused ? baseA + (k === 0 ? -0.035 : 0.035) : baseA + (k - 1) * (Math.PI * 0.5);
+              const a = baseA + (k - (count - 1) / 2) * spread;
               state.bullets.push({
                 kind: 'revolver',
                 source: 'evo_killchain_revolver',
                 isEvo: true,
                 isKillchain: true,
+                chainDepth: 0,
                 x: p.x, y: p.y,
                 vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
                 r: 5.8 * pSize * ocArea,
-                dmg: focused ? 128 : 62,
+                dmg: 96,
                 bonusCrit: 0.40,
                 pierce: 2 + pierceLv + ocPierce,
-                life: 1.05,
+                life: 1.10,
                 color: '#f472b6',
                 hitSet: new Set()
               });
@@ -1079,7 +1111,7 @@
             playLocalSfx(state, 'shoot');
           } else {
             t.mark_revolver = (isEvoA ? 1.25 : Math.max(1.15, 2.05 - revLv * 0.16)) * cdr * getOcCdrMult(state, 'mark_revolver');
-            const shotCnt = (isEvoA ? 6 : (revLv >= 4 ? 4 : 3)) + getOcCountAdd(state, 'mark_revolver');
+            const shotCnt = (isEvoA ? 6 : (revLv >= 4 ? 4 : 3)) + multiLv + getOcCountAdd(state, 'mark_revolver');
             if (!state.pendingRevolvers) state.pendingRevolvers = [];
             for (let si = 0; si < shotCnt; si++) {
               if (state.pendingRevolvers.length >= 60) break;
@@ -1106,21 +1138,25 @@
         const target = findNearestEnemy(state, p.x, p.y, (isEvoA || isEvoB) ? 640 : 560);
         if (target) {
           if (isEvoB) {
-            // v7.0 오버로드 디스크(B): 거대 원반 1개 · 도탄마다 크기 +10%·피해 +15% · 10회째 대폭발
-            t.ricochet_disc = 0.95 * cdr; // v7.2: 1.10 -> 0.95
+            // v7.0 오버로드 디스크(B): 거대 원반 · 도탄마다 크기 +10%·피해 +15% · 10회째 대폭발 (+멀티샷 반영)
+            t.ricochet_disc = 0.95 * cdr;
             const baseA = Math.atan2(target.y - p.y, target.x - p.x);
             const spd = 560 * pSpeed;
-            if (state.bullets.length < 260) {
+            const ovCount = 1 + multiLv;
+            const ovDmg = Math.round(118 / (1 + multiLv * 0.22));
+            for (let oi = 0; oi < ovCount; oi++) {
+              if (state.bullets.length >= 260) break;
+              const a = baseA + (oi - (ovCount - 1) / 2) * 0.18;
               state.bullets.push({
                 kind: 'ricochet',
                 source: 'evo_overload_disc',
                 isEvo: true,
                 isOverloadDisc: true,
                 x: p.x, y: p.y,
-                vx: Math.cos(baseA) * spd, vy: Math.sin(baseA) * spd,
+                vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
                 speed: spd,
                 r: 12.5 * pSize,
-                dmg: 118, // v7.2: 88 -> 118 (Lv.4 도탄 2발 대비 1:1 성능 보정)
+                dmg: ovDmg,
                 bouncesLeft: 10,
                 bounceAmp: 0.15,
                 sizeAmp: 0.10,
@@ -1133,7 +1169,7 @@
             playLocalSfx(state, 'shoot');
           } else {
             t.ricochet_disc = (isEvoA ? 0.78 : Math.max(0.70, 1.38 - discLv * 0.12)) * cdr * getOcCdrMult(state, 'ricochet_disc');
-            const count = (isEvoA ? 3 : (discLv >= 4 ? 2 : 1)) + Math.floor(multiLv / 2) + getOcCountAdd(state, 'ricochet_disc');
+            const count = (isEvoA ? 3 : (discLv >= 4 ? 2 : 1)) + multiLv + getOcCountAdd(state, 'ricochet_disc');
             const baseA = Math.atan2(target.y - p.y, target.x - p.x);
             const spd = (isEvoA ? 640 : 540) * pSpeed;
             const ocArea = getOcAreaMult(state, 'ricochet_disc');
@@ -1434,11 +1470,10 @@
           }
         }
         if (ownedTurrets >= maxTurrets && oldestOwnedIdx !== -1) state.turrets.splice(oldestOwnedIdx, 1);
-        const life = ((isEvoA || isEvoB) ? 18 : (11 + turLv * 1.5)) * sumDur;
         state.turrets.push({
           ownerId: p.id,
           x: p.x, y: p.y,
-          life, maxLife: life,
+          life: Infinity, maxLife: Infinity,
           fireCd: 0.2,
           pulseCd: 0.5,
           fireRate: (isEvoA ? 0.55 : (isEvoB ? 0.42 : Math.max(0.18, 0.42 - turLv * 0.045))),
@@ -1604,36 +1639,55 @@
       }
     }
 
-    // 15) 플라즈마 화염방사기 / 인페르노 브레스(A) / 플래시 오버(B)
+    // 15) 플라즈마 화염방사기 / 인페르노 브레스(A) / 플래시 오버(B) — 상시 연속 방사 스트림
     const flLv = u.flamer || 0;
     if (flLv > 0) {
+      const isEvoA = !!evo.evo_inferno;
+      const isEvoB = !!evo.evo_flash_over;
+      const flScale = Math.min(getOcAreaMult(state, 'flamer') > 1 ? 1.48 : 1.35, meleeScale * getOcAreaMult(state, 'flamer'));
+      const range = (isEvoB ? 240 : (isEvoA ? 185 : (115 + flLv * 10))) * flScale;
+      const halfCone = isEvoB ? 0.28 : (isEvoA ? 0.48 : 0.44);
+      const target = findNearestEnemy(state, p.x, p.y, range * 1.6);
+      const desiredA = target ? Math.atan2(target.y - p.y, target.x - p.x) : Math.atan2(p.facingY || 0, p.facingX || 1);
+      if (p._flamerAngle === undefined) p._flamerAngle = desiredA;
+      let diffF = desiredA - p._flamerAngle;
+      while (diffF > Math.PI) diffF -= Math.PI * 2;
+      while (diffF < -Math.PI) diffF += Math.PI * 2;
+      p._flamerAngle += clamp(diffF, -8.5 * dt, 8.5 * dt);
+
+      p.flamerStream = {
+        active: true,
+        angle: p._flamerAngle,
+        range,
+        arc: halfCone,
+        isEvoA,
+        isEvoB,
+        dual: isEvoA,
+        color: isEvoB ? '#fde047' : (isEvoA ? '#38bdf8' : '#fb923c')
+      };
+
+      const dirs = isEvoA ? [p._flamerAngle, p._flamerAngle + Math.PI] : [p._flamerAngle];
+      p._flamerSparkCd = (p._flamerSparkCd || 0) - dt;
+      if (p._flamerSparkCd <= 0 && state.particles.length < 230) {
+        p._flamerSparkCd = 0.065;
+        for (const dirA of dirs) {
+          const emberColor = isEvoA
+            ? (Math.random() < 0.5 ? '#e0f2fe' : '#38bdf8')
+            : (Math.random() < 0.5 ? '#fde047' : '#f97316');
+          const ex = p.x + Math.cos(dirA) * (range * (0.30 + Math.random() * 0.45));
+          const ey = p.y + Math.sin(dirA) * (range * (0.30 + Math.random() * 0.45));
+          spawnDirectionalSparks(state, ex, ey, dirA, emberColor, 2);
+        }
+      }
+
       t.flamer = (t.flamer || 0) - dt;
       if (t.flamer <= 0) {
-        const isEvoA = !!evo.evo_inferno;
-        const isEvoB = !!evo.evo_flash_over;
-        t.flamer = Math.max((isEvoA || isEvoB) ? 0.075 : 0.095, ((isEvoA || isEvoB) ? 0.12 : 0.16) * cdr * getOcCdrMult(state, 'flamer'));
-        const flScale = Math.min(getOcAreaMult(state, 'flamer') > 1 ? 1.48 : 1.35, meleeScale * getOcAreaMult(state, 'flamer'));
-        const range = (isEvoB ? 235 : (isEvoA ? 175 : (105 + flLv * 10))) * flScale;
-        const target = findNearestEnemy(state, p.x, p.y, range * 1.4);
-        const baseA = target ? Math.atan2(target.y - p.y, target.x - p.x) : Math.atan2(p.facingY || 0, p.facingX || 1);
-        const halfCone = isEvoB ? 0.28 : (isEvoA ? 0.48 : 0.42);
-        const dmg = isEvoB ? 38 : (isEvoA ? 34 : (13 + flLv * 5.5));
+        const tickInterval = Math.max(0.065, 0.10 * cdr * getOcCdrMult(state, 'flamer'));
+        t.flamer = tickInterval;
+        const dmg = isEvoB ? 27 : (isEvoA ? 24 : (8 + flLv * 3.4));
         const burnDps = ((isEvoA || isEvoB) ? 45 : (14 + flLv * 6)) * state.stats.dmgMult * (isEvoA ? 2.0 : 1.0);
-        const dirs = isEvoA ? [baseA, baseA + Math.PI] : [baseA];
 
         for (const dirA of dirs) {
-          addEffect(state, {
-            type: 'flame_cone', x: p.x, y: p.y, angle: dirA, r: range, arc: halfCone,
-            isEvo: isEvoA, color: isEvoB ? '#fde047' : (isEvoA ? '#38bdf8' : '#fb923c'), life: 0.17, maxLife: 0.17
-          });
-          if (state.particles.length < 230) {
-            const emberColor = isEvoA
-              ? (Math.random() < 0.5 ? '#e0f2fe' : '#38bdf8')
-              : (Math.random() < 0.5 ? '#fde047' : '#f97316');
-            const ex = p.x + Math.cos(dirA) * (range * (0.28 + Math.random() * 0.45));
-            const ey = p.y + Math.sin(dirA) * (range * (0.28 + Math.random() * 0.45));
-            spawnDirectionalSparks(state, ex, ey, dirA, emberColor, 2);
-          }
           forEachEnemyNear(state, p.x, p.y, range, (e) => {
             const d2 = distSq(p.x, p.y, e.x, e.y);
             if (d2 > (range + e.r) * (range + e.r)) return;
@@ -1646,15 +1700,15 @@
               damageEnemy(state, e, hitDmg, {
                 source: isEvoB ? 'evo_flash_over' : (isEvoA ? 'evo_inferno' : 'flamer'),
                 color: isEvoA ? '#7dd3fc' : '#fb923c',
-                knockback: (isEvoA || isEvoB) ? 3 : 2,
+                knockback: (isEvoA || isEvoB) ? 2.5 : 1.5,
                 forceStatus: 'burn',
                 statusDur: (isEvoA || isEvoB) ? 4.5 : 3.5,
                 statusExtra: { dps: burnDps }
               });
-              // v7.0 플래시 오버(B): 화상 3중첩 이상 적 타격 시 스택 소모해 화염 대폭발 확산
+              // v7.16 플래시 오버(B): 연속 틱에 맞춘 5중첩 적 스택 소모 대폭발 확산
               if (isEvoB && !e.dead) {
                 e._burnStacks = (e._burnStacks || 0) + 1;
-                if (e._burnStacks >= 3) {
+                if (e._burnStacks >= 5) {
                   e._burnStacks = 0;
                   const foR = 115 * area * aoeArea;
                   addEffect(state, { type: 'explosion', x: e.x, y: e.y, r: 12, maxR: foR, color: '#fb923c', life: 0.28, maxLife: 0.28 });
@@ -1673,6 +1727,8 @@
           });
         }
       }
+    } else if (p.flamerStream) {
+      p.flamerStream = null;
     }
 
     // 16) 키네틱 코일 / 볼트 러너(A) / EMP 캐패시터(B)
@@ -1886,7 +1942,6 @@
         t.pylon = (isEvo ? 2.4 : Math.max(2.6, 5.2 - pyLv * 0.45)) * cdr * voltCdr * sumCd;
         const maxPylons = (isEvo ? 4 : (2 + Math.floor((pyLv + 1) / 2))) + sumAdd;
         if (state.pylons.length >= maxPylons) state.pylons.shift();
-        const life = (isEvo ? 24 : (12 + pyLv * 2)) * sumDur;
         const effPyLv = isEvo ? Math.max(5, pyLv) : pyLv;
         state.pylons.push({
           x: clamp(p.x + (Math.random() - 0.5) * 24, 30, CONFIG.WORLD_SIZE - 30),
@@ -1894,7 +1949,7 @@
           r: isEvo ? 14 : 12,
           linkR: (isEvo ? 540 : (370 + pyLv * 28)) * area * aoeArea,
           dmg: isFortress ? Math.round((18 + effPyLv * 8) * 2.2) : (18 + effPyLv * 8),
-          life, maxLife: life,
+          life: Infinity, maxLife: Infinity,
           isEvo
         });
       }
@@ -1922,7 +1977,7 @@
           const lanceDmg = isEvoA
             ? Math.round(86 * (1 + missingRatio * 0.65))
             : (isEvoB ? 72 : (48 + lnLv * 22));
-          const count = (isEvoA ? (5 + Math.floor(multiLv / 2)) : (isEvoB ? (3 + Math.floor(multiLv / 2)) : (1 + Math.floor(multiLv / 2)))) + getOcCountAdd(state, 'lance');
+          const count = (isEvoA ? (5 + multiLv) : (isEvoB ? (3 + multiLv) : (1 + multiLv))) + getOcCountAdd(state, 'lance');
           const baseA = Math.atan2(target.y - p.y, target.x - p.x);
           const spread = isEvoA ? 0.16 : 0.13;
           const speed = ((isEvoA || isEvoB) ? 660 : 590) * (1 + pierceLv * 0.10) * pSpeed;
@@ -1962,7 +2017,7 @@
         const target = findNearestEnemy(state, p.x, p.y, (isEvoA || isEvoB) ? 660 : 600);
         if (target) {
           t.icicle = (isEvoA ? 0.48 : (isEvoB ? 0.52 : Math.max(0.73, 1.05 - (icLv - 1) * 0.08))) * cdr * getOcCdrMult(state, 'icicle'); // v7.2: 글레이셔 배라지 쿨 0.38 -> 0.48
-          const count = isEvoA ? (3 + Math.floor(multiLv / 2)) : (isEvoB ? (2 + Math.floor(multiLv / 2)) : (1 + Math.floor(multiLv / 2)));
+          const count = (isEvoA ? 3 : (isEvoB ? 2 : 1)) + multiLv;
           const baseA = Math.atan2(target.y - p.y, target.x - p.x);
           const spread = (isEvoA || isEvoB) ? 0.15 : 0.12;
           const speed = (isEvoA ? 660 : (isEvoB ? 710 : 590)) * (1 + pierceLv * 0.10) * pSpeed;
@@ -2146,7 +2201,7 @@
         if (target || isEvoA || isEvoB) {
           t.arc_boomerang = ((isEvoA || isEvoB) ? 1.35 : Math.max(1.25, 2.25 - boomLv * 0.20)) * cdr * getOcCdrMult(state, 'arc_boomerang'); // v7.2: 진화 쿨 1.50 -> 1.35
           const baseA = target ? Math.atan2(target.y - p.y, target.x - p.x) : Math.atan2(p.facingY || 0, p.facingX || 1);
-          const count = isEvoA ? (3 + Math.floor(multiLv / 2)) : (isEvoB ? (3 + Math.floor(multiLv / 2)) : (1 + Math.floor((boomLv + multiLv) / 2))); // v7.2: 마그넷 차크람 2 -> 3개
+          const count = (isEvoA || isEvoB) ? (3 + multiLv) : (1 + Math.floor(boomLv / 3) + multiLv);
           const speed = ((isEvoA || isEvoB) ? 560 : 490) * pSpeed;
           for (let i = 0; i < count; i++) {
             if (state.bullets.length >= 260) break;
@@ -2191,25 +2246,35 @@
           t._railRefunded = false;
           const ang = Math.atan2(bestTarget.y - p.y, bestTarget.x - p.x);
           if (isEvoA) {
-            // 오메가 레일캐논(A): 100% 확정 치명타 전장 관통 레일 빔 + 충격 폭발
+            // v7.16 오메가 레일캐논(A): 100% 확정 치명타 전장 관통 일격(짧은 전격 블루 잔광) + 충격 폭발
             const len = 980 * area;
             const x2 = p.x + Math.cos(ang) * len;
             const y2 = p.y + Math.sin(ang) * len;
+            const halfW = 14 * area;
             playLocalSfx(state, 'laser');
             shakeLocalCamera(state, 7);
             state.beams.push({
               source: 'evo_rail_cannon', isEvo: true,
+              isRailBeam: true, noDamage: true,
               angle: ang, len,
               x1: p.x, y1: p.y, x2, y2,
-              width: 22 * area, dmg: 110,
-              bonusCrit: 1.0,
-              tickTimer: 0, life: 0.26, maxLife: 0.26,
-              color: '#fde047'
+              width: 20 * area, dmg: 0,
+              tickTimer: 99, life: 0.14, maxLife: 0.14,
+              color: '#00e5ff'
             });
-            addEffect(state, { type: 'explosion', x: bestTarget.x, y: bestTarget.y, r: 12, maxR: 92 * area, color: '#fde047', life: 0.28, maxLife: 0.28 });
             for (const e of state.enemies) {
-              if (!e.dead && distSq(bestTarget.x, bestTarget.y, e.x, e.y) <= (92 * area) * (92 * area)) {
-                damageEnemy(state, e, 90, { source: 'evo_rail_cannon', color: '#fde047', bonusCrit: 1.0 });
+              if (e.dead || (e.invulnTimer || 0) > 0) continue;
+              if (pointToSegDistSq(e.x, e.y, p.x, p.y, x2, y2) <= (halfW + e.r) * (halfW + e.r)) {
+                damageEnemy(state, e, 215, {
+                  source: 'evo_rail_cannon', color: '#38bdf8', bonusCrit: 1.0,
+                  forceStatus: 'shock', statusExtra: { dmg: 24 * state.stats.dmgMult }
+                });
+              }
+            }
+            addEffect(state, { type: 'explosion', x: bestTarget.x, y: bestTarget.y, r: 12, maxR: 96 * area, color: '#38bdf8', life: 0.26, maxLife: 0.26 });
+            for (const e of state.enemies) {
+              if (!e.dead && distSq(bestTarget.x, bestTarget.y, e.x, e.y) <= (96 * area) * (96 * area)) {
+                damageEnemy(state, e, 95, { source: 'evo_rail_cannon', color: '#7dd3fc', bonusCrit: 1.0 });
               }
             }
           } else if (isEvoB) {
@@ -2226,10 +2291,10 @@
               });
             }
           } else {
-            const count = 1 + Math.floor(multiLv / 3);
+            const count = 1 + multiLv;
             const speed = 980 * pSpeed;
             for (let i = 0; i < count; i++) {
-              const a = ang + (i - (count - 1) / 2) * 0.08;
+              const a = ang + (i - (count - 1) / 2) * 0.06;
               state.bullets.push({
                 kind: 'rail',
                 source: 'rail_sniper',
@@ -2317,17 +2382,23 @@
             const hpCost = p.hp * (isEvoA ? 0.03 : 0.02);
             p.hp = Math.max(minSafeHp, p.hp - hpCost);
           }
-          const baseA = Math.abs(p.facingX || 0) >= Math.abs(p.facingY || 0)
-            ? ((p.facingX || 1) >= 0 ? 0 : Math.PI)
-            : ((p.facingY || 0) >= 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
-          const dirs = isEvoA
-            ? [baseA, baseA + Math.PI, baseA + Math.PI * 0.5, baseA - Math.PI * 0.5]
-            : [baseA, baseA + Math.PI];
+          const nearWhip = findNearestEnemy(state, p.x, p.y, 360);
+          const baseA = nearWhip
+            ? Math.atan2(nearWhip.y - p.y, nearWhip.x - p.x)
+            : Math.atan2(p.facingY || 0, p.facingX || 1);
+          let dirs;
+          if (isEvoA) {
+            dirs = [baseA, baseA - 0.48, baseA + 0.48];
+          } else {
+            const secondWhip = findNearestEnemy(state, p.x, p.y, 300, nearWhip);
+            const secondA = secondWhip ? Math.atan2(secondWhip.y - p.y, secondWhip.x - p.x) : (baseA + Math.PI);
+            dirs = [baseA, secondA];
+          }
           const whipScale = Math.min(getOcAreaMult(state, 'blood_whip') > 1 ? 1.48 : 1.35, meleeScale * getOcAreaMult(state, 'blood_whip'));
-          const len = (isEvoA ? 158 : (104 + whipLv * 9)) * whipScale;
-          const halfW = (isEvoA ? 21 : 16) * whipScale;
+          const len = (isEvoA ? 175 : (128 + whipLv * 10)) * whipScale;
+          const halfW = (isEvoA ? 28 : 24) * whipScale;
           const missingNorm = clamp(Math.max(0, (p.maxHp || CONFIG.PLAYER_BASE_HP) - p.hp) / Math.max(1, p.maxHp || CONFIG.PLAYER_BASE_HP) / 0.70, 0, 1);
-          const dmg = Math.round((isEvoA ? 78 : (30 + whipLv * 12)) * (1 + missingNorm * (isEvoA ? 0.60 : 0.50)));
+          const dmg = Math.round((isEvoA ? 82 : (30 + whipLv * 12)) * (1 + missingNorm * (isEvoA ? 0.60 : 0.50)));
           const poisonDps = (isEvoA ? 18 : (8 + whipLv * 3)) * state.stats.dmgMult;
           const src = isEvoA ? 'evo_crimson_chains' : 'blood_whip';
 
@@ -2485,29 +2556,35 @@
         }
         if (bestTarget) {
           if (isEvoB) {
-            // v7.0 솔라 자벨린(B): 거대 단일 태양 자벨린 무한 관통 · 적 관통마다 크기·피해 +15% + 화상
-            t.photon_crossbow = 1.25 * cdr * getOcCdrMult(state, 'photon_crossbow'); // v7.2: 1.45 -> 1.25
+            // v7.0 솔라 자벨린(B): 거대 태양 자벨린 무한 관통 · 적 관통마다 크기·피해 +15% + 화상 (+멀티샷 반영)
+            t.photon_crossbow = 1.25 * cdr * getOcCdrMult(state, 'photon_crossbow');
             const baseA = Math.atan2(bestTarget.y - p.y, bestTarget.x - p.x);
             const speed = 860 * pSpeed;
-            state.bullets.push({
-              kind: 'solar_javelin',
-              source: 'evo_solar_javelin',
-              isEvo: true,
-              x: p.x, y: p.y,
-              vx: Math.cos(baseA) * speed, vy: Math.sin(baseA) * speed,
-              r: 14 * pSize,
-              dmg: 215, // v7.2: 145 -> 215 (Lv.4 2연발 대비 1:1 성능 보정)
-              bonusCrit: 0.45,
-              pierce: 999,
-              pierceCount: 0,
-              life: 1.35,
-              color: '#fbbf24',
-              hitSet: new Set()
-            });
+            const javCount = 1 + multiLv;
+            const javDmg = Math.round(215 / (1 + multiLv * 0.22));
+            for (let ji = 0; ji < javCount; ji++) {
+              if (state.bullets.length >= 260) break;
+              const a = baseA + (ji - (javCount - 1) / 2) * 0.14;
+              state.bullets.push({
+                kind: 'solar_javelin',
+                source: 'evo_solar_javelin',
+                isEvo: true,
+                x: p.x, y: p.y,
+                vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
+                r: 14 * pSize,
+                dmg: javDmg,
+                bonusCrit: 0.45,
+                pierce: 999,
+                pierceCount: 0,
+                life: 1.35,
+                color: '#fbbf24',
+                hitSet: new Set()
+              });
+            }
             playLocalSfx(state, 'laser');
           } else {
             t.photon_crossbow = (isEvoA ? 0.62 : Math.max(0.58, 1.25 - bowLv * 0.12)) * cdr * getOcCdrMult(state, 'photon_crossbow');
-            const count = (isEvoA ? 5 : 2) + Math.floor(multiLv / 2);
+            const count = (isEvoA ? 5 : 2) + multiLv;
             const baseA = Math.atan2(bestTarget.y - p.y, bestTarget.x - p.x);
             const spread = isEvoA ? 0.11 : 0.10;
             const speed = (isEvoA ? 820 : 720) * (1 + pierceLv * 0.08) * pSpeed;
@@ -2599,9 +2676,6 @@
                 type: 'explosion', x: tx, y: ty, r: 14, maxR: blastR,
                 color: isEvoA ? '#fde047' : '#7dd3fc', life: 0.28, maxLife: 0.28
               });
-              if (isEvoA) {
-                state.eBullets = state.eBullets.filter(b => distSq(tx, ty, b.x, b.y) > blastR * blastR);
-              }
               forEachEnemyNear(state, tx, ty, blastR, (e) => {
                 if (distSq(tx, ty, e.x, e.y) <= (blastR + e.r) * (blastR + e.r)) {
                   const hitDmg = (e.shield || 0) > 0 ? baseDmg * (isEvoA ? 2.0 : 1.5) : baseDmg;

@@ -129,6 +129,34 @@
             if (d < 34) damagePlayer(state, hz.dmg * 0.7, p);
           }
         }
+      } else if (hz.type === 'nova_charge') {
+        if (!hz.boss || hz.boss.dead) { state.bossHazards.splice(i, 1); continue; }
+        hz.x = hz.boss.x;
+        hz.y = hz.boss.y;
+        hz.telegraph -= dt;
+        if (hz.telegraph <= 0 && !hz.fired) {
+          hz.fired = true;
+          hz.life = 0.18;
+          window.SoundEngine.play('boss');
+          addEffect(state, { type: 'shockwave', x: hz.x, y: hz.y, r: hz.boss.r, maxR: hz.boss.r + 140, color: '#ff2a85', life: 0.34, maxLife: 0.34 });
+          const count = 22;
+          const gapHalf = 0.40;
+          for (let w = 0; w < 2; w++) {
+            const spd = w === 0 ? 215 : 270;
+            const waveGap = hz.gapAngle + (w === 1 ? 0.30 : 0);
+            for (let k = 0; k < count; k++) {
+              if (state.eBullets.length >= 280) break;
+              const a = (Math.PI * 2 * k) / count;
+              let d1 = Math.atan2(Math.sin(a - waveGap), Math.cos(a - waveGap));
+              let d2 = Math.atan2(Math.sin(a - (waveGap + Math.PI)), Math.cos(a - (waveGap + Math.PI)));
+              if (Math.abs(d1) < gapHalf || Math.abs(d2) < gapHalf) continue;
+              state.eBullets.push({
+                x: hz.x, y: hz.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+                r: 5.5, dmg: hz.dmg, life: 4.0, color: w === 0 ? '#ff2a85' : '#ffd166'
+              });
+            }
+          }
+        }
       } else if (hz.type === 'rot_laser') {
         if (!hz.boss || hz.boss.dead) { state.bossHazards.splice(i, 1); continue; }
         hz.x = hz.boss.x;
@@ -281,10 +309,16 @@
       }
     }
 
+    if ((boss.restTimer || 0) > 0) {
+      boss.restTimer -= dt;
+      return true;
+    }
+
     if ((boss.chargeWindup || 0) > 0) {
       boss.chargeWindup -= dt;
       if (boss.chargeWindup <= 0) {
         boss.dashTime = 0.56;
+        boss.dashMineCd = 0.14;
         boss.dashVx = Math.cos(boss.chargeAngle) * 430;
         boss.dashVy = Math.sin(boss.chargeAngle) * 430;
         addEffect(state, { type: 'ring', x: boss.x, y: boss.y, r: boss.r, maxR: boss.r + 60, color: boss.color, life: 0.3, maxLife: 0.3 });
@@ -296,6 +330,26 @@
       boss.dashTime -= dt;
       boss.x = clamp(boss.x + boss.dashVx * dt, 44, CONFIG.WORLD_SIZE - 44);
       boss.y = clamp(boss.y + boss.dashVy * dt, 44, CONFIG.WORLD_SIZE - 44);
+      if ((boss.dashQueue || 0) > 0) {
+        boss.dashMineCd = (boss.dashMineCd || 0) - dt;
+        if (boss.dashMineCd <= 0) {
+          boss.dashMineCd = 0.18;
+          state.bossHazards.push({
+            type: 'meteor', x: boss.x, y: boss.y, r: 44,
+            telegraph: 0.85, maxTelegraph: 0.85,
+            detonated: false, dmg: boss.dmg * 0.90, life: 1.25
+          });
+        }
+      }
+      if (boss.dashTime <= 0 && (boss.dashQueue || 0) > 0) {
+        boss.dashQueue--;
+        if (boss.dashQueue > 0) {
+          boss.chargeWindup = 0.52;
+          boss.chargeAngle = Math.atan2(p.y - boss.y, p.x - boss.x);
+        } else {
+          boss.restTimer = 1.05;
+        }
+      }
       return true;
     }
 
@@ -351,8 +405,50 @@
         });
       }
     } else if (pattern === 'telegraph_dash') {
+      boss.dashQueue = 0;
       boss.chargeWindup = 0.65;
       boss.chargeAngle = Math.atan2(p.y - boss.y, p.x - boss.x);
+    } else if (pattern === 'twin_dash') {
+      boss.dashQueue = 2;
+      boss.chargeWindup = 0.68;
+      boss.chargeAngle = Math.atan2(p.y - boss.y, p.x - boss.x);
+    } else if (pattern === 'shockwave_nova') {
+      state.bossHazards.push({
+        type: 'nova_charge', boss, x: boss.x, y: boss.y, r: boss.r + 40,
+        telegraph: 0.85, maxTelegraph: 0.85,
+        gapAngle: Math.atan2(p.y - boss.y, p.x - boss.x),
+        fired: false, dmg: bDmg, life: 1.15
+      });
+    } else if (pattern === 'curtain_sweep') {
+      const baseA = Math.atan2(p.y - boss.y, p.x - boss.x);
+      const count = 11;
+      for (let w = 0; w < 2; w++) {
+        const spd = w === 0 ? 155 : 265;
+        const col = w === 0 ? '#f97316' : '#38bdf8';
+        for (let i = 0; i < count; i++) {
+          if (state.eBullets.length >= 260) break;
+          const a = baseA + (i - (count - 1) / 2) * 0.24 + (w === 1 ? 0.12 : 0);
+          state.eBullets.push({
+            x: boss.x, y: boss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+            r: 5.2, dmg: bDmg, life: 4.0, color: col
+          });
+        }
+      }
+    } else if (pattern === 'meteor_cross') {
+      const vx = p.vx || 0;
+      const vy = p.vy || 0;
+      const moveA = Math.hypot(vx, vy) > 15 ? Math.atan2(vy, vx) : Math.atan2(p.y - boss.y, p.x - boss.x);
+      for (let i = 0; i < 4; i++) {
+        const ahead = i < 3 ? (i * 95) : 140;
+        const sideAng = i === 3 ? (moveA + Math.PI * 0.5) : moveA;
+        state.bossHazards.push({
+          type: 'meteor',
+          x: clamp(p.x + Math.cos(sideAng) * ahead, 60, CONFIG.WORLD_SIZE - 60),
+          y: clamp(p.y + Math.sin(sideAng) * ahead, 60, CONFIG.WORLD_SIZE - 60),
+          r: 68, telegraph: 0.95 + i * 0.18, maxTelegraph: 0.95 + i * 0.18,
+          detonated: false, dmg: boss.dmg * 1.05, life: 1.45 + i * 0.18
+        });
+      }
     } else if (pattern === 'summon') {
       const types = ['runner', 'runner', 'runner', 'splitter'];
       const scale = window.GAME_DATA.getTimeScaling(state.elapsed, state.diffId, state.stage);

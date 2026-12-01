@@ -311,11 +311,22 @@
     }
 
     detailEl.classList.remove('hidden');
+    const detailPills = [];
+    if (Array.isArray(item.tags)) {
+      for (const tg of item.tags) {
+        const tm = TAG_META[tg];
+        if (tm) detailPills.push(`<span class="tag-pill ${tm.css}">${tm.label}</span>`);
+      }
+    }
+    if (item.canPierce) {
+      detailPills.push('<span class="tag-pill tag-pierce">🏹 관통 가능</span>');
+    }
     detailEl.innerHTML = `
       <div class="detail-head">
         <span class="detail-title">${item.icon} ${item.title}</span>
         <span class="detail-tag">${item.tag}</span>
       </div>
+      ${detailPills.length > 0 ? `<div class="detail-tags">${detailPills.join('')}</div>` : ''}
       <div class="detail-desc">${item.desc}</div>
       ${item.hint ? `<div class="detail-hint">${item.hint}</div>` : ''}
       ${item.penalty ? `<div class="detail-penalty">⚠ 패널티: ${item.penalty}</div>` : ''}
@@ -406,6 +417,8 @@
         icon: e.icon,
         title: `${e.name}${ocTag ? ` (${ocTag})` : ''}`,
         tag: ocTag ? `★ 진화 · ${ocTag}` : '★ 무기 진화',
+        tags: (w && w.tags) ? w.tags : [],
+        canPierce: !!(w && w.canPierce),
         desc: e.desc,
         hint: `기반 무기: ${w ? `${w.icon} ${w.name}` : e.weapon}${ocTag ? ` · 오버클럭: ${ocTag}` : ''}`
       });
@@ -479,6 +492,8 @@
         icon: u.icon,
         title: `${u.name} (Lv.${lv}/${u.maxLv})`,
         tag: `${cat ? cat.label : '모듈'}${exclBadge}`,
+        tags: (u.slotType === 'weapon' && u.tags) ? u.tags : [],
+        canPierce: !!(u.slotType === 'weapon' && u.canPierce),
         desc: u.desc,
         hint: getEvolutionHint(u.id, saveData.discoveredEvos, st.upgrades, s.evoPassiveDiscount || 0, st.evolutions)
       });

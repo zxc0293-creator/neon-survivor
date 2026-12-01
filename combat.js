@@ -246,7 +246,7 @@ window.CombatSystem = (() => {
     if (state.isCoop && state.isHost && !eff._localOnly && state.callbacks && state.callbacks.onNetFx) {
       const nowMs = performance.now();
       const key = `${eff.type}_${eff.ownerId}`;
-      const minGap = eff.type === 'flame_cone' ? 90 : (eff.type === 'lightning' ? 55 : 35);
+      const minGap = eff.type === 'lightning' ? 55 : 35;
       if (nowMs - (_netFxThrottle[key] || 0) >= minGap) {
         _netFxThrottle[key] = nowMs;
         state.callbacks.onNetFx(eff);
@@ -650,7 +650,7 @@ window.CombatSystem = (() => {
   }
 
   // 진화 분기 확장용 공용 훅 (현재 오버클럭 보너스 비활성 · 추후 무기별 고유 2택 연결 지점)
-  const NON_CD_TIMER_KEYS = new Set(['rotaryAngle', 'empStacks', 'orbBurstTimer']);
+  const NON_CD_TIMER_KEYS = new Set(['rotaryAngle', 'rotaryCenterA', 'empStacks', 'orbBurstTimer']);
   function reduceAllWeaponCooldowns(timers, mult) {
     if (!timers) return;
     for (const tk of Object.keys(timers)) {
@@ -824,10 +824,9 @@ window.CombatSystem = (() => {
     const meleeAreaMult = 1.0 + (cs.meleeAreaMult || 0) + meleeLv * 0.05;
     const meleeKnockMult = 1.0 + meleeLv * 0.05 + (tsEf.meleeKnockAdd || 0);
     const meleeLeech = cs.meleeLeech || 0;
-    const summonDmgMult = 1.0 + (cs.summonDmgMult || 0) + sumOverLv * 0.10;
+    const summonDmgMult = 1.0 + (cs.summonDmgMult || 0) + sumOverLv * 0.10 + (tsEf.summonDmgAdd || 0);
     const summonCountAdd = Math.ceil(sumOverLv / 2);
-    const summonDurMult = 1.0 + sumOverLv * 0.20 + (tsEf.summonDurAdd || 0);
-    const summonCdMult = Math.max(0.65, 1 / (1 + (tsEf.summonRateAdd || 0)));
+    const summonCdMult = Math.max(0.55, 1 / (1 + sumOverLv * 0.08 + (tsEf.summonRateAdd || 0)));
     const burnDmgMult = 1.0 + (tsEf.burnDmgAdd || 0);
     const burnDurMult = 1.0 + (tsEf.burnDurAdd || 0);
     const slowBonusAdd = tsEf.slowBonusAdd || 0;
@@ -855,6 +854,7 @@ window.CombatSystem = (() => {
     let passiveSlots = CONFIG.PASSIVE_SLOTS_BASE;
     let evoPassiveDiscount = 0;
     let evoDmgBonus = 0;
+    let evoCdrMult = 1.0;
 
     let enemyHpMult = 1.0;
     let enemySpdMult = 1.0;
@@ -862,7 +862,7 @@ window.CombatSystem = (() => {
     let spawnMult = diff.spawnMult;
     let maxHpMult = 1.0;
 
-    // 보스/제단 유물 12종 효과 (진화 촉매: 무기 Lv.4 즉시 진화 & MAX)
+    // 보스/제단 유물 12종 효과 (진화 증폭기: 진화 무기 피해 +25% · 쿨타임 -10%)
     if (rlv('relic_wpn_slot') > 0) {
       weaponSlots += rlv('relic_wpn_slot');
     }
@@ -874,8 +874,8 @@ window.CombatSystem = (() => {
       shieldDmgMult += rlv('relic_boss_slayer') * 0.38;
     }
     if (rlv('relic_evo_catalyst') > 0) {
-      evoPassiveDiscount += 1;
-      evoDmgBonus += 0.15 * rlv('relic_evo_catalyst');
+      evoDmgBonus += 0.25 * rlv('relic_evo_catalyst');
+      evoCdrMult = Math.max(0.70, 1 - 0.10 * rlv('relic_evo_catalyst'));
     }
     if (rlv('relic_vamp_heart') > 0) {
       maxHp += rlv('relic_vamp_heart') * 8;
@@ -995,7 +995,6 @@ window.CombatSystem = (() => {
       meleeLeech,
       summonDmgMult,
       summonCountAdd,
-      summonDurMult,
       summonCdMult,
       burnDmgMult,
       burnDurMult,
@@ -1016,6 +1015,7 @@ window.CombatSystem = (() => {
       passiveSlots,
       evoPassiveDiscount,
       evoDmgBonus,
+      evoCdrMult,
       enemyHpMult,
       enemySpdMult,
       enemyDmgMult,

@@ -187,15 +187,15 @@
       id: 'evo_inferno', weapon: 'flamer', branch: 'A', weaponReq: 5,
       name: '인페르노 브레스', icon: '🐉', roleTag: '지속 방사',
       compare: '지속 방사 vs 화상 기폭',
-      summary: '양방향 푸른 플라즈마 · 화상 2배 · 피격/실드 시 360° 반사',
-      desc: '양방향 고온 푸른 플라즈마(화상 2배) · 피격 또는 실드 방어 시 360° 화염 반사 폭풍 발동!'
+      summary: '양방향 연속 푸른 플라즈마 · 화상 2배 · 피격/실드 시 360° 반사',
+      desc: '양방향 고온 푸른 플라즈마 연속 방사(화상 2배) · 피격 또는 실드 방어 시 360° 화염 반사 폭풍 발동!'
     },
     {
       id: 'evo_flash_over', weapon: 'flamer', branch: 'B', weaponReq: 5,
       name: '플래시 오버', icon: '💥', roleTag: '화상 기폭',
       compare: '지속 방사 vs 화상 기폭',
-      summary: '고압 화염 빔 · 화상 3중첩 적 스택 소모 대폭발 확산',
-      desc: '고압 화염 빔을 방사해 화상 중첩을 쌓고, 3중첩 이상 적 타격 시 스택을 소모해 화염 대폭발을 확산시킵니다.'
+      summary: '고압 연속 화염 · 화상 누적 시 스택 소모 대폭발 확산',
+      desc: '고압 화염 스트림을 연속 방사해 화상 중첩을 쌓고, 누적 적 타격 시 스택을 소모해 화염 대폭발을 확산시킵니다.'
     },
 
     // =========================================================
@@ -391,8 +391,8 @@
       id: 'evo_rail_cannon', weapon: 'rail_sniper', branch: 'A', weaponReq: 5,
       name: '오메가 레일캐논', icon: '☄️', roleTag: '처치 순환',
       compare: '처치 순환 vs 보스 3점사',
-      summary: '100% 확정 치명 전장 관통 빔 · 처치 시 쿨 40% 반환',
-      desc: '100% 확정 치명타 전장 관통 레일 빔을 발사하며 처치 시 쿨타임 40%를 즉시 반환합니다.'
+      summary: '순간 100% 치명 푸른 전격 레일 빔 + 충격 폭발 · 처치 시 쿨 40% 반환',
+      desc: '초고속 푸른 전격 레일 빔을 순간 발사해 경로 전체를 100% 확정 치명타로 관통·폭발시키며, 처치 시 쿨타임 40%를 반환합니다.'
     },
     {
       id: 'evo_triple_repeater', weapon: 'rail_sniper', branch: 'B', weaponReq: 5,
@@ -428,8 +428,8 @@
       id: 'evo_killchain_revolver', weapon: 'mark_revolver', branch: 'B', weaponReq: 5,
       name: '킬 체인 리볼버', icon: '🔫', roleTag: '군집 연쇄',
       compare: '보스 처형 vs 군집 연쇄',
-      summary: '4방향 동시 사격 · 표식 처치 시 표식 전이 + 쿨 50% 반환',
-      desc: '4방향 동시 사격 · 표식 적 처치 시 인접 적에게 표식을 전이하고 쿨 50% 반환(회당 1회·하한 35%).'
+      summary: '전방 집중 4연발(+멀티샷) · 처치 시 주변 2기 자동 유도 연쇄탄 + 쿨 50% 반환',
+      desc: '가장 가까운 위협 방향으로 고속 관통탄 4발(+멀티샷)을 집중 사격! 적 처치(또는 보스 3타) 시 주변 2기에게 자동 유도 연쇄탄이 전이되며 쿨타임 50%를 반환합니다.'
     },
 
     {
@@ -449,10 +449,10 @@
 
     {
       id: 'evo_rotary_laser', weapon: 'laser', branch: 'A', weaponReq: 5,
-      name: '로터리 레이저 어레이', icon: '🌐', roleTag: '회전 광역',
-      compare: '회전 광역 vs 단일 멜팅',
-      summary: '4갈래 고출력 레이저 상시 회전 절단 · 실드 +25%',
-      desc: '4갈래 고출력 레이저가 플레이어를 중심으로 상시 회전하며 전방위 적을 절단합니다(실드 피해 +25%).'
+      name: '로터리 레이저 어레이', icon: '🌐', roleTag: '교차 스윕',
+      compare: '교차 스윕 vs 단일 멜팅',
+      summary: '전방 2갈래 초고출력 레이저 저속 교차 스윕 · 실드 +25%',
+      desc: '가장 가까운 위협 방향을 중심으로 2갈래 초고출력 네온 레이저가 좌우 ±50°를 저속 교차 스윕하며 전방의 적을 확실히 절단합니다(실드 피해 +25%).'
     },
     {
       id: 'evo_prism_focus', weapon: 'laser', branch: 'B', weaponReq: 5,
@@ -529,8 +529,8 @@
       id: 'evo_crimson_chains', weapon: 'blood_whip', branch: 'A', weaponReq: 5,
       name: '선혈 역병 사슬', icon: '⛓️', roleTag: '자해 채찍',
       compare: '자해 채찍 vs 결박·공유',
-      summary: 'HP 3% 소모(20% 안전선) 4방향 사슬 폭풍 · 맹독 2중첩',
-      desc: 'HP 3% 소모(20% 안전선) 4방향 핏빛 사슬 폭풍 · ☠️ 맹독 2중첩 · 잃은 체력 비례 +60% · 처치 회복.'
+      summary: 'HP 3% 소모(20% 안전선) 자동 조준 3갈래 광역 사슬 · 맹독 2중첩',
+      desc: 'HP 3% 소모(20% 안전선) 가장 가까운 적 방향으로 3갈래 광역 사슬 강타 · ☠️ 맹독 2중첩 · 잃은 체력 비례 +60% · 처치 회복.'
     },
     {
       id: 'evo_blood_binder', weapon: 'blood_whip', branch: 'B', weaponReq: 5,

@@ -444,10 +444,10 @@
     if (App.state.spawnTimer <= 0) {
       const coopSc = getCoopScale(App.state);
       const worldMods = App.state.teamWorldMods || App.state.stats;
-      const baseInterval = Math.max(0.24, 0.94 - App.state.stage * 0.017);
+      const baseInterval = Math.max(0.18, 0.72 - App.state.stage * 0.014);
       App.state.spawnTimer = baseInterval / (worldMods.spawnMult * coopSc.spawnRate);
 
-      const batch = Math.min(5, 1 + Math.floor(App.state.stage / 9));
+      const batch = Math.min(7, 2 + Math.floor(App.state.stage / 7));
       const st = App.state.stage;
       // 스테이지 해금 적 기반 가중치 풀 (초반 특정 몹 80~90% 독점 버그 해결)
       const weights = [
@@ -476,7 +476,7 @@
 
     App.state.eliteTimer -= dt;
     if (App.state.eliteTimer <= 0) {
-      App.state.eliteTimer = Math.max(12, 22 - App.state.stage * 0.18);
+      App.state.eliteTimer = Math.max(10, 19 - App.state.stage * 0.16);
       spawnEnemy('elite');
     }
 

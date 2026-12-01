@@ -2202,6 +2202,13 @@ html, body {
   color: var(--cyan);
 }
 
+.detail-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
 .detail-desc {
   font-size: 12px;
   line-height: 1.48;
@@ -3138,6 +3145,12 @@ html, body {
   background: rgba(255, 209, 102, 0.18);
   border: 1px solid rgba(255, 209, 102, 0.55);
   color: #fef08a;
+}
+
+.tag-pierce {
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.52);
+  color: #6ee7b7;
 }
 
 /* 일시정지 화면 활성 태그 세트 섹션 */

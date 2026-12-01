@@ -141,6 +141,68 @@
     ctx.closePath();
   }
 
+  function drawFlameStream(x, y, angle, range, halfA, isEvo, visAlpha, progress) {
+    const R = Math.max(24, range || 120);
+    const flT = (App.state.elapsed || 0) * 26 + (angle || 0) * 3.7;
+    const puffSprite = isEvo ? _flamePuffEvo : _flamePuffNormal;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle || 0);
+    ctx.globalCompositeOperation = 'lighter';
+
+    ctx.globalAlpha = visAlpha * 0.48;
+    ctx.fillStyle = isEvo ? '#0ea5e9' : '#ea580c';
+    ctx.beginPath();
+    ctx.moveTo(8, -4);
+    const tongues = 7;
+    for (let k = 0; k <= tongues * 2; k++) {
+      const u = k / (tongues * 2);
+      const a = -halfA + u * halfA * 2;
+      const isTip = (k % 2 === 1);
+      const wave = Math.sin(flT + k * 2.15 + progress * 5.0);
+      const edgeFade = 1 - Math.abs(u - 0.5) * 0.36;
+      const lenMult = (isTip ? (0.94 + wave * 0.11) : (0.72 + wave * 0.08)) * edgeFade;
+      const rad = R * lenMult;
+      ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    ctx.lineTo(8, 4);
+    ctx.closePath();
+    ctx.fill();
+
+    const puffCount = 7;
+    for (let pi = 0; pi < puffCount; pi++) {
+      const frac = ((pi + 0.35 + progress) % 1);
+      if (frac <= 0.02 || frac >= 0.98) continue;
+      const lane = ((pi % 3) - 1) * 0.55 + Math.sin(flT * 0.65 + pi * 2.4) * 0.24;
+      const pa = clamp(lane, -0.92, 0.92) * halfA;
+      const pd = 14 + frac * (R - 18);
+      const px = Math.cos(pa) * pd;
+      const py = Math.sin(pa) * pd;
+      const pr = Math.max(9, (0.14 + frac * 0.27) * R * Math.sin(halfA) * 1.15);
+      ctx.globalAlpha = Math.sin(clamp(frac, 0, 1) * Math.PI) * visAlpha * 0.82;
+      ctx.drawImage(puffSprite, px - pr, py - pr, pr * 2, pr * 2);
+    }
+
+    const coreR = R * 0.50;
+    const coreArc = halfA * 0.50;
+    ctx.globalAlpha = visAlpha * 0.78;
+    ctx.fillStyle = isEvo ? '#e0f2fe' : '#fef08a';
+    ctx.beginPath();
+    ctx.moveTo(6, -2.5);
+    for (let ck = 0; ck <= 8; ck++) {
+      const cu = ck / 8;
+      const ca = -coreArc + cu * coreArc * 2;
+      const cw = (ck % 2 === 1 ? 1.0 : 0.78) + Math.sin(flT * 1.3 + ck * 1.9) * 0.09;
+      const cr = coreR * cw * (1 - Math.abs(cu - 0.5) * 0.3);
+      ctx.lineTo(Math.cos(ca) * cr, Math.sin(ca) * cr);
+    }
+    ctx.lineTo(6, 2.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   function renderAmbientParticles(w, h) {
     if (saveData.ambientEnabled === false) return;
     const gmk = App.state.biome.gimmick;
@@ -1157,6 +1219,26 @@
         ctx.restore();
       } else if (hz.type === 'void_well') {
         ctx.drawImage(_glowVoidWell, hz.x - hz.r, hz.y - hz.r, hz.r * 2, hz.r * 2);
+      } else if (hz.type === 'nova_charge') {
+        const prog = 1 - clamp(hz.telegraph / Math.max(0.01, hz.maxTelegraph), 0, 1);
+        const gapHalf = 0.40;
+        ctx.save();
+        // 안전 통로 2곳(시안 아크) 표시
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.72)';
+        ctx.lineWidth = 4;
+        for (let g = 0; g < 2; g++) {
+          const ga = hz.gapAngle + g * Math.PI;
+          ctx.beginPath();
+          ctx.arc(hz.x, hz.y, hz.r + 18, ga - gapHalf, ga + gapHalf);
+          ctx.stroke();
+        }
+        // 탄막 폭발 예정 구역(핑크 아크) & 수축 차징 링
+        ctx.strokeStyle = 'rgba(255, 42, 133, 0.85)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(hz.x, hz.y, hz.r * (1.25 - prog * 0.45), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       } else if (hz.type === 'rot_laser') {
         ctx.save();
         for (let arm = 0; arm < hz.arms; arm++) {
@@ -1403,21 +1485,91 @@
       const ratio = bm.life / bm.maxLife;
       const bAlpha = allyAlpha(bm.ownerId);
       ctx.save();
-      ctx.globalAlpha = bm.color ? bAlpha * (0.4 + ratio * 0.5) : bAlpha;
       ctx.lineCap = 'round';
-      ctx.strokeStyle = bm.color || (bm.isEvo ? `rgba(253, 224, 71, ${0.4 + ratio * 0.5})` : `rgba(244, 63, 94, ${0.35 + ratio * 0.5})`);
-      ctx.lineWidth = bm.width * (0.7 + ratio * 0.4);
-      ctx.beginPath();
-      ctx.moveTo(bm.x1, bm.y1);
-      ctx.lineTo(bm.x2, bm.y2);
-      ctx.stroke();
-      ctx.globalAlpha = bAlpha;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = bm.width * 0.35;
-      ctx.beginPath();
-      ctx.moveTo(bm.x1, bm.y1);
-      ctx.lineTo(bm.x2, bm.y2);
-      ctx.stroke();
+      if (bm.isRailBeam) {
+        // v7.16 오메가 레일캐논(A): 짧은 전격 블루 순간 빔 + 아크 방전
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = bAlpha * ratio * 0.55;
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = bm.width * (1.45 + ratio * 0.4);
+        ctx.beginPath();
+        ctx.moveTo(bm.x1, bm.y1);
+        ctx.lineTo(bm.x2, bm.y2);
+        ctx.stroke();
+
+        ctx.globalAlpha = bAlpha * ratio;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = bm.width * 0.85;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = bm.width * 0.34;
+        ctx.stroke();
+
+        // 빔 축을 감싸는 전격 아크
+        const dx = bm.x2 - bm.x1;
+        const dy = bm.y2 - bm.y1;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        ctx.strokeStyle = '#a5f3fc';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(bm.x1, bm.y1);
+        for (let s = 1; s < 10; s++) {
+          const f = s / 10;
+          const jitter = ((s % 2 === 0 ? 1 : -1) * (8 + Math.random() * 10)) * ratio;
+          ctx.lineTo(bm.x1 + dx * f + nx * jitter, bm.y1 + dy * f + ny * jitter);
+        }
+        ctx.lineTo(bm.x2, bm.y2);
+        ctx.stroke();
+      } else if (bm.isRotary) {
+        // v7.16 로터리 레이저 어레이(A): 고가시성 이중 글로우 + 백열 코어 + 끝단 에너지 볼
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = bAlpha * 0.32;
+        ctx.strokeStyle = '#00f0ff';
+        ctx.lineWidth = bm.width * 1.75;
+        ctx.beginPath();
+        ctx.moveTo(bm.x1, bm.y1);
+        ctx.lineTo(bm.x2, bm.y2);
+        ctx.stroke();
+
+        ctx.globalAlpha = bAlpha * 0.88;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = bm.width;
+        ctx.beginPath();
+        ctx.moveTo(bm.x1, bm.y1);
+        ctx.lineTo(bm.x2, bm.y2);
+        ctx.stroke();
+
+        ctx.globalAlpha = bAlpha;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = bm.width * 0.42;
+        ctx.beginPath();
+        ctx.moveTo(bm.x1, bm.y1);
+        ctx.lineTo(bm.x2, bm.y2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#a5f3fc';
+        ctx.beginPath();
+        ctx.arc(bm.x2, bm.y2, bm.width * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.globalAlpha = bm.color ? bAlpha * (0.4 + ratio * 0.5) : bAlpha;
+        ctx.strokeStyle = bm.color || (bm.isEvo ? `rgba(253, 224, 71, ${0.4 + ratio * 0.5})` : `rgba(244, 63, 94, ${0.35 + ratio * 0.5})`);
+        ctx.lineWidth = bm.width * (0.7 + ratio * 0.4);
+        ctx.beginPath();
+        ctx.moveTo(bm.x1, bm.y1);
+        ctx.lineTo(bm.x2, bm.y2);
+        ctx.stroke();
+        ctx.globalAlpha = bAlpha;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = bm.width * 0.35;
+        ctx.beginPath();
+        ctx.moveTo(bm.x1, bm.y1);
+        ctx.lineTo(bm.x2, bm.y2);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -1639,6 +1791,16 @@
           ctx.stroke();
         }
         ctx.restore();
+      }
+
+      if (pl.flamerStream && pl.flamerStream.active && !pl.downed && !pl.eliminated) {
+        const fs = pl.flamerStream;
+        const streamAlpha = allyAlpha(pl.id) * (0.86 + 0.08 * Math.sin(App.state.elapsed * 18));
+        const streamProg = (App.state.elapsed * 2.8) % 1;
+        drawFlameStream(pl.x, pl.y, fs.angle, fs.range, fs.arc, fs.isEvoA, streamAlpha, streamProg);
+        if (fs.dual) {
+          drawFlameStream(pl.x, pl.y, fs.angle + Math.PI, fs.range, fs.arc, fs.isEvoA, streamAlpha, streamProg);
+        }
       }
 
       drawPlayerCore(pl);
@@ -1998,71 +2160,7 @@
       } else if (ef.type === 'flame_cone') {
         const R = Math.max(24, ef.r || 120);
         if (Math.abs(ef.x - cam.x) > halfW + R + 40 || Math.abs(ef.y - cam.y) > halfH + R + 40) continue;
-        const halfA = ef.arc || 0.42;
-        const isEvo = !!ef.isEvo;
-        const flT = (App.state.elapsed || 0) * 26 + (ef.angle || 0) * 3.7;
-        const visAlpha = clamp(alpha * 1.15, 0, 1);
-        const puffSprite = isEvo ? _flamePuffEvo : _flamePuffNormal;
-
-        ctx.save();
-        ctx.translate(ef.x, ef.y);
-        ctx.rotate(ef.angle || 0);
-        ctx.globalCompositeOperation = 'lighter';
-
-        // 1) 외곽 일렁이는 화염 본체 (단색 레이어 + 사전 렌더 글로우 스프라이트로 createRadialGradient 10회/프레임 제거)
-        ctx.globalAlpha = visAlpha * 0.48;
-        ctx.fillStyle = isEvo ? '#0ea5e9' : '#ea580c';
-        ctx.beginPath();
-        ctx.moveTo(8, -4);
-        const tongues = 7;
-        for (let k = 0; k <= tongues * 2; k++) {
-          const u = k / (tongues * 2);
-          const a = -halfA + u * halfA * 2;
-          const isTip = (k % 2 === 1);
-          const wave = Math.sin(flT + k * 2.15 + progress * 5.0);
-          const edgeFade = 1 - Math.abs(u - 0.5) * 0.36;
-          const lenMult = (isTip ? (0.94 + wave * 0.11) : (0.72 + wave * 0.08)) * edgeFade;
-          const rad = R * lenMult;
-          ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-        }
-        ctx.lineTo(8, 4);
-        ctx.closePath();
-        ctx.fill();
-
-        // 2) 사전 렌더된 라디얼 글로우 화염구 7개 (Zero-allocation drawImage)
-        const puffCount = 7;
-        for (let pi = 0; pi < puffCount; pi++) {
-          const frac = (pi + 0.35 + progress * 0.9) / (puffCount + 0.25);
-          if (frac <= 0.02 || frac >= 1.02) continue;
-          const lane = ((pi % 3) - 1) * 0.55 + Math.sin(flT * 0.65 + pi * 2.4) * 0.24;
-          const pa = clamp(lane, -0.92, 0.92) * halfA;
-          const pd = 14 + frac * (R - 18);
-          const px = Math.cos(pa) * pd;
-          const py = Math.sin(pa) * pd;
-          const pr = Math.max(9, (0.14 + frac * 0.27) * R * Math.sin(halfA) * 1.15);
-          ctx.globalAlpha = Math.sin(clamp(frac, 0, 1) * Math.PI) * visAlpha * 0.82;
-          ctx.drawImage(puffSprite, px - pr, py - pr, pr * 2, pr * 2);
-        }
-
-        // 3) 노즐 직후 고온 백열 코어 제트
-        const coreR = R * 0.50;
-        const coreArc = halfA * 0.50;
-        ctx.globalAlpha = visAlpha * 0.78;
-        ctx.fillStyle = isEvo ? '#e0f2fe' : '#fef08a';
-        ctx.beginPath();
-        ctx.moveTo(6, -2.5);
-        for (let ck = 0; ck <= 8; ck++) {
-          const cu = ck / 8;
-          const ca = -coreArc + cu * coreArc * 2;
-          const cw = (ck % 2 === 1 ? 1.0 : 0.78) + Math.sin(flT * 1.3 + ck * 1.9) * 0.09;
-          const cr = coreR * cw * (1 - Math.abs(cu - 0.5) * 0.3);
-          ctx.lineTo(Math.cos(ca) * cr, Math.sin(ca) * cr);
-        }
-        ctx.lineTo(6, 2.5);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.restore();
+        drawFlameStream(ef.x, ef.y, ef.angle || 0, R, ef.arc || 0.42, !!ef.isEvo, clamp(alpha * 1.15, 0, 1), progress);
       } else if (ef.type === 'frost_cone') {
         const waveR = ef.r * (0.25 + progress * 0.75);
         ctx.save();
