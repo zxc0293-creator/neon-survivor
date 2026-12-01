@@ -85,12 +85,14 @@
         <span class="bar-text fever-text" id="feverText">⚡ OVERDRIVE 0%</span>
       </div>
 
-      <!-- 처치 · 점수 · 콤보 · 저주 1줄 통합 -->
+      <!-- 처치 · 점수 · 콤보 · 저주 · 테스트 이동 모드 1줄 통합 -->
       <div class="hud-subrow">
         <span class="substat-chip">💀<strong id="killText">0</strong></span>
         <span class="substat-chip core-inline">🏆<strong id="runScoreText">0</strong></span>
         <span id="comboInline" class="combo-pill hidden">🔥<strong id="comboCount">0</strong></span>
         <span id="curseBadge" class="curse-pill hidden">☠<strong id="curseCount">0</strong></span>
+        <span id="autoMoveBadge" class="test-mode-pill auto hidden">🤖 AUTO</span>
+        <span id="tapMoveBadge" class="test-mode-pill tap hidden">🎯 TAP</span>
       </div>
 
       <!-- v6.0 3인 협동 팀원 미니 상태바 -->
@@ -144,6 +146,7 @@
           <div class="lobby-quick-tools">
             <div class="core-wallet" title="최고 점수">🏆 <strong id="lobbyBestScoreText">0</strong></div>
             <button id="btnOpenCodex" type="button" class="quick-pill-btn codex-quick" title="진화·반응 도감">📖 도감</button>
+            <button id="btnOpenSettings" type="button" class="quick-pill-btn settings-quick" title="게임 및 테스트 설정">⚙ 설정</button>
           </div>
         </div>
 
@@ -523,6 +526,58 @@
 
       <div class="modal-sticky-foot">
         <button id="btnCodexClose" class="primary-btn">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       로비 설정 모달 (사운드/효과 & 테스트용 이동 보조 ON/OFF)
+       ========================================================= -->
+  <div id="settingsOverlay" class="overlay hidden">
+    <div class="modal modal-shell settings-modal">
+      <div class="modal-sticky-head">
+        <div class="lobby-topbar">
+          <div>
+            <div class="title-kicker">SYSTEM SETTINGS // TEST TOOLS</div>
+            <h2>⚙ 게임 설정</h2>
+          </div>
+          <button id="btnSettingsCloseTop" type="button" class="modal-x-btn" aria-label="설정 닫기">✕</button>
+        </div>
+      </div>
+
+      <div class="modal-scroll-body">
+        <div class="settings-section">
+          <div class="settings-sec-title">사운드 · 그래픽</div>
+          <div class="pause-sound-row settings-sound-row">
+            <button id="btnSetBgm" type="button" class="sound-toggle-btn active">🎵 BGM 켜짐</button>
+            <button id="btnSetSfx" type="button" class="sound-toggle-btn active">🔊 SFX 켜짐</button>
+            <button id="btnSetAmbient" type="button" class="sound-toggle-btn active">✨ 배경 효과 켜짐</button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-sec-title">🧪 테스트 이동 설정</div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <div class="settings-row-title">🤖 자동 이동 (AUTO)</div>
+              <div class="settings-row-desc">적·탄막·위험 장판을 자동 회피하며 경험치·상자·보급을 수집합니다.</div>
+            </div>
+            <button id="btnSetAutoMove" type="button" class="settings-toggle-pill" aria-pressed="false">OFF</button>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <div class="settings-row-title">🎯 터치/클릭 위치 이동</div>
+              <div class="settings-row-desc">화면을 클릭·터치한 지점으로 이동합니다. (OFF 시 기존 드래그 조이스틱 사용)</div>
+            </div>
+            <button id="btnSetTapMove" type="button" class="settings-toggle-pill" aria-pressed="false">OFF</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-sticky-foot">
+        <button id="btnSettingsClose" type="button" class="primary-btn">닫기</button>
       </div>
     </div>
   </div>

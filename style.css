@@ -503,6 +503,25 @@ html, body {
   font-weight: 800;
 }
 
+.test-mode-pill {
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-family: var(--font-num);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+}
+.test-mode-pill.auto {
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.22);
+  border: 1px solid rgba(34, 197, 94, 0.58);
+}
+.test-mode-pill.tap {
+  color: #67e8f9;
+  background: rgba(0, 240, 255, 0.2);
+  border: 1px solid rgba(0, 240, 255, 0.55);
+}
+
 /* 4. 우측 상단: 일시정지 버튼 1개 + 소형 레이더 미니맵 */
 .hud-right {
   position: absolute;
@@ -1003,6 +1022,10 @@ html, body {
 .quick-pill-btn.codex-quick {
   border-color: rgba(255, 209, 102, 0.45);
   color: #fde68a;
+}
+.quick-pill-btn.settings-quick {
+  border-color: rgba(0, 240, 255, 0.48);
+  color: #a5f3fc;
 }
 
 .title-kicker, .gameover-kicker, .victory-kicker {
@@ -3168,4 +3191,100 @@ html, body {
 .codex-route-badge.route-b {
   background: rgba(244, 114, 182, 0.22);
   color: #f9a8d4;
+}
+
+/* =========================================================
+   로비 설정 모달 (사운드/배경 효과 & 테스트용 이동 ON/OFF)
+   ========================================================= */
+#settingsOverlay { z-index: 38; }
+
+.settings-modal {
+  max-width: 500px;
+}
+
+.settings-modal h2 {
+  font-size: 20px;
+  font-weight: 900;
+  margin-top: 2px;
+}
+
+.settings-section {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(0, 240, 255, 0.18);
+  border-radius: 12px;
+  padding: 11px 12px;
+  margin-bottom: 10px;
+  text-align: left;
+}
+
+.settings-sec-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--cyan);
+  letter-spacing: 0.4px;
+  margin-bottom: 8px;
+}
+
+.settings-sound-row {
+  margin-bottom: 0;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(8, 15, 34, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.settings-row + .settings-row {
+  margin-top: 8px;
+}
+
+.settings-row-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-row-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+  margin-bottom: 2px;
+}
+
+.settings-row-desc {
+  font-size: 11px;
+  line-height: 1.38;
+  color: var(--muted);
+}
+
+.settings-toggle-pill {
+  flex-shrink: 0;
+  min-width: 66px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  font-family: var(--font-num);
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--muted);
+  transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.settings-toggle-pill:active {
+  transform: scale(0.94);
+}
+
+.settings-toggle-pill.active {
+  background: rgba(34, 197, 94, 0.22);
+  border-color: rgba(34, 197, 94, 0.72);
+  color: #86efac;
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.25);
 }

@@ -176,6 +176,8 @@
     comboCount: document.getElementById('comboCount'),
     curseBadge: document.getElementById('curseBadge'),
     curseCount: document.getElementById('curseCount'),
+    autoMoveBadge: document.getElementById('autoMoveBadge'),
+    tapMoveBadge: document.getElementById('tapMoveBadge'),
     coopTeamHud: document.getElementById('coopTeamHud'),
     btnPause: document.getElementById('btnPause'),
 
@@ -220,6 +222,17 @@
     btnBackToChar: document.getElementById('btnBackToChar'),
     btnStart: document.getElementById('btnStart'),
     btnOpenCodex: document.getElementById('btnOpenCodex'),
+    btnOpenSettings: document.getElementById('btnOpenSettings'),
+
+    // 로비 설정 모달
+    settingsOverlay: document.getElementById('settingsOverlay'),
+    btnSettingsCloseTop: document.getElementById('btnSettingsCloseTop'),
+    btnSettingsClose: document.getElementById('btnSettingsClose'),
+    btnSetBgm: document.getElementById('btnSetBgm'),
+    btnSetSfx: document.getElementById('btnSetSfx'),
+    btnSetAmbient: document.getElementById('btnSetAmbient'),
+    btnSetAutoMove: document.getElementById('btnSetAutoMove'),
+    btnSetTapMove: document.getElementById('btnSetTapMove'),
 
     // v6.0 협동 멀티 로비 & 서버 설정 UI
     btnModeSolo: document.getElementById('btnModeSolo'),
@@ -369,7 +382,9 @@
       selectedSkin: 'default',
       selectedDiff: 'normal',
       equippedSkills: ['sk_shockwave'],
-      ambientEnabled: true
+      ambientEnabled: true,
+      autoMoveEnabled: false,
+      tapMoveEnabled: false
     };
   }
 
@@ -439,7 +454,9 @@
         selectedSkin: (parsed.selectedSkin && SKIN_MAP && SKIN_MAP[parsed.selectedSkin]) ? parsed.selectedSkin : 'default',
         selectedDiff: parsed.selectedDiff === 'hard' && parsed.hardUnlocked ? 'hard' : 'normal',
         equippedSkills: eq.slice(0, CONFIG.ACTIVE_SKILL_SLOTS),
-        ambientEnabled: parsed.ambientEnabled !== false
+        ambientEnabled: parsed.ambientEnabled !== false,
+        autoMoveEnabled: !!parsed.autoMoveEnabled,
+        tapMoveEnabled: !!parsed.tapMoveEnabled
       };
       return nextSave;
     } catch {
@@ -515,6 +532,20 @@
     currX: 0, currY: 0,
     dx: 0, dy: 0
   };
+  const tapMove = {
+    active: false,
+    holding: false,
+    pointerId: null,
+    x: 0,
+    y: 0
+  };
+  const autoAi = {
+    dx: 0,
+    dy: 0,
+    wanderAngle: 0
+  };
+  let bgmEnabledState = true;
+  let sfxEnabledState = true;
 
   function formatTime(sec) {
     const s = Math.max(0, Math.floor(sec));
@@ -1231,6 +1262,7 @@
     ui.victoryOverlay.classList.add('hidden');
     ui.gameoverOverlay.classList.add('hidden');
     ui.codexOverlay.classList.add('hidden');
+    if (ui.settingsOverlay) ui.settingsOverlay.classList.add('hidden');
     if (ui.netConfigOverlay) ui.netConfigOverlay.classList.add('hidden');
     if (ui.hostDisconnectOverlay) ui.hostDisconnectOverlay.classList.add('hidden');
   }
@@ -1286,6 +1318,7 @@
     if (ui.coopLevelupStatus) ui.coopLevelupStatus.classList.add('hidden');
     if (ui.coopRelicStatus) ui.coopRelicStatus.classList.add('hidden');
     setupSkillBarLabels();
+    syncSettingsUi();
 
     const localP = getLocalPlayer(state);
     const charDef = CHAR_MAP[(localP && localP.charId) || state.charId];
@@ -3838,8 +3871,316 @@
   }
 
   // =========================================================
-  // 메인 업데이트 루프
+  // 메인 업데이트 루프 · 자동 이동(AUTO) AI & 터치 위치 이동
   // =========================================================
+  function distToSegmentInfo(px, py, x1, y1, x2, y2) {
+    const abx = x2 - x1;
+    const aby = y2 - y1;
+    const ab2 = abx * abx + aby * aby;
+    if (ab2 <= 1e-6) {
+      return { dx: px - x1, dy: py - y1, d: Math.hypot(px - x1, py - y1) };
+    }
+    const t = clamp(((px - x1) * abx + (py - y1) * aby) / ab2, 0, 1);
+    const cx = x1 + abx * t;
+    const cy = y1 + aby * t;
+    const dx = px - cx;
+    const dy = py - cy;
+    return { dx, dy, d: Math.hypot(dx, dy) };
+  }
+
+  function computeAutoMoveVector(st, pl) {
+    if (!st || !pl || pl.downed || pl.eliminated) return { dx: 0, dy: 0 };
+
+    let fx = 0;
+    let fy = 0;
+    let dangerLevel = 0;
+    const px = pl.x;
+    const py = pl.y;
+    const pr = pl.r || 10;
+
+    // 1) 적 회피 (보스/엘리트 가중 + 근접 선회)
+    let nearestEnemyDist = Infinity;
+    let nearEnemyDx = 0;
+    let nearEnemyDy = 0;
+    const enemies = st.enemies || [];
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e || e.dead || e.isDecoy) continue;
+      const dx = px - e.x;
+      const dy = py - e.y;
+      const d2 = dx * dx + dy * dy;
+      const avoidR = (e.isBoss ? 310 : (e.isElite ? 245 : 210)) + (e.r || 14);
+      if (d2 >= avoidR * avoidR) continue;
+      const d = Math.sqrt(d2) || 1;
+      const t = 1 - d / avoidR;
+      const w = (e.isBoss ? 4.4 : (e.isElite ? 2.6 : 1.7)) * (t * t + 0.25 * t);
+      const nx = dx / d;
+      const ny = dy / d;
+      fx += nx * w;
+      fy += ny * w;
+      dangerLevel = Math.max(dangerLevel, t * (e.isBoss ? 1.5 : 1.0));
+      if (d < nearestEnemyDist) {
+        nearestEnemyDist = d;
+        nearEnemyDx = nx;
+        nearEnemyDy = ny;
+      }
+    }
+    if (nearestEnemyDist < 190) {
+      // 직진 후퇴로 구석에 몰리지 않도록 접선 선회 성분 혼합
+      const strafeDir = ((Math.floor(st.elapsed * 0.45) % 2) === 0) ? 1 : -1;
+      const strafeW = (1 - nearestEnemyDist / 190) * 0.95;
+      fx += -nearEnemyDy * strafeDir * strafeW;
+      fy += nearEnemyDx * strafeDir * strafeW;
+    }
+
+    // 2) 적 탄막 회피 (측면 직교 회피 우선)
+    const eBullets = st.eBullets || [];
+    for (let i = 0; i < eBullets.length; i++) {
+      const b = eBullets[i];
+      if (!b) continue;
+      const rx = px - b.x;
+      const ry = py - b.y;
+      const d2 = rx * rx + ry * ry;
+      if (d2 > 225 * 225) continue;
+      const bvx = b.vx || 0;
+      const bvy = b.vy || 0;
+      const bSpd = Math.hypot(bvx, bvy);
+      if (bSpd > 8) {
+        const bnx = bvx / bSpd;
+        const bny = bvy / bSpd;
+        const forward = rx * bnx + ry * bny;
+        if (forward > -15 && forward < bSpd * 0.55 + 50) {
+          const cross = rx * bny - ry * bnx;
+          const perpDist = Math.abs(cross);
+          const safeCorridor = (b.r || 6) + pr + 42;
+          if (perpDist < safeCorridor) {
+            const side = cross >= 0 ? 1 : -1;
+            const urgency = (1 - perpDist / safeCorridor) * 3.8;
+            fx += (bny * side + (rx / (Math.sqrt(d2) || 1)) * 0.35) * urgency;
+            fy += (-bnx * side + (ry / (Math.sqrt(d2) || 1)) * 0.35) * urgency;
+            dangerLevel = Math.max(dangerLevel, 1.35);
+            continue;
+          }
+        }
+      }
+      const d = Math.sqrt(d2) || 1;
+      if (d < 95) {
+        const u = (1 - d / 95) * 2.2;
+        fx += (rx / d) * u;
+        fy += (ry / d) * u;
+        dangerLevel = Math.max(dangerLevel, 1.0);
+      }
+    }
+
+    // 3) 바이옴 환경 위험 장판 회피
+    const bHazards = st.biomeHazards || [];
+    for (let i = 0; i < bHazards.length; i++) {
+      const hz = bHazards[i];
+      if (!hz) continue;
+      const safeR = (hz.r || 80) + 42;
+      const dx = px - hz.x;
+      const dy = py - hz.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < safeR * safeR) {
+        const d = Math.sqrt(d2) || 1;
+        const w = (1 - d / safeR) * 4.5 + 1.0;
+        fx += (dx / d) * w;
+        fy += (dy / d) * w;
+        dangerLevel = Math.max(dangerLevel, 1.35);
+      }
+    }
+
+    // 4) 보스 위험 패턴 (메테오, 공허 우물, 저격 빔, 회전 레이저) 회피
+    const bossHazards = st.bossHazards || [];
+    for (let i = 0; i < bossHazards.length; i++) {
+      const hz = bossHazards[i];
+      if (!hz) continue;
+      if (hz.type === 'meteor' || hz.type === 'void_well') {
+        const safeR = (hz.r || 70) + 46;
+        const dx = px - hz.x;
+        const dy = py - hz.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < safeR * safeR) {
+          const d = Math.sqrt(d2) || 1;
+          const w = (1 - d / safeR) * 5.2 + 1.4;
+          fx += (dx / d) * w;
+          fy += (dy / d) * w;
+          dangerLevel = Math.max(dangerLevel, 1.5);
+        }
+      } else if (hz.type === 'sniper') {
+        const seg = distToSegmentInfo(px, py, hz.x1, hz.y1, hz.x2, hz.y2);
+        const safeW = 62;
+        if (seg.d < safeW) {
+          let nx = seg.dx;
+          let ny = seg.dy;
+          if (seg.d < 1) {
+            const ang = Math.atan2(hz.y2 - hz.y1, hz.x2 - hz.x1) + Math.PI * 0.5;
+            nx = Math.cos(ang);
+            ny = Math.sin(ang);
+          } else {
+            nx /= seg.d;
+            ny /= seg.d;
+          }
+          const w = (1 - seg.d / safeW) * 5.5 + 1.6;
+          fx += nx * w;
+          fy += ny * w;
+          dangerLevel = Math.max(dangerLevel, 1.6);
+        }
+      } else if (hz.type === 'rot_laser') {
+        const arms = hz.arms || 4;
+        const len = hz.len || 560;
+        const hx = hz.x;
+        const hy = hz.y;
+        for (let k = 0; k < arms; k++) {
+          const a = (hz.angle || 0) + (Math.PI * 2 * k) / arms;
+          const seg = distToSegmentInfo(px, py, hx, hy, hx + Math.cos(a) * len, hy + Math.sin(a) * len);
+          if (seg.d < 54) {
+            const nx = seg.d > 1 ? seg.dx / seg.d : -Math.sin(a);
+            const ny = seg.d > 1 ? seg.dy / seg.d : Math.cos(a);
+            const w = (1 - seg.d / 54) * 5.2 + 1.5;
+            fx += nx * w;
+            fy += ny * w;
+            dangerLevel = Math.max(dangerLevel, 1.6);
+          }
+        }
+      }
+    }
+
+    // 5) 월드 경계 & 보스 결계 내부 유지
+    const wallMargin = 260;
+    const worldSize = CONFIG.WORLD_SIZE;
+    if (px < wallMargin) fx += ((wallMargin - px) / wallMargin) * 3.2;
+    else if (px > worldSize - wallMargin) fx -= ((px - (worldSize - wallMargin)) / wallMargin) * 3.2;
+    if (py < wallMargin) fy += ((wallMargin - py) / wallMargin) * 3.2;
+    else if (py > worldSize - wallMargin) fy -= ((py - (worldSize - wallMargin)) / wallMargin) * 3.2;
+
+    if (st.bossArena && st.bossArena.active) {
+      const ar = st.bossArena;
+      const adx = ar.x - px;
+      const ady = ar.y - py;
+      const ad = Math.hypot(adx, ady) || 1;
+      const safeArenaR = Math.max(120, (ar.r || 420) - 90);
+      if (ad > safeArenaR) {
+        const push = Math.min(4.8, ((ad - safeArenaR) / 90) * 3.4);
+        fx += (adx / ad) * push;
+        fy += (ady / ad) * push;
+      }
+    }
+
+    // 6) 수집·파밍 목표 추적 (위험도가 낮을수록 우선 추적)
+    let goalX = null;
+    let goalY = null;
+    let goalWeight = 0;
+    const needHeal = (pl.hp / Math.max(1, pl.maxHp)) < 0.76;
+
+    // 6-a) 회복/자석 픽업
+    const pickups = st.pickups || [];
+    let bestPickupD2 = 540 * 540;
+    for (let i = 0; i < pickups.length; i++) {
+      const pk = pickups[i];
+      if (!pk) continue;
+      if (pk.type === 'heal' && !needHeal && (pl.hp / Math.max(1, pl.maxHp)) > 0.96) continue;
+      const d2 = distSq(px, py, pk.x, pk.y);
+      const priorityMult = (pk.type === 'heal' && needHeal) ? 0.45 : (pk.type === 'magnet' ? 0.65 : 1.0);
+      if (d2 * priorityMult < bestPickupD2) {
+        bestPickupD2 = d2 * priorityMult;
+        goalX = pk.x;
+        goalY = pk.y;
+        goalWeight = (pk.type === 'heal' && needHeal) ? 1.85 : 1.45;
+      }
+    }
+
+    // 6-b) 보물 상자
+    const chests = st.chests || [];
+    if (goalX === null) {
+      let bestChestD2 = 680 * 680;
+      for (let i = 0; i < chests.length; i++) {
+        const ch = chests[i];
+        if (!ch) continue;
+        const d2 = distSq(px, py, ch.x, ch.y);
+        if (d2 < bestChestD2) {
+          bestChestD2 = d2;
+          goalX = ch.x;
+          goalY = ch.y;
+          goalWeight = 1.35;
+        }
+      }
+    }
+
+    // 6-c) 보급 포드 해킹
+    const fieldObjs = st.fieldObjects || [];
+    if (goalX === null) {
+      let bestPodD2 = 560 * 560;
+      for (let i = 0; i < fieldObjs.length; i++) {
+        const fo = fieldObjs[i];
+        if (!fo || fo.type !== 'supply_pod') continue;
+        const d2 = distSq(px, py, fo.x, fo.y);
+        if (d2 < bestPodD2) {
+          bestPodD2 = d2;
+          goalX = fo.x;
+          goalY = fo.y;
+          goalWeight = 1.2;
+        }
+      }
+    }
+
+    // 6-d) 가장 가까운 미수집 경험치 젬
+    const gems = st.gems || [];
+    if (goalX === null && gems.length > 0) {
+      let bestGemD2 = 460 * 460;
+      for (let i = 0; i < gems.length; i++) {
+        const g = gems[i];
+        if (!g || g.magnetized) continue;
+        const d2 = distSq(px, py, g.x, g.y);
+        if (d2 < bestGemD2) {
+          bestGemD2 = d2;
+          goalX = g.x;
+          goalY = g.y;
+          goalWeight = 1.05;
+        }
+      }
+    }
+
+    // 6-e) 목표가 없으면 맵 중앙 부근 완만한 순찰
+    if (goalX === null) {
+      autoAi.wanderAngle = (autoAi.wanderAngle + 0.014) % (Math.PI * 2);
+      const center = worldSize * 0.5;
+      const toCenterD = Math.hypot(center - px, center - py);
+      if (toCenterD > 650) {
+        goalX = center;
+        goalY = center;
+        goalWeight = 0.85;
+      } else {
+        goalX = px + Math.cos(autoAi.wanderAngle) * 140;
+        goalY = py + Math.sin(autoAi.wanderAngle) * 140;
+        goalWeight = 0.72;
+      }
+    }
+
+    if (goalX !== null) {
+      const gx = goalX - px;
+      const gy = goalY - py;
+      const gd = Math.hypot(gx, gy) || 1;
+      const seekScale = dangerLevel > 0.9 ? 0.35 : (dangerLevel > 0.45 ? 0.68 : 1.0);
+      fx += (gx / gd) * goalWeight * seekScale;
+      fy += (gy / gd) * goalWeight * seekScale;
+    }
+
+    const fLen = Math.hypot(fx, fy);
+    if (fLen < 1e-4) {
+      return { dx: autoAi.dx, dy: autoAi.dy };
+    }
+    const tx = fx / fLen;
+    const ty = fy / fLen;
+    const blend = dangerLevel > 0.8 ? 0.52 : 0.24;
+    const sx = autoAi.dx + (tx - autoAi.dx) * blend;
+    const sy = autoAi.dy + (ty - autoAi.dy) * blend;
+    const sLen = Math.hypot(sx, sy) || 1;
+    autoAi.dx = sx / sLen;
+    autoAi.dy = sy / sLen;
+    return { dx: autoAi.dx, dy: autoAi.dy };
+  }
+
   function getMoveInput() {
     let dx = 0;
     let dy = 0;
@@ -3848,14 +4189,45 @@
     if (keys.KeyA || keys.ArrowLeft) dx -= 1;
     if (keys.KeyD || keys.ArrowRight) dx += 1;
 
-    if (dx === 0 && dy === 0 && drag.active) {
-      dx = drag.dx;
-      dy = drag.dy;
+    if (dx !== 0 || dy !== 0) {
+      if (tapMove.active) {
+        tapMove.active = false;
+        tapMove.holding = false;
+      }
+      const len = Math.hypot(dx, dy);
+      if (len > 1) { dx /= len; dy /= len; }
+      return { dx, dy };
     }
 
-    const len = Math.hypot(dx, dy);
-    if (len > 1) { dx /= len; dy /= len; }
-    return { dx, dy };
+    const localP = getLocalPlayer(state);
+    if (saveData.tapMoveEnabled && tapMove.active && localP && !localP.downed && !localP.eliminated) {
+      const vx = tapMove.x - localP.x;
+      const vy = tapMove.y - localP.y;
+      const dist = Math.hypot(vx, vy);
+      if (dist > 10) {
+        const scale = dist < 26 ? Math.max(0.35, dist / 26) : 1;
+        return { dx: (vx / dist) * scale, dy: (vy / dist) * scale };
+      }
+      if (!tapMove.holding) {
+        tapMove.active = false;
+      } else {
+        return { dx: 0, dy: 0 };
+      }
+    }
+
+    if (!saveData.tapMoveEnabled && drag.active) {
+      dx = drag.dx;
+      dy = drag.dy;
+      const len = Math.hypot(dx, dy);
+      if (len > 1) { dx /= len; dy /= len; }
+      return { dx, dy };
+    }
+
+    if (saveData.autoMoveEnabled && state && state.mode === 'playing' && localP && !localP.downed && !localP.eliminated) {
+      return computeAutoMoveVector(state, localP);
+    }
+
+    return { dx: 0, dy: 0 };
   }
 
   function updateCoopLinks() {
@@ -6761,6 +7133,44 @@
       }
     }
 
+    // 14-b-0) 테스트용 터치/클릭 이동 목표 지점 네온 타겟 & 경로 표시 (월드 좌표계)
+    if (saveData.tapMoveEnabled && tapMove.active && state.mode === 'playing' && p && !p.downed && !p.eliminated) {
+      const tx = tapMove.x;
+      const ty = tapMove.y;
+      const pulse = (state.elapsed * 2.2) % 1;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.34)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = `rgba(0, 240, 255, ${(1 - pulse) * 0.78})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(tx, ty, 8 + pulse * 18, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.9)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(tx, ty, 7, 0, Math.PI * 2);
+      ctx.moveTo(tx - 11, ty); ctx.lineTo(tx - 4, ty);
+      ctx.moveTo(tx + 4, ty); ctx.lineTo(tx + 11, ty);
+      ctx.moveTo(tx, ty - 11); ctx.lineTo(tx, ty - 4);
+      ctx.moveTo(tx, ty + 4); ctx.lineTo(tx, ty + 11);
+      ctx.stroke();
+
+      ctx.fillStyle = '#a5f3fc';
+      ctx.beginPath();
+      ctx.arc(tx, ty, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     ctx.restore();
 
     // 14-b) 협동 모드 화면 밖 동료 가장자리 화살표 (P1/P2/P3 색상 · 체력바 · 다운 & SOS 강조)
@@ -6918,7 +7328,7 @@
     }
 
     // 모바일 가상 조이스틱
-    if (drag.active && state.mode === 'playing') {
+    if (drag.active && !saveData.tapMoveEnabled && state.mode === 'playing') {
       ctx.save();
       ctx.strokeStyle = 'rgba(0, 240, 255, 0.30)';
       ctx.lineWidth = 2;
@@ -7122,6 +7532,10 @@
       return;
     }
     if (e.code === 'KeyP' || e.code === 'Escape') {
+      if (e.code === 'Escape' && ui.settingsOverlay && !ui.settingsOverlay.classList.contains('hidden')) {
+        ui.settingsOverlay.classList.add('hidden');
+        return;
+      }
       togglePause();
       return;
     }
@@ -7135,16 +7549,55 @@
 
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
+  function screenToWorld(clientX, clientY) {
+    if (!state || !state.camera) return null;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width > 0 ? (canvas.width / rect.width) : 1;
+    const scaleY = rect.height > 0 ? (canvas.height / rect.height) : 1;
+    const sx = (clientX - rect.left) * scaleX;
+    const sy = (clientY - rect.top) * scaleY;
+    const cam = state.camera;
+    const zoom = cam.zoom || 1;
+    const margin = 18;
+    return {
+      x: clamp(cam.x + (sx - canvas.width * 0.5) / zoom, margin, CONFIG.WORLD_SIZE - margin),
+      y: clamp(cam.y + (sy - canvas.height * 0.5) / zoom, margin, CONFIG.WORLD_SIZE - margin)
+    };
+  }
+
   function clearActiveInputs() {
     for (const k of Object.keys(keys)) keys[k] = false;
     drag.active = false;
+    drag.pointerId = null;
     drag.dx = 0;
     drag.dy = 0;
+    tapMove.active = false;
+    tapMove.holding = false;
+    tapMove.pointerId = null;
+    autoAi.dx = 0;
+    autoAi.dy = 0;
   }
   window.addEventListener('blur', clearActiveInputs);
 
   canvas.addEventListener('pointerdown', (e) => {
     if (!state || state.mode !== 'playing') return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    if (saveData.tapMoveEnabled) {
+      const wp = screenToWorld(e.clientX, e.clientY);
+      if (wp) {
+        tapMove.active = true;
+        tapMove.holding = true;
+        tapMove.pointerId = e.pointerId;
+        tapMove.x = wp.x;
+        tapMove.y = wp.y;
+      }
+      drag.active = false;
+      drag.dx = 0;
+      drag.dy = 0;
+      return;
+    }
+
     drag.active = true;
     drag.pointerId = e.pointerId;
     drag.startX = e.clientX;
@@ -7156,6 +7609,15 @@
   });
 
   window.addEventListener('pointermove', (e) => {
+    if (saveData.tapMoveEnabled) {
+      if (!tapMove.holding || e.pointerId !== tapMove.pointerId) return;
+      const wp = screenToWorld(e.clientX, e.clientY);
+      if (wp) {
+        tapMove.x = wp.x;
+        tapMove.y = wp.y;
+      }
+      return;
+    }
     if (!drag.active || e.pointerId !== drag.pointerId) return;
     drag.currX = e.clientX;
     drag.currY = e.clientY;
@@ -7174,8 +7636,13 @@
   });
 
   function endDrag(e) {
+    if (tapMove.holding && e.pointerId === tapMove.pointerId) {
+      tapMove.holding = false;
+      tapMove.pointerId = null;
+    }
     if (drag.active && e.pointerId === drag.pointerId) {
       drag.active = false;
+      drag.pointerId = null;
       drag.dx = 0;
       drag.dy = 0;
     }
@@ -7299,32 +7766,100 @@
   ui.btnLobbyOver.addEventListener('click', returnToLobby);
   ui.btnPause.addEventListener('click', togglePause);
 
-  ui.btnBgm.addEventListener('click', () => {
-    const on = Sound.toggleBgm();
-    ui.btnBgm.classList.toggle('active', on);
-    ui.btnBgm.textContent = on ? '🎵 BGM 켜짐' : '🔇 BGM 꺼짐';
-  });
+  function syncSettingsUi() {
+    const ambOn = saveData.ambientEnabled !== false;
+    const autoOn = !!saveData.autoMoveEnabled;
+    const tapOn = !!saveData.tapMoveEnabled;
 
-  ui.btnSfx.addEventListener('click', () => {
-    const on = Sound.toggleSfx();
-    ui.btnSfx.classList.toggle('active', on);
-    ui.btnSfx.textContent = on ? '🔊 SFX 켜짐' : '🔇 SFX 꺼짐';
-  });
-
-  if (ui.btnAmbient) {
-    const syncAmbientBtn = () => {
-      const on = saveData.ambientEnabled !== false;
-      ui.btnAmbient.classList.toggle('active', on);
-      ui.btnAmbient.textContent = on ? '✨ 배경 효과 켜짐' : '✨ 배경 효과 꺼짐';
+    const applyToggleBtn = (btn, active, onText, offText) => {
+      if (!btn) return;
+      btn.classList.toggle('active', active);
+      btn.textContent = active ? onText : offText;
     };
-    syncAmbientBtn();
-    ui.btnAmbient.addEventListener('click', () => {
-      saveData.ambientEnabled = saveData.ambientEnabled === false;
-      persistSave();
-      syncAmbientBtn();
+
+    applyToggleBtn(ui.btnBgm, bgmEnabledState, '🎵 BGM 켜짐', '🔇 BGM 꺼짐');
+    applyToggleBtn(ui.btnSetBgm, bgmEnabledState, '🎵 BGM 켜짐', '🔇 BGM 꺼짐');
+    applyToggleBtn(ui.btnSfx, sfxEnabledState, '🔊 SFX 켜짐', '🔇 SFX 꺼짐');
+    applyToggleBtn(ui.btnSetSfx, sfxEnabledState, '🔊 SFX 켜짐', '🔇 SFX 꺼짐');
+    applyToggleBtn(ui.btnAmbient, ambOn, '✨ 배경 효과 켜짐', '✨ 배경 효과 꺼짐');
+    applyToggleBtn(ui.btnSetAmbient, ambOn, '✨ 배경 효과 켜짐', '✨ 배경 효과 꺼짐');
+
+    if (ui.btnSetAutoMove) {
+      ui.btnSetAutoMove.classList.toggle('active', autoOn);
+      ui.btnSetAutoMove.textContent = autoOn ? 'ON' : 'OFF';
+      ui.btnSetAutoMove.setAttribute('aria-pressed', autoOn ? 'true' : 'false');
+    }
+    if (ui.btnSetTapMove) {
+      ui.btnSetTapMove.classList.toggle('active', tapOn);
+      ui.btnSetTapMove.textContent = tapOn ? 'ON' : 'OFF';
+      ui.btnSetTapMove.setAttribute('aria-pressed', tapOn ? 'true' : 'false');
+    }
+
+    if (ui.autoMoveBadge) ui.autoMoveBadge.classList.toggle('hidden', !autoOn);
+    if (ui.tapMoveBadge) ui.tapMoveBadge.classList.toggle('hidden', !tapOn);
+  }
+
+  function handleBgmToggle() {
+    bgmEnabledState = Sound.toggleBgm();
+    syncSettingsUi();
+  }
+
+  function handleSfxToggle() {
+    sfxEnabledState = Sound.toggleSfx();
+    syncSettingsUi();
+  }
+
+  function handleAmbientToggle() {
+    saveData.ambientEnabled = saveData.ambientEnabled === false;
+    persistSave();
+    syncSettingsUi();
+    playUiSfx('pickup');
+  }
+
+  ui.btnBgm.addEventListener('click', handleBgmToggle);
+  if (ui.btnSetBgm) ui.btnSetBgm.addEventListener('click', handleBgmToggle);
+
+  ui.btnSfx.addEventListener('click', handleSfxToggle);
+  if (ui.btnSetSfx) ui.btnSetSfx.addEventListener('click', handleSfxToggle);
+
+  if (ui.btnAmbient) ui.btnAmbient.addEventListener('click', handleAmbientToggle);
+  if (ui.btnSetAmbient) ui.btnSetAmbient.addEventListener('click', handleAmbientToggle);
+
+  if (ui.btnOpenSettings && ui.settingsOverlay) {
+    ui.btnOpenSettings.addEventListener('click', () => {
+      syncSettingsUi();
+      ui.settingsOverlay.classList.remove('hidden');
       playUiSfx('pickup');
     });
   }
+  const closeSettingsModal = () => {
+    if (ui.settingsOverlay) ui.settingsOverlay.classList.add('hidden');
+  };
+  if (ui.btnSettingsClose) ui.btnSettingsClose.addEventListener('click', closeSettingsModal);
+  if (ui.btnSettingsCloseTop) ui.btnSettingsCloseTop.addEventListener('click', closeSettingsModal);
+
+  if (ui.btnSetAutoMove) {
+    ui.btnSetAutoMove.addEventListener('click', () => {
+      saveData.autoMoveEnabled = !saveData.autoMoveEnabled;
+      persistSave();
+      syncSettingsUi();
+      playUiSfx('pickup');
+    });
+  }
+  if (ui.btnSetTapMove) {
+    ui.btnSetTapMove.addEventListener('click', () => {
+      saveData.tapMoveEnabled = !saveData.tapMoveEnabled;
+      if (!saveData.tapMoveEnabled) {
+        tapMove.active = false;
+        tapMove.holding = false;
+        tapMove.pointerId = null;
+      }
+      persistSave();
+      syncSettingsUi();
+      playUiSfx('pickup');
+    });
+  }
+  syncSettingsUi();
 
   if (ui.skillBtns[0] && ui.skillBtns[0].btn) {
     const primarySkillBtn = ui.skillBtns[0].btn;
