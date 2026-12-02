@@ -102,12 +102,19 @@
     ],
 
     startOverlay: document.getElementById('startOverlay'),
+    lobbyBestScoreBtn: document.getElementById('lobbyBestScoreBtn'),
     lobbyBestScoreText: document.getElementById('lobbyBestScoreText'),
-    lobbyStepper: document.getElementById('lobbyStepper'),
-    lobbyStepChar: document.getElementById('lobbyStepChar'),
-    lobbyStepSkill: document.getElementById('lobbyStepSkill'),
+    lobbyBottomNav: document.getElementById('lobbyBottomNav'),
+    lobbyTabHome: document.getElementById('lobbyTabHome'),
+    lobbyTabPilot: document.getElementById('lobbyTabPilot'),
+    lobbyTabSkill: document.getElementById('lobbyTabSkill'),
     lobbyStepCoop: document.getElementById('lobbyStepCoop'),
-    selectedCharBanner: document.getElementById('selectedCharBanner'),
+    lobbyStagePad: document.getElementById('lobbyStagePad'),
+    lobbyStageSprite: document.getElementById('lobbyStageSprite'),
+    lobbyStageName: document.getElementById('lobbyStageName'),
+    lobbyStageLoadout: document.getElementById('lobbyStageLoadout'),
+    pilotDetailCard: document.getElementById('pilotDetailCard'),
+    skillDetailCard: document.getElementById('skillDetailCard'),
     btnDiffNormal: document.getElementById('btnDiffNormal'),
     btnDiffHard: document.getElementById('btnDiffHard'),
     charGrid: document.getElementById('charGrid'),
@@ -115,33 +122,35 @@
     selectedSkinPill: document.getElementById('selectedSkinPill'),
     skillLoadoutCount: document.getElementById('skillLoadoutCount'),
     skillLoadoutGrid: document.getElementById('skillLoadoutGrid'),
-    bestRecordBox: document.getElementById('bestRecordBox'),
-    bestScoreText: document.getElementById('bestScoreText'),
-    bestStageText: document.getElementById('bestStageText'),
-    bestTimeText: document.getElementById('bestTimeText'),
-    bestKillText: document.getElementById('bestKillText'),
-    btnNextToSkill: document.getElementById('btnNextToSkill'),
-    btnBackToChar: document.getElementById('btnBackToChar'),
     btnStart: document.getElementById('btnStart'),
+    btnOpenCoopModal: document.getElementById('btnOpenCoopModal'),
     btnOpenCodex: document.getElementById('btnOpenCodex'),
+    btnOpenHelp: document.getElementById('btnOpenHelp'),
     btnOpenSettings: document.getElementById('btnOpenSettings'),
+
+    // 도움말 · 최고 기록 팝업
+    helpOverlay: document.getElementById('helpOverlay'),
+    helpBestRecordBox: document.getElementById('helpBestRecordBox'),
+    btnHelpClose: document.getElementById('btnHelpClose'),
+    btnHelpCloseTop: document.getElementById('btnHelpCloseTop'),
 
     // 로비 설정 모달
     settingsOverlay: document.getElementById('settingsOverlay'),
     btnSettingsCloseTop: document.getElementById('btnSettingsCloseTop'),
     btnSettingsClose: document.getElementById('btnSettingsClose'),
+    btnSettingsNetConfig: document.getElementById('btnSettingsNetConfig'),
     btnSetBgm: document.getElementById('btnSetBgm'),
     btnSetSfx: document.getElementById('btnSetSfx'),
     btnSetAmbient: document.getElementById('btnSetAmbient'),
     btnSetAutoMove: document.getElementById('btnSetAutoMove'),
     btnSetTapMove: document.getElementById('btnSetTapMove'),
 
-    // v6.0 협동 멀티 로비 & 서버 설정 UI
-    btnModeSolo: document.getElementById('btnModeSolo'),
+    // v6.0 협동 멀티 진입 팝업 · 대기실 & 서버 설정 UI
+    coopEntryOverlay: document.getElementById('coopEntryOverlay'),
+    btnCoopEntryClose: document.getElementById('btnCoopEntryClose'),
+    btnCoopEntryCloseTop: document.getElementById('btnCoopEntryCloseTop'),
     btnCreateRoom: document.getElementById('btnCreateRoom'),
-    btnJoinRoomToggle: document.getElementById('btnJoinRoomToggle'),
     btnNetConfig: document.getElementById('btnNetConfig'),
-    joinRoomBar: document.getElementById('joinRoomBar'),
     inputRoomCode: document.getElementById('inputRoomCode'),
     btnJoinRoomConfirm: document.getElementById('btnJoinRoomConfirm'),
     joinRoomError: document.getElementById('joinRoomError'),
@@ -407,11 +416,27 @@
     return `<span class="${cls}" style="background-image:url('${s.src}')"></span>`;
   }
 
+  function renderStageVisualHtml(charDef, skinId, mode = 'stage') {
+    const c = charDef || CHAR_MAP.runner;
+    const s = (SKIN_MAP && SKIN_MAP[skinId]) || (SKIN_MAP && SKIN_MAP.default);
+    if (s && s.src) {
+      const cls = mode === 'detail' ? 'skin-detail-sprite' : 'skin-stage-sprite';
+      return `<span class="${cls}" style="background-image:url('${s.src}')"></span>`;
+    }
+    const cls = mode === 'detail' ? 'stage-mecha-emblem detail-size' : 'stage-mecha-emblem';
+    return `
+      <span class="${cls}" style="--mecha-col:${c.color || '#00f0ff'}">
+        <span class="mecha-core-ring"></span>
+        <span class="mecha-core-icon">${c.icon || '💠'}</span>
+      </span>
+    `;
+  }
+
   // =========================================================
   // 전역 런 상태 및 입력
   // =========================================================
   let state = null;
-  let lobbyStep = 'char'; // 'char' | 'skill' | 'coop'
+  let lobbyStep = 'home'; // 'home' | 'pilot' | 'skill' | 'coop'
   let codexTab = 'evo';   // 'evo' | 'reaction'
   let codexFilter = 'all'; // 'all' | 'known' | 'unknown'
   let currentCards = [];
@@ -982,6 +1007,8 @@
     ui.victoryOverlay.classList.add('hidden');
     ui.gameoverOverlay.classList.add('hidden');
     ui.codexOverlay.classList.add('hidden');
+    if (ui.helpOverlay) ui.helpOverlay.classList.add('hidden');
+    if (ui.coopEntryOverlay) ui.coopEntryOverlay.classList.add('hidden');
     if (ui.settingsOverlay) ui.settingsOverlay.classList.add('hidden');
     if (ui.netConfigOverlay) ui.netConfigOverlay.classList.add('hidden');
     if (ui.hostDisconnectOverlay) ui.hostDisconnectOverlay.classList.add('hidden');
@@ -1074,7 +1101,7 @@
     if (ui.hpWrap) ui.hpWrap.classList.remove('low');
     if (ui.coopTeamHud) ui.coopTeamHud.classList.add('hidden');
     ui.startOverlay.classList.remove('hidden');
-    lobbyStep = 'char';
+    lobbyStep = 'home';
     setActiveLobbyModeTab('solo');
     renderLobby();
   }
@@ -2598,12 +2625,14 @@
     saveData.selectedDiff = 'normal';
     persistSave();
     renderLobby();
+    playUiSfx('pickup');
   });
   ui.btnDiffHard.addEventListener('click', () => {
     if (!saveData.hardUnlocked) return;
     saveData.selectedDiff = 'hard';
     persistSave();
     renderLobby();
+    playUiSfx('pickup');
   });
 
   if (ui.charGrid) {
@@ -2640,30 +2669,57 @@
     });
   }
 
-  if (ui.lobbyStepper) {
-    ui.lobbyStepper.addEventListener('click', (e) => {
-      const btn = e.target.closest('.stepper-item[data-step]');
-      if (!btn || lobbyStep === 'coop') return;
-      const target = btn.dataset.step === 'skill' ? 'skill' : 'char';
-      if (target !== lobbyStep) {
+  if (ui.lobbyBottomNav) {
+    ui.lobbyBottomNav.addEventListener('click', (e) => {
+      const btn = e.target.closest('.bottom-nav-btn[data-tab]');
+      if (!btn || App.lobbyStep === 'coop') return;
+      const target = btn.dataset.tab;
+      if (target && target !== App.lobbyStep) {
         setLobbyStep(target);
         playUiSfx('pickup');
       }
     });
   }
 
-  if (ui.btnNextToSkill) {
-    ui.btnNextToSkill.addEventListener('click', () => {
-      setLobbyStep('skill');
+  if (ui.lobbyStageLoadout) {
+    ui.lobbyStageLoadout.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-goto-tab]');
+      if (!chip || App.lobbyStep === 'coop') return;
+      const target = chip.dataset.gotoTab;
+      if (target) {
+        setLobbyStep(target);
+        playUiSfx('pickup');
+      }
+    });
+  }
+
+  const openHelpModal = () => {
+    if (typeof App.renderHelpModal === 'function') App.renderHelpModal();
+    if (ui.helpOverlay) ui.helpOverlay.classList.remove('hidden');
+    playUiSfx('pickup');
+  };
+  const closeHelpModal = () => {
+    if (ui.helpOverlay) ui.helpOverlay.classList.add('hidden');
+  };
+  if (ui.btnOpenHelp) ui.btnOpenHelp.addEventListener('click', openHelpModal);
+  if (ui.lobbyBestScoreBtn) ui.lobbyBestScoreBtn.addEventListener('click', openHelpModal);
+  if (ui.btnHelpClose) ui.btnHelpClose.addEventListener('click', closeHelpModal);
+  if (ui.btnHelpCloseTop) ui.btnHelpCloseTop.addEventListener('click', closeHelpModal);
+
+  if (ui.btnOpenCoopModal && ui.coopEntryOverlay) {
+    ui.btnOpenCoopModal.addEventListener('click', () => {
+      if (ui.joinRoomError) ui.joinRoomError.classList.add('hidden');
+      if (ui.inputRoomCode) ui.inputRoomCode.value = '';
+      ui.coopEntryOverlay.classList.remove('hidden');
       playUiSfx('pickup');
     });
   }
-  if (ui.btnBackToChar) {
-    ui.btnBackToChar.addEventListener('click', () => {
-      setLobbyStep('char');
-      playUiSfx('pickup');
-    });
-  }
+  const closeCoopEntryModal = () => {
+    if (ui.coopEntryOverlay) ui.coopEntryOverlay.classList.add('hidden');
+  };
+  if (ui.btnCoopEntryClose) ui.btnCoopEntryClose.addEventListener('click', closeCoopEntryModal);
+  if (ui.btnCoopEntryCloseTop) ui.btnCoopEntryCloseTop.addEventListener('click', closeCoopEntryModal);
+
   ui.btnStart.addEventListener('click', () => startGame());
 
   if (ui.evoCutin) {
@@ -2741,6 +2797,7 @@
 
     if (ui.autoMoveBadge) ui.autoMoveBadge.classList.toggle('hidden', !autoOn);
     if (ui.tapMoveBadge) ui.tapMoveBadge.classList.toggle('hidden', !tapOn);
+    if (ui.startOverlay) ui.startOverlay.classList.toggle('no-ambient', !ambOn);
   }
 
   function handleBgmToggle() {
@@ -2836,6 +2893,7 @@
     persistSave,
     getSelectedSkinId,
     renderSkinThumbHtml,
+    renderStageVisualHtml,
     formatTime,
     calcRunScore,
     updateBestRecord,

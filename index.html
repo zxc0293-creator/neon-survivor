@@ -136,158 +136,155 @@
   </div>
 
   <!-- =========================================================
-       시작 로비 오버레이 (고정 헤더 + 스크롤 본문 + 고정 CTA 푸터)
+       모바일 서바이버 스타일 풀스크린 로비 오버레이 (100dvh 노스크롤)
        ========================================================= -->
-  <div id="startOverlay" class="overlay">
-    <div class="modal modal-shell start-modal">
-      <div class="modal-sticky-head lobby-sticky-head">
-        <div class="lobby-topbar">
-          <div class="title-kicker">CO-OP EDITION // v7.18</div>
-          <div class="lobby-quick-tools">
-            <div class="core-wallet" title="최고 점수">🏆 <strong id="lobbyBestScoreText">0</strong></div>
-            <button id="btnOpenCodex" type="button" class="quick-pill-btn codex-quick" title="진화·반응 도감">📖 도감</button>
-            <button id="btnOpenSettings" type="button" class="quick-pill-btn settings-quick" title="게임 및 테스트 설정">⚙ 설정</button>
-          </div>
-        </div>
-
-        <div class="lobby-brand-row">
-          <div class="lobby-app-emblem">
-            <img src="./assets/icons/icon-192.png" alt="네온 코어 서바이버 앱 아이콘" class="lobby-app-icon" />
-          </div>
-          <div class="lobby-brand-text">
-            <h1 class="game-title">NEON CORE <span>SURVIVOR</span></h1>
-            <p class="game-desc lobby-subtitle">
-              <strong>원소 연쇄 반응</strong> · <strong>3인 협동</strong>으로 60스테이지 <strong>이클립스 코어</strong>를 격파하세요!
-            </p>
-          </div>
-        </div>
-
-        <!-- v6.0 모드 분기: [ 1인 출격 | 방 만들기 | 방 참가 | ⚙ ] -->
-        <div id="lobbyModeBar" class="lobby-mode-bar">
-          <button id="btnModeSolo" type="button" class="mode-tab-btn active">🚀 1인 출격</button>
-          <button id="btnCreateRoom" type="button" class="mode-tab-btn coop-create">🏠 방 만들기</button>
-          <button id="btnJoinRoomToggle" type="button" class="mode-tab-btn coop-join">🔗 방 참가</button>
-          <button id="btnNetConfig" type="button" class="mode-gear-btn" title="Supabase 멀티 서버 설정">⚙</button>
-        </div>
-
-        <!-- 4자리 방 코드 참가 바 -->
-        <div id="joinRoomBar" class="join-room-bar hidden">
-          <input id="inputRoomCode" type="text" maxlength="4" placeholder="방 코드 4자리 (예: A7K9)" autocomplete="off" />
-          <button id="btnJoinRoomConfirm" type="button" class="primary-btn join-go-btn">입장</button>
-        </div>
-        <div id="joinRoomError" class="coop-error-note hidden"></div>
-
-        <!-- 솔로 2단계 스텝퍼 -->
-        <div id="lobbyStepper" class="lobby-stepper">
-          <button type="button" class="stepper-item active" data-step="char">
-            <span class="stepper-num">01</span>
-            <span>파일럿 · 스킨</span>
-          </button>
-          <span class="stepper-line"></span>
-          <button type="button" class="stepper-item" data-step="skill">
-            <span class="stepper-num">02</span>
-            <span>액티브 스킬</span>
-          </button>
-        </div>
+  <div id="startOverlay" class="overlay lobby-overlay">
+    <!-- 살아 숨 쉬는 네온 원근 그리드 + 파티클 배경 -->
+    <div class="lobby-bg-fx" aria-hidden="true">
+      <div class="lobby-bg-glow"></div>
+      <div class="lobby-bg-grid"></div>
+      <div class="lobby-bg-particles">
+        <span></span><span></span><span></span><span></span><span></span><span></span>
       </div>
+    </div>
 
-      <!-- STEP 1: 난이도 & 파일럿 · 스킨 선택 -->
-      <div id="lobbyStepChar" class="lobby-step-pane">
-        <div class="modal-scroll-body">
-          <!-- 난이도 토글 -->
-          <div id="difficultyToggle" class="difficulty-toggle">
-            <button id="btnDiffNormal" class="diff-btn active" data-diff="normal">⚡ NORMAL (60 STAGE)</button>
-            <button id="btnDiffHard" class="diff-btn locked" data-diff="hard">🔒 HARD (60스테이지 클리어)</button>
-          </div>
-
-          <!-- 6인 캐릭터 선택 -->
-          <div class="lobby-sec-head">
-            <span class="lobby-sec-title">STEP 1. 파일럿 선택</span>
-            <span class="step-hint-pill">출격할 기체를 선택하세요</span>
-          </div>
-          <div id="charGrid" class="char-grid"></div>
-
-          <!-- 스킨 선택 (기본 메카 + 픽셀 스킨 11종) -->
-          <div class="lobby-sec-head">
-            <span class="lobby-sec-title">스킨 선택</span>
-            <span id="selectedSkinPill" class="step-hint-pill">장착: 기본 메카</span>
-          </div>
-          <div id="skinGrid" class="skin-grid"></div>
-
-          <!-- 최고 기록 -->
-          <div id="bestRecordBox" class="best-record hidden">
-            🏆 최고 <strong id="bestScoreText">0점</strong> · <strong id="bestStageText">STAGE 1</strong> · <strong id="bestTimeText">00:00</strong> · 처치 <strong id="bestKillText">0</strong>
-          </div>
+    <div class="lobby-shell">
+      <!-- ① 초슬림 상단 바 (최고점수 · 도감 · 도움말 · 설정) -->
+      <header class="lobby-top-bar">
+        <button id="lobbyBestScoreBtn" type="button" class="lobby-score-chip" title="최고 기록 자세히 보기">
+          <span class="score-trophy">🏆</span>
+          <strong id="lobbyBestScoreText">0</strong>
+        </button>
+        <div class="lobby-top-actions">
+          <button id="btnOpenCodex" type="button" class="top-icon-btn codex-btn" title="진화·반응 도감">📖 <span>도감</span></button>
+          <button id="btnOpenHelp" type="button" class="top-icon-btn help-btn" title="조작법 및 팁" aria-label="도움말">?</button>
+          <button id="btnOpenSettings" type="button" class="top-icon-btn settings-btn" title="게임 설정" aria-label="설정">⚙️</button>
         </div>
+      </header>
 
-        <div class="modal-sticky-foot">
-          <button id="btnNextToSkill" class="primary-btn">다음: 액티브 스킬 장착 →</button>
-        </div>
-      </div>
+      <!-- 중앙 탭 뷰 컨테이너 -->
+      <main class="lobby-views">
+        <!-- 탭 1: 🏠 출격 (스크롤 없는 메인 로비) -->
+        <section id="lobbyTabHome" class="lobby-view lobby-view-home">
+          <!-- ② 타이틀 -->
+          <div class="lobby-title-zone">
+            <h1 class="game-title lobby-main-title">NEON CORE <span>SURVIVOR</span></h1>
+            <span class="lobby-ver-pill">v7.18</span>
+          </div>
 
-      <!-- STEP 2: 액티브 스킬 1개 장착 & 출격 -->
-      <div id="lobbyStepSkill" class="lobby-step-pane hidden">
-        <div class="modal-scroll-body">
-          <div id="selectedCharBanner" class="selected-char-banner"></div>
+          <!-- ③ 메인 스테이지 (선택된 도트 스킨 / 기체 대형 강조) -->
+          <div id="lobbyStagePad" class="lobby-stage">
+            <div class="stage-visual-wrap">
+              <div class="stage-spotlight"></div>
+              <div class="stage-holo-ring ring-outer"></div>
+              <div class="stage-holo-ring ring-inner"></div>
+              <div id="lobbyStageSprite" class="stage-sprite-slot"></div>
+            </div>
+            <div id="lobbyStageName" class="stage-nameplate"></div>
+            <div id="lobbyStageLoadout" class="stage-loadout-bar"></div>
+          </div>
 
-          <div class="lobby-sec-head">
-            <span class="lobby-sec-title">STEP 2. 액티브 스킬 장착 (1개 선택)</span>
+          <!-- ④ 출격 컨트롤 존 (엄지 영역) -->
+          <div class="lobby-control-zone">
+            <div id="difficultyToggle" class="difficulty-toggle lobby-diff-toggle">
+              <button id="btnDiffNormal" type="button" class="diff-btn active" data-diff="normal">⚡ NORMAL</button>
+              <button id="btnDiffHard" type="button" class="diff-btn locked" data-diff="hard">🔒 HARD</button>
+            </div>
+            <div class="lobby-cta-row">
+              <button id="btnStart" type="button" class="primary-btn lobby-start-btn">🚀 출격하기 <span class="cta-sub">(START)</span></button>
+              <button id="btnOpenCoopModal" type="button" class="coop-launch-btn" title="3인 협동 멀티플레이">
+                <span class="coop-launch-icon">👥</span>
+                <span class="coop-launch-label">협동</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 탭 2: 👤 파일럿 & 스킨 (상단 상세 + 3x2 그리드 + 스킨 슬라이더) -->
+        <section id="lobbyTabPilot" class="lobby-view lobby-view-sub hidden">
+          <div id="pilotDetailCard" class="sub-detail-card pilot-detail-card"></div>
+
+          <div class="sub-section-head">
+            <span class="sub-section-title">파일럿 선택</span>
+            <span class="sub-section-hint">6인 파일럿</span>
+          </div>
+          <div id="charGrid" class="char-grid pilot-icon-grid"></div>
+
+          <div class="sub-section-head">
+            <span class="sub-section-title">스킨 선택</span>
+            <span id="selectedSkinPill" class="sub-section-hint">장착: 기본 메카</span>
+          </div>
+          <div id="skinGrid" class="skin-grid skin-slider"></div>
+        </section>
+
+        <!-- 탭 3: ⚡ 액티브 스킬 (상단 키워드 요약 + 4x2 아이콘 그리드) -->
+        <section id="lobbyTabSkill" class="lobby-view lobby-view-sub hidden">
+          <div id="skillDetailCard" class="sub-detail-card skill-detail-card"></div>
+
+          <div class="sub-section-head">
+            <span class="sub-section-title">액티브 스킬 장착</span>
             <span id="skillLoadoutCount" class="loadout-pill">1 / 1 장착</span>
           </div>
-          <div id="skillLoadoutGrid" class="skill-loadout-grid"></div>
+          <div id="skillLoadoutGrid" class="skill-loadout-grid skill-icon-grid"></div>
+        </section>
 
-          <div class="controls-guide">
-            <div><strong>조작</strong> : 화면 아무 곳이나 드래그 이동 · 하단 터치 스킬 1종 (PC: Space)</div>
-            <div><strong>팁</strong> : 탄막을 아슬아슬하게 피하면 <strong>GRAZE</strong> (스킬 쿨감 + 피버 충전)</div>
-          </div>
-        </div>
-
-        <div class="modal-sticky-foot lobby-actions">
-          <button id="btnStart" class="primary-btn">🚀 출격하기 (START)</button>
-          <button id="btnBackToChar" class="secondary-btn">← 파일럿 다시 선택</button>
-        </div>
-      </div>
-
-      <!-- STEP 3 (v6.0): 3인 협동 대기실 -->
-      <div id="lobbyStepCoop" class="lobby-step-pane hidden">
-        <div class="modal-scroll-body">
-          <div class="coop-room-header">
-            <div class="coop-code-wrap">
-              <span class="coop-code-label">방 코드 (최대 3인)</span>
-              <strong id="coopRoomCodeText" class="coop-code-val">----</strong>
+        <!-- 협동 대기실 (3인 협동 방 진입 시 표시, 하단 탭 바 숨김) -->
+        <section id="lobbyStepCoop" class="lobby-view lobby-view-coop hidden">
+          <div class="coop-scroll-body">
+            <div class="coop-room-header">
+              <div class="coop-code-wrap">
+                <span class="coop-code-label">방 코드 (최대 3인)</span>
+                <strong id="coopRoomCodeText" class="coop-code-val">----</strong>
+              </div>
+              <div class="coop-head-right">
+                <button id="btnCopyRoomCode" type="button" class="secondary-btn coop-copy-btn">📋 복사</button>
+                <span id="coopNetBadge" class="coop-net-badge">연결 확인 중</span>
+              </div>
             </div>
-            <div class="coop-head-right">
-              <button id="btnCopyRoomCode" type="button" class="secondary-btn coop-copy-btn">📋 복사</button>
-              <span id="coopNetBadge" class="coop-net-badge">연결 확인 중</span>
+
+            <div class="coop-diff-row">
+              <button id="coopDiffNormal" type="button" class="diff-btn active">⚡ NORMAL</button>
+              <button id="coopDiffHard" type="button" class="diff-btn locked">🔥 HARD</button>
+              <div id="coopDiffReadonly" class="coop-diff-readonly hidden">⚡ 난이도: NORMAL</div>
             </div>
+
+            <div id="coopSlotsGrid" class="coop-slots-grid"></div>
+
+            <div class="coop-loadout-box">
+              <div class="coop-strip-label">내 파일럿 선택</div>
+              <div id="coopCharStrip" class="coop-pick-strip"></div>
+              <div class="coop-strip-label">내 스킨 선택</div>
+              <div id="coopSkinStrip" class="coop-pick-strip"></div>
+              <div class="coop-strip-label">내 액티브 스킬 선택 (1개)</div>
+              <div id="coopSkillStrip" class="coop-pick-strip"></div>
+            </div>
+
+            <div id="coopStatusNote" class="coop-status-note info">친구에게 4자리 방 코드를 공유해 입장하세요.</div>
           </div>
 
-          <div class="coop-diff-row">
-            <button id="coopDiffNormal" type="button" class="diff-btn active">⚡ NORMAL</button>
-            <button id="coopDiffHard" type="button" class="diff-btn locked">🔥 HARD</button>
-            <div id="coopDiffReadonly" class="coop-diff-readonly hidden">⚡ 난이도: NORMAL</div>
+          <div class="coop-sticky-foot lobby-actions">
+            <button id="btnCoopStart" type="button" class="primary-btn">🚀 협동 출격</button>
+            <button id="btnCoopReady" type="button" class="primary-btn coop-ready-btn hidden">⚡ 준비 완료</button>
+            <button id="btnCoopLeave" type="button" class="secondary-btn">← 방 나가기</button>
           </div>
+        </section>
+      </main>
 
-          <div id="coopSlotsGrid" class="coop-slots-grid"></div>
-
-          <div class="coop-loadout-box">
-            <div class="coop-strip-label">내 파일럿 선택</div>
-            <div id="coopCharStrip" class="coop-pick-strip"></div>
-            <div class="coop-strip-label">내 스킨 선택</div>
-            <div id="coopSkinStrip" class="coop-pick-strip"></div>
-            <div class="coop-strip-label">내 액티브 스킬 선택 (1개)</div>
-            <div id="coopSkillStrip" class="coop-pick-strip"></div>
-          </div>
-
-          <div id="coopStatusNote" class="coop-status-note info">친구에게 4자리 방 코드를 공유해 입장하세요.</div>
-        </div>
-
-        <div class="modal-sticky-foot lobby-actions">
-          <button id="btnCoopStart" type="button" class="primary-btn">🚀 협동 출격</button>
-          <button id="btnCoopReady" type="button" class="primary-btn coop-ready-btn hidden">⚡ 준비 완료</button>
-          <button id="btnCoopLeave" type="button" class="secondary-btn">← 방 나가기</button>
-        </div>
-      </div>
+      <!-- ⑤ 하단 고정 탭 바 (엄지 네비게이션) -->
+      <nav id="lobbyBottomNav" class="lobby-bottom-nav" role="tablist" aria-label="로비 메뉴">
+        <button type="button" class="bottom-nav-btn active" data-tab="home" role="tab" aria-selected="true">
+          <span class="nav-icon">🏠</span>
+          <span class="nav-label">출격</span>
+        </button>
+        <button type="button" class="bottom-nav-btn" data-tab="pilot" role="tab" aria-selected="false">
+          <span class="nav-icon">👤</span>
+          <span class="nav-label">파일럿</span>
+        </button>
+        <button type="button" class="bottom-nav-btn" data-tab="skill" role="tab" aria-selected="false">
+          <span class="nav-icon">⚡</span>
+          <span class="nav-label">스킬</span>
+        </button>
+      </nav>
     </div>
   </div>
 
@@ -574,10 +571,93 @@
             <button id="btnSetTapMove" type="button" class="settings-toggle-pill" aria-pressed="false">OFF</button>
           </div>
         </div>
+
+        <div class="settings-section">
+          <div class="settings-sec-title">🌐 멀티플레이 서버</div>
+          <button id="btnSettingsNetConfig" type="button" class="secondary-btn settings-net-btn">⚙ 3인 협동 Supabase 서버 설정</button>
+        </div>
       </div>
 
       <div class="modal-sticky-foot">
         <button id="btnSettingsClose" type="button" class="primary-btn">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       도움말 · 조작법 · 최고 기록 팝업 (?)
+       ========================================================= -->
+  <div id="helpOverlay" class="overlay hidden">
+    <div class="modal modal-shell help-modal">
+      <div class="modal-sticky-head">
+        <div class="lobby-topbar">
+          <div>
+            <div class="title-kicker">PILOT GUIDE // TIPS &amp; RECORD</div>
+            <h2>❓ 조작법 · 전투 팁</h2>
+          </div>
+          <button id="btnHelpCloseTop" type="button" class="modal-x-btn" aria-label="도움말 닫기">✕</button>
+        </div>
+      </div>
+
+      <div class="modal-scroll-body help-body">
+        <div id="helpBestRecordBox" class="help-record-card hidden"></div>
+
+        <div class="help-tip-card">
+          <div class="help-tip-title">🕹️ 기본 조작</div>
+          <ul class="help-tip-list">
+            <li><strong>이동</strong>: 화면 아무 곳이나 드래그 (PC: WASD / 방향키)</li>
+            <li><strong>액티브 스킬</strong>: 하단 스킬 버튼 터치 (PC: Space)</li>
+            <li><strong>편의 설정</strong>: 상단 ⚙️ 설정에서 자동 이동(AUTO) · 터치 이동 ON/OFF 가능</li>
+          </ul>
+        </div>
+
+        <div class="help-tip-card">
+          <div class="help-tip-title">⚡ 핵심 전투 시스템</div>
+          <ul class="help-tip-list">
+            <li><strong>GRAZE</strong>: 적 탄막을 아슬아슬하게 스쳐 피하면 스킬 쿨감 + 피버(OVERDRIVE) 충전!</li>
+            <li><strong>무기 진화 A/B</strong>: 무기 Lv.5 도달 시 일반 강화 대신 2가지 고유 진화 루트 중 1개를 선택합니다.</li>
+            <li><strong>원소 연쇄 반응</strong>: 화상·냉기·감전·맹독·표식 조합으로 8종 광역 연쇄 폭발이 발동합니다.</li>
+            <li><strong>60스테이지 · 3인 협동</strong>: 10스테이지마다 보스전! 협동 시 쓰러진 동료 원 안에서 2.5초 유지하면 부활합니다.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="modal-sticky-foot">
+        <button id="btnHelpClose" type="button" class="primary-btn">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       3인 협동 진입 팝업 (방 만들기 / 코드로 참가)
+       ========================================================= -->
+  <div id="coopEntryOverlay" class="overlay hidden">
+    <div class="modal coop-entry-modal">
+      <div class="lobby-topbar">
+        <div>
+          <div class="title-kicker">3-PLAYER CO-OP // REALTIME</div>
+          <h2>👥 3인 협동 멀티플레이</h2>
+        </div>
+        <button id="btnCoopEntryCloseTop" type="button" class="modal-x-btn" aria-label="협동 팝업 닫기">✕</button>
+      </div>
+
+      <p class="game-desc coop-entry-desc">
+        친구와 함께 최대 3인으로 60스테이지 이클립스 코어에 도전하세요!
+      </p>
+
+      <button id="btnCreateRoom" type="button" class="primary-btn coop-create-big">🏠 방 만들기 (호스트)</button>
+
+      <div class="coop-entry-divider"><span>또는 코드로 참가</span></div>
+
+      <div class="join-room-bar coop-entry-join">
+        <input id="inputRoomCode" type="text" maxlength="4" placeholder="방 코드 4자리 (예: A7K9)" autocomplete="off" />
+        <button id="btnJoinRoomConfirm" type="button" class="primary-btn join-go-btn">🔗 입장</button>
+      </div>
+      <div id="joinRoomError" class="coop-error-note hidden"></div>
+
+      <div class="coop-entry-foot">
+        <button id="btnNetConfig" type="button" class="secondary-btn coop-net-link">⚙ 서버 설정</button>
+        <button id="btnCoopEntryClose" type="button" class="secondary-btn">닫기</button>
       </div>
     </div>
   </div>

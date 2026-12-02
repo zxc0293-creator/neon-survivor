@@ -28,6 +28,7 @@
   const persistSave = (...a) => App.persistSave(...a);
   const getSelectedSkinId = (...a) => App.getSelectedSkinId(...a);
   const renderSkinThumbHtml = (...a) => App.renderSkinThumbHtml(...a);
+  const renderStageVisualHtml = (...a) => App.renderStageVisualHtml(...a);
   const formatTime = (...a) => App.formatTime(...a);
   const calcRunScore = (...a) => App.calcRunScore(...a);
   const getLocalPlayer = (...a) => App.getLocalPlayer(...a);
@@ -37,7 +38,7 @@
   const renderCoopRoom = (...a) => App.renderCoopRoom(...a);
 
   // =========================================================
-  // 로비 · 1단계 파일럿 선택 -> 2단계 액티브 스킬 1슬롯 장착 · 상점 · 도감
+  // 로비 · 풀스크린 메인 스테이지 + 하단 고정 3탭(출격/파일럿/스킬) + 도감/도움말
   // =========================================================
   function playUiSfx(name) {
     try {
@@ -47,147 +48,171 @@
     }
   }
 
-  function syncLobbyStepper() {
-    if (!ui.lobbyStepper) return;
-    ui.lobbyStepper.classList.toggle('hidden', App.lobbyStep === 'coop');
-    ui.lobbyStepper.querySelectorAll('.stepper-item').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.step === App.lobbyStep);
-    });
-  }
-
-  function setLobbyStep(step) {
-    App.lobbyStep = step === 'skill' ? 'skill' : (step === 'coop' ? 'coop' : 'char');
-    if (ui.lobbyStepChar) ui.lobbyStepChar.classList.toggle('hidden', App.lobbyStep !== 'char');
-    if (ui.lobbyStepSkill) ui.lobbyStepSkill.classList.toggle('hidden', App.lobbyStep !== 'skill');
-    if (ui.lobbyStepCoop) ui.lobbyStepCoop.classList.toggle('hidden', App.lobbyStep !== 'coop');
-    syncLobbyStepper();
-    if (App.lobbyStep === 'skill') {
-      renderSelectedCharBanner();
-      renderSkillLoadout();
-    } else if (App.lobbyStep === 'coop') {
-      renderCoopRoom();
-    }
-    const startModal = ui.startOverlay && ui.startOverlay.querySelector('.start-modal');
-    if (startModal) {
-      startModal.scrollTop = 0;
-      startModal.querySelectorAll('.modal-scroll-body').forEach(el => { el.scrollTop = 0; });
-    }
-  }
-
-  function renderSelectedCharBanner() {
-    if (!ui.selectedCharBanner) return;
-    const charId = saveData.unlockedChars[saveData.selectedChar] ? saveData.selectedChar : 'runner';
-    const c = CHAR_MAP[charId] || CHAR_MAP.runner;
-    const skinId = getSelectedSkinId();
-    const skDef = (SKIN_MAP && SKIN_MAP[skinId]) || { id: 'default', name: '기본 메카', icon: '💠' };
-    const isHard = saveData.hardUnlocked && saveData.selectedDiff === 'hard';
-    ui.selectedCharBanner.innerHTML = `
-      <div class="selected-char-main">
-        <span class="selected-char-icon">${c.icon}</span>
-        <div class="selected-char-meta">
-          <div class="selected-char-name">${c.name} · ${c.role}<span class="selected-char-skin-pill">${renderSkinThumbHtml(skDef.id, true)}${skDef.name}</span></div>
-          <div class="selected-char-sub">${c.startWeaponLabel}</div>
-        </div>
-      </div>
-      <span class="selected-char-diff ${isHard ? 'hard' : ''}">${isHard ? '🔥 HARD' : '⚡ NORMAL'}</span>
-    `;
-  }
-
-  function toggleEquipSkill(skillId) {
-    if (!SKILL_MAP[skillId]) return;
-    saveData.equippedSkills = [skillId];
-    persistSave();
-    renderSkillLoadout();
-    playUiSfx('pickup');
-  }
-
-  function renderSkillLoadout() {
-    if (!ui.skillLoadoutGrid) return;
+  function getEquippedSkillDef() {
     const rawId = Array.isArray(saveData.equippedSkills) ? saveData.equippedSkills[0] : null;
     const equippedId = SKILL_MAP[rawId] ? rawId : ACTIVE_SKILLS[0].id;
     if (!Array.isArray(saveData.equippedSkills) || saveData.equippedSkills.length !== 1 || saveData.equippedSkills[0] !== equippedId) {
       saveData.equippedSkills = [equippedId];
       persistSave();
     }
+    return SKILL_MAP[equippedId] || ACTIVE_SKILLS[0];
+  }
 
-    if (ui.skillLoadoutCount) {
-      ui.skillLoadoutCount.textContent = `1 / ${CONFIG.ACTIVE_SKILL_SLOTS} 장착`;
+  function extractShortWeaponName(label) {
+    if (!label) return '';
+    return String(label).split('(')[0].replace(/\s*Lv\.\d+/i, '').trim();
+  }
+
+  function syncLobbyStepper() {
+    if (!ui.lobbyBottomNav) return;
+    const isCoop = App.lobbyStep === 'coop';
+    ui.lobbyBottomNav.classList.toggle('hidden', isCoop);
+    ui.lobbyBottomNav.querySelectorAll('.bottom-nav-btn[data-tab]').forEach(btn => {
+      const active = !isCoop && btn.dataset.tab === App.lobbyStep;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+  }
+
+  function setLobbyStep(step) {
+    const valid = step === 'pilot' || step === 'skill' || step === 'coop' ? step : 'home';
+    App.lobbyStep = valid;
+    if (ui.lobbyTabHome) ui.lobbyTabHome.classList.toggle('hidden', valid !== 'home');
+    if (ui.lobbyTabPilot) ui.lobbyTabPilot.classList.toggle('hidden', valid !== 'pilot');
+    if (ui.lobbyTabSkill) ui.lobbyTabSkill.classList.toggle('hidden', valid !== 'skill');
+    if (ui.lobbyStepCoop) ui.lobbyStepCoop.classList.toggle('hidden', valid !== 'coop');
+    syncLobbyStepper();
+
+    if (valid === 'home') {
+      renderLobbyStage();
+    } else if (valid === 'pilot') {
+      renderPilotTab();
+    } else if (valid === 'skill') {
+      renderSkillLoadout();
+    } else if (valid === 'coop') {
+      renderCoopRoom();
     }
-    ui.skillLoadoutGrid.innerHTML = '';
 
-    for (const sk of ACTIVE_SKILLS) {
-      const equipped = sk.id === equippedId;
-
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = `loadout-card ${equipped ? 'equipped' : ''}`;
-      card.dataset.skillId = sk.id;
-      card.setAttribute('aria-pressed', equipped ? 'true' : 'false');
-      card.innerHTML = `
-        <div class="loadout-top">
-          <span class="loadout-name">${sk.icon} ${sk.name}</span>
-          ${equipped ? '<span class="loadout-slot-tag">✓ 장착됨</span>' : ''}
-        </div>
-        <div class="loadout-elem">${sk.elementLabel} · ${sk.cd}s</div>
-        <div class="loadout-desc">${sk.desc}</div>
-      `;
-      ui.skillLoadoutGrid.appendChild(card);
+    if (ui.startOverlay) {
+      ui.startOverlay.querySelectorAll('.lobby-view-sub, .coop-scroll-body').forEach(el => {
+        el.scrollTop = 0;
+      });
     }
   }
 
-  function renderLobby() {
-    const bestScore = (saveData.bestRecord && Number.isFinite(Number(saveData.bestRecord.score))) ? Number(saveData.bestRecord.score) : 0;
-    if (ui.lobbyBestScoreText) ui.lobbyBestScoreText.textContent = bestScore.toLocaleString();
+  function renderLobbyStage() {
+    if (!CHAR_MAP[saveData.selectedChar]) saveData.selectedChar = 'runner';
+    const c = CHAR_MAP[saveData.selectedChar] || CHAR_MAP.runner;
+    const skinId = getSelectedSkinId();
+    const skDef = (SKIN_MAP && SKIN_MAP[skinId]) || { id: 'default', name: '기본 메카', icon: '💠', accent: c.color };
+    const eqSkill = getEquippedSkillDef();
+    const clr = saveData.clearedChars[c.id] || {};
+    const accent = (skDef.id !== 'default' && skDef.accent) ? skDef.accent : (c.color || '#00f0ff');
 
-    const hardOn = !!saveData.hardUnlocked;
-    ui.btnDiffNormal.classList.toggle('active', saveData.selectedDiff === 'normal');
-    ui.btnDiffHard.classList.toggle('locked', !hardOn);
-    ui.btnDiffHard.classList.toggle('hard-active', hardOn && saveData.selectedDiff === 'hard');
-    ui.btnDiffHard.textContent = hardOn
-      ? '🔥 HARD (적 강화 · 유물 2택 · 점수 +75%)'
-      : '🔒 HARD (60스테이지 클리어)';
-
-    if (!CHAR_MAP[saveData.selectedChar]) {
-      saveData.selectedChar = 'runner';
+    if (ui.lobbyStagePad) {
+      ui.lobbyStagePad.style.setProperty('--stage-accent', accent);
     }
+    if (ui.lobbyStageSprite) {
+      ui.lobbyStageSprite.innerHTML = renderStageVisualHtml(c, skDef.id, 'stage');
+    }
+    if (ui.lobbyStageName) {
+      let badgeHtml = '';
+      if (clr.hard) badgeHtml = '<span class="char-badge hard">👑 HARD</span>';
+      else if (clr.normal) badgeHtml = '<span class="char-badge">★ CLEAR</span>';
+      ui.lobbyStageName.innerHTML = `
+        <span class="stage-name-bracket">[</span>
+        <span class="stage-pilot-name">${c.name}</span>
+        <span class="stage-name-dot">·</span>
+        <span class="stage-skin-name">${skDef.name}</span>
+        <span class="stage-name-bracket">]</span>
+        ${badgeHtml}
+      `;
+    }
+    if (ui.lobbyStageLoadout) {
+      const shortWeapon = extractShortWeaponName(c.startWeaponLabel);
+      ui.lobbyStageLoadout.innerHTML = `
+        <button type="button" class="stage-loadout-chip" data-goto-tab="pilot" title="파일럿 · 스킨 변경">
+          <span>${c.icon}</span>
+          <span>${shortWeapon}</span>
+        </button>
+        <span class="stage-loadout-sep">|</span>
+        <button type="button" class="stage-loadout-chip" data-goto-tab="skill" title="액티브 스킬 변경">
+          <span>${eqSkill.icon}</span>
+          <span>${eqSkill.name}</span>
+        </button>
+      `;
+    }
+  }
 
-    ui.charGrid.innerHTML = '';
-    for (const c of CHARACTERS) {
-      const selected = saveData.selectedChar === c.id;
-      const clr = saveData.clearedChars[c.id] || {};
+  function renderSelectedCharBanner() {
+    renderLobbyStage();
+  }
 
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.setAttribute('aria-pressed', selected ? 'true' : 'false');
-      card.className = `char-card ${selected ? 'selected' : ''}`;
-      card.dataset.charId = c.id;
-      card.style.setProperty('--char-accent', c.color);
+  function renderPilotTab() {
+    if (!CHAR_MAP[saveData.selectedChar]) saveData.selectedChar = 'runner';
+    const c = CHAR_MAP[saveData.selectedChar] || CHAR_MAP.runner;
+    const curSkinId = getSelectedSkinId();
+    const curSkinDef = (SKIN_MAP && SKIN_MAP[curSkinId]) || { id: 'default', name: '기본 메카', accent: c.color };
+    const clr = saveData.clearedChars[c.id] || {};
 
+    if (ui.pilotDetailCard) {
       let badgeHtml = '';
       if (clr.hard) badgeHtml = '<span class="char-badge hard">👑 HARD</span>';
       else if (clr.normal) badgeHtml = '<span class="char-badge">★ CLEAR</span>';
 
-      card.innerHTML = `
-        <div class="char-top">
-          <div class="char-title-wrap">
-            <span class="char-icon">${c.icon}</span>
-            <div>
-              <div class="char-name">${c.name}</div>
-              <div class="char-role">${c.role}</div>
-            </div>
-          </div>
-          ${badgeHtml}
-        </div>
-        <div class="char-weapon">${c.startWeaponLabel}</div>
-        <div class="char-trait">${c.traitText}</div>
-      `;
+      const traitPills = String(c.traitText || '')
+        .split('·')
+        .map(t => t.trim())
+        .filter(Boolean)
+        .slice(0, 6)
+        .map(t => `<span class="stat-pill">${t}</span>`)
+        .join('');
 
-      ui.charGrid.appendChild(card);
+      const shortWeapon = extractShortWeaponName(c.startWeaponLabel);
+      ui.pilotDetailCard.style.setProperty('--detail-accent', c.color || '#00f0ff');
+      ui.pilotDetailCard.innerHTML = `
+        <div class="detail-avatar-box">
+          ${renderStageVisualHtml(c, curSkinId, 'detail')}
+        </div>
+        <div class="detail-info-col">
+          <div class="detail-title-row">
+            <span class="detail-name">${c.icon} ${c.name}</span>
+            <span class="detail-role-tag">${c.role}</span>
+            ${badgeHtml}
+          </div>
+          <div class="detail-weapon-line">⚔️ 기본 무기: <strong>${shortWeapon}</strong> · 스킨: <span>${curSkinDef.name}</span></div>
+          <div class="detail-stat-pills">${traitPills}</div>
+        </div>
+      `;
     }
 
-    // 스킨 선택 그리드 (기본 메카 + 픽셀 스킨 4종 · 무료 즉시 선택)
-    const curSkinId = getSelectedSkinId();
-    const curSkinDef = (SKIN_MAP && SKIN_MAP[curSkinId]) || { name: '기본 메카' };
+    if (ui.charGrid) {
+      ui.charGrid.innerHTML = '';
+      for (const ch of CHARACTERS) {
+        const selected = saveData.selectedChar === ch.id;
+        const chClr = saveData.clearedChars[ch.id] || {};
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        card.className = `char-card pilot-tile ${selected ? 'selected' : ''}`;
+        card.dataset.charId = ch.id;
+        card.style.setProperty('--char-accent', ch.color);
+
+        const miniBadge = chClr.hard
+          ? '<span class="tile-clear-dot hard" title="HARD 클리어">👑</span>'
+          : (chClr.normal ? '<span class="tile-clear-dot" title="NORMAL 클리어">★</span>' : '');
+
+        card.innerHTML = `
+          ${selected ? '<span class="tile-equipped-tag">선택</span>' : ''}
+          ${miniBadge}
+          <span class="pilot-tile-icon">${ch.icon}</span>
+          <span class="pilot-tile-name">${ch.name}</span>
+          <span class="pilot-tile-role">${ch.role}</span>
+        `;
+        ui.charGrid.appendChild(card);
+      }
+    }
+
     if (ui.selectedSkinPill) {
       ui.selectedSkinPill.textContent = `장착: ${curSkinDef.name}`;
     }
@@ -209,25 +234,123 @@
         ui.skinGrid.appendChild(card);
       }
     }
+  }
 
-    if (ui.lobbyStepChar) ui.lobbyStepChar.classList.toggle('hidden', App.lobbyStep !== 'char');
-    if (ui.lobbyStepSkill) ui.lobbyStepSkill.classList.toggle('hidden', App.lobbyStep !== 'skill');
-    if (ui.lobbyStepCoop) ui.lobbyStepCoop.classList.toggle('hidden', App.lobbyStep !== 'coop');
-    syncLobbyStepper();
-    renderSelectedCharBanner();
+  function toggleEquipSkill(skillId) {
+    if (!SKILL_MAP[skillId]) return;
+    saveData.equippedSkills = [skillId];
+    persistSave();
     renderSkillLoadout();
+    renderLobbyStage();
+    playUiSfx('pickup');
+  }
 
+  function renderSkillLoadout() {
+    if (!ui.skillLoadoutGrid) return;
+    const eqSkill = getEquippedSkillDef();
+    const equippedId = eqSkill.id;
+
+    if (ui.skillLoadoutCount) {
+      ui.skillLoadoutCount.textContent = `1 / ${CONFIG.ACTIVE_SKILL_SLOTS} 장착`;
+    }
+
+    if (ui.skillDetailCard) {
+      const kwChips = [
+        `<span class="skill-kw-pill cd">⏱️ ${eqSkill.cd}s</span>`,
+        ...String(eqSkill.elementLabel || '')
+          .split('·')
+          .map(t => t.trim())
+          .filter(Boolean)
+          .map(t => `<span class="skill-kw-pill">${t}</span>`)
+      ].join('');
+
+      ui.skillDetailCard.style.setProperty('--detail-accent', eqSkill.color || '#00f0ff');
+      ui.skillDetailCard.innerHTML = `
+        <div class="skill-detail-head">
+          <div class="skill-detail-title-wrap">
+            <span class="skill-detail-icon">${eqSkill.icon}</span>
+            <span class="skill-detail-name">${eqSkill.name}</span>
+          </div>
+          <span class="loadout-slot-tag">✓ 장착중</span>
+        </div>
+        <div class="skill-kw-row">${kwChips}</div>
+        <div class="skill-detail-desc">${eqSkill.desc}</div>
+      `;
+    }
+
+    ui.skillLoadoutGrid.innerHTML = '';
+    for (const sk of ACTIVE_SKILLS) {
+      const equipped = sk.id === equippedId;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `loadout-card skill-tile ${equipped ? 'equipped' : ''}`;
+      card.dataset.skillId = sk.id;
+      card.style.setProperty('--skill-accent', sk.color || '#00f0ff');
+      card.setAttribute('aria-pressed', equipped ? 'true' : 'false');
+      card.innerHTML = `
+        ${equipped ? '<span class="tile-equipped-tag gold">장착중</span>' : ''}
+        <span class="skill-tile-icon">${sk.icon}</span>
+        <span class="skill-tile-name">${sk.shortName || sk.name}</span>
+        <span class="skill-tile-cd">${sk.cd}s</span>
+      `;
+      ui.skillLoadoutGrid.appendChild(card);
+    }
+  }
+
+  function renderHelpModal() {
+    if (!ui.helpBestRecordBox) return;
     if (saveData.bestRecord) {
-      ui.bestRecordBox.classList.remove('hidden');
       const dispScore = Number.isFinite(Number(saveData.bestRecord.score)) ? Number(saveData.bestRecord.score) : 0;
       const dispStage = Math.max(saveData.bestRecord.stage || 1, saveData.bestRecord.maxStage || 0);
-      if (ui.bestScoreText) ui.bestScoreText.textContent = `${dispScore.toLocaleString()}점`;
-      ui.bestStageText.textContent = `STAGE ${dispStage}`;
-      ui.bestTimeText.textContent = formatTime(saveData.bestRecord.elapsed || 0);
-      ui.bestKillText.textContent = (saveData.bestRecord.kills || 0).toLocaleString();
+      ui.helpBestRecordBox.classList.remove('hidden');
+      ui.helpBestRecordBox.innerHTML = `
+        <div class="help-record-title">🏆 내 최고 기록</div>
+        <div class="help-record-grid">
+          <div class="help-rec-item"><span>최고 점수</span><strong>${dispScore.toLocaleString()}</strong></div>
+          <div class="help-rec-item"><span>최고 스테이지</span><strong>ST.${dispStage}</strong></div>
+          <div class="help-rec-item"><span>생존 시간</span><strong>${formatTime(saveData.bestRecord.elapsed || 0)}</strong></div>
+          <div class="help-rec-item"><span>총 처치</span><strong>${(saveData.bestRecord.kills || 0).toLocaleString()}</strong></div>
+        </div>
+      `;
     } else {
-      ui.bestRecordBox.classList.add('hidden');
+      ui.helpBestRecordBox.classList.add('hidden');
     }
+  }
+
+  function renderLobby() {
+    const bestScore = (saveData.bestRecord && Number.isFinite(Number(saveData.bestRecord.score))) ? Number(saveData.bestRecord.score) : 0;
+    if (ui.lobbyBestScoreText) ui.lobbyBestScoreText.textContent = bestScore.toLocaleString();
+
+    const hardOn = !!saveData.hardUnlocked;
+    if (ui.btnDiffNormal) {
+      ui.btnDiffNormal.classList.toggle('active', saveData.selectedDiff === 'normal');
+      ui.btnDiffNormal.textContent = '⚡ NORMAL';
+    }
+    if (ui.btnDiffHard) {
+      ui.btnDiffHard.classList.toggle('locked', !hardOn);
+      ui.btnDiffHard.classList.toggle('hard-active', hardOn && saveData.selectedDiff === 'hard');
+      ui.btnDiffHard.textContent = hardOn ? '🔥 HARD (+75%)' : '🔒 HARD';
+      ui.btnDiffHard.title = hardOn ? '적 강화 · 유물 2택 · 점수 +75%' : 'NORMAL 60스테이지 클리어 시 해금';
+    }
+
+    if (!CHAR_MAP[saveData.selectedChar]) {
+      saveData.selectedChar = 'runner';
+    }
+
+    const validStep = App.lobbyStep === 'pilot' || App.lobbyStep === 'skill' || App.lobbyStep === 'coop'
+      ? App.lobbyStep
+      : 'home';
+    App.lobbyStep = validStep;
+
+    if (ui.lobbyTabHome) ui.lobbyTabHome.classList.toggle('hidden', validStep !== 'home');
+    if (ui.lobbyTabPilot) ui.lobbyTabPilot.classList.toggle('hidden', validStep !== 'pilot');
+    if (ui.lobbyTabSkill) ui.lobbyTabSkill.classList.toggle('hidden', validStep !== 'skill');
+    if (ui.lobbyStepCoop) ui.lobbyStepCoop.classList.toggle('hidden', validStep !== 'coop');
+
+    syncLobbyStepper();
+    renderLobbyStage();
+    renderPilotTab();
+    renderSkillLoadout();
   }
 
   function renderCodex() {
@@ -793,9 +916,12 @@
     playUiSfx,
     syncLobbyStepper,
     setLobbyStep,
+    renderLobbyStage,
+    renderPilotTab,
     renderSelectedCharBanner,
     toggleEquipSkill,
     renderSkillLoadout,
+    renderHelpModal,
     renderLobby,
     renderCodex,
     renderModuleDetail,

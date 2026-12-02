@@ -699,52 +699,27 @@
     });
   }
 
-  function setActiveLobbyModeTab(mode) {
-    if (ui.btnModeSolo) ui.btnModeSolo.classList.toggle('active', mode === 'solo');
-    if (ui.btnCreateRoom) ui.btnCreateRoom.classList.toggle('active', mode === 'create');
-    if (ui.btnJoinRoomToggle) ui.btnJoinRoomToggle.classList.toggle('active', mode === 'join');
+  function setActiveLobbyModeTab() {
+    // 호환 유지용 (모바일 풀스크린 로비에서는 #coopEntryOverlay 팝업으로 전환됨)
   }
 
-  // 협동 로비 & 서버 설정 버튼 이벤트 바인딩
-  if (ui.btnModeSolo) {
-    ui.btnModeSolo.addEventListener('click', () => {
-      if (ui.joinRoomBar) ui.joinRoomBar.classList.add('hidden');
-      if (Net && Net.getState().connected) Net.leaveRoom(false);
-      setActiveLobbyModeTab('solo');
-      setLobbyStep('char');
-      playUiSfx('pickup');
-    });
-  }
+  // 협동 진입 팝업 · 대기실 & 서버 설정 버튼 이벤트 바인딩
   if (ui.btnCreateRoom) {
     ui.btnCreateRoom.addEventListener('click', async () => {
       if (!Net) return;
       playUiSfx('pickup');
-      if (ui.joinRoomBar) ui.joinRoomBar.classList.add('hidden');
+      if (ui.joinRoomError) ui.joinRoomError.classList.add('hidden');
       App.coopLocalReady = true;
       ui.btnCreateRoom.disabled = true;
       const res = await Net.createRoom(buildLocalNetProfile());
       ui.btnCreateRoom.disabled = false;
       if (res && res.ok) {
-        setActiveLobbyModeTab('create');
+        if (ui.coopEntryOverlay) ui.coopEntryOverlay.classList.add('hidden');
         setLobbyStep('coop');
       } else if (ui.joinRoomError) {
         ui.joinRoomError.textContent = '방 생성 실패: Supabase 설정 또는 네트워크를 확인하세요.';
         ui.joinRoomError.classList.remove('hidden');
       }
-    });
-  }
-  if (ui.btnJoinRoomToggle) {
-    ui.btnJoinRoomToggle.addEventListener('click', () => {
-      if (!ui.joinRoomBar) return;
-      ui.joinRoomBar.classList.toggle('hidden');
-      const openingJoin = !ui.joinRoomBar.classList.contains('hidden');
-      setActiveLobbyModeTab(openingJoin ? 'join' : (App.lobbyStep === 'coop' ? 'create' : 'solo'));
-      if (ui.joinRoomError) ui.joinRoomError.classList.add('hidden');
-      if (openingJoin && ui.inputRoomCode) {
-        ui.inputRoomCode.value = '';
-        ui.inputRoomCode.focus();
-      }
-      playUiSfx('pickup');
     });
   }
   if (ui.btnJoinRoomConfirm) {
@@ -757,9 +732,9 @@
       App.coopLocalReady = false;
       const res = await Net.joinRoom(code, buildLocalNetProfile());
       ui.btnJoinRoomConfirm.disabled = false;
-      ui.btnJoinRoomConfirm.textContent = '입장';
+      ui.btnJoinRoomConfirm.textContent = '🔗 입장';
       if (res && res.ok) {
-        if (ui.joinRoomBar) ui.joinRoomBar.classList.add('hidden');
+        if (ui.coopEntryOverlay) ui.coopEntryOverlay.classList.add('hidden');
         setLobbyStep('coop');
         playUiSfx('evolution');
       } else if (ui.joinRoomError) {
@@ -871,8 +846,8 @@
     ui.btnCoopLeave.addEventListener('click', async () => {
       if (Net) await Net.leaveRoom(false);
       App.coopLobbyView = null;
-      setActiveLobbyModeTab('solo');
-      setLobbyStep('char');
+      setLobbyStep('home');
+      renderLobby();
       playUiSfx('pickup');
     });
   }
@@ -880,23 +855,24 @@
     ui.btnHostDiscLobby.addEventListener('click', returnToLobby);
   }
 
-  // Supabase 서버 설정 모달
-  if (ui.btnNetConfig && ui.netConfigOverlay) {
-    ui.btnNetConfig.addEventListener('click', () => {
-      if (Net) {
-        const cfg = Net.loadSupabaseConfig();
-        if (ui.inputSupaUrl) ui.inputSupaUrl.value = cfg.url || '';
-        if (ui.inputSupaKey) ui.inputSupaKey.value = cfg.key || '';
-        if (ui.netConfigStatus) {
-          ui.netConfigStatus.textContent = Net.isSupabaseConfigured()
-            ? '✓ 현재 Supabase Realtime 서버 연결 가능 상태입니다.'
-            : '미설정 상태 (미설정 시 같은 브라우저 탭 간 로컬 테스트 모드로 동작합니다)';
-        }
+  // Supabase 서버 설정 모달 (협동 팝업 & 게임 설정 모달 양쪽에서 접근 가능)
+  const openNetConfigModal = () => {
+    if (!ui.netConfigOverlay) return;
+    if (Net) {
+      const cfg = Net.loadSupabaseConfig();
+      if (ui.inputSupaUrl) ui.inputSupaUrl.value = cfg.url || '';
+      if (ui.inputSupaKey) ui.inputSupaKey.value = cfg.key || '';
+      if (ui.netConfigStatus) {
+        ui.netConfigStatus.textContent = Net.isSupabaseConfigured()
+          ? '✓ 현재 Supabase Realtime 서버 연결 가능 상태입니다.'
+          : '미설정 상태 (미설정 시 같은 브라우저 탭 간 로컬 테스트 모드로 동작합니다)';
       }
-      ui.netConfigOverlay.classList.remove('hidden');
-      playUiSfx('pickup');
-    });
-  }
+    }
+    ui.netConfigOverlay.classList.remove('hidden');
+    playUiSfx('pickup');
+  };
+  if (ui.btnNetConfig) ui.btnNetConfig.addEventListener('click', openNetConfigModal);
+  if (ui.btnSettingsNetConfig) ui.btnSettingsNetConfig.addEventListener('click', openNetConfigModal);
   if (ui.btnNetConfigSave) {
     ui.btnNetConfigSave.addEventListener('click', () => {
       if (!Net) return;
