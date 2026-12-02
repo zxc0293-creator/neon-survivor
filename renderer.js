@@ -501,14 +501,25 @@
       const col = (p.animTime || 0) > 0 ? (Math.floor(p.animTime) % cols) : 0;
       const fw = skinImg.naturalWidth / cols;
       const fh = skinImg.naturalHeight / rows;
-      const drawSize = skinDef.drawSize || 34;
+      const drawSize = Math.round(skinDef.drawSize || 34);
+      const sx = Math.round(col * fw);
+      const sy = Math.round(row * fh);
+      const sw = Math.round(fw);
+      const sh = Math.round(fh);
+      const dx = Math.round(-drawSize / 2);
+      const dy = Math.round(-drawSize / 2 - 2);
 
+      ctx.save();
+      ctx.translate(Math.round(p.x) - p.x, Math.round(p.y) - p.y);
       ctx.imageSmoothingEnabled = false;
+      ctx.shadowBlur = 0;
+      ctx.shadowColor = 'transparent';
       ctx.drawImage(
         skinImg,
-        Math.round(col * fw), Math.round(row * fh), Math.round(fw), Math.round(fh),
-        Math.round(-drawSize / 2), Math.round(-drawSize / 2 - 2), drawSize, drawSize
+        sx, sy, sw, sh,
+        dx, dy, drawSize, drawSize
       );
+      ctx.restore();
     } else if (pCharId === 'aegis') {
       // 이지스: 두꺼운 육각 장갑 + 주위 회전 아머 아크 3조각
       ctx.strokeStyle = pCol;

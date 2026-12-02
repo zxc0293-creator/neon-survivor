@@ -51,6 +51,13 @@ html, body {
   height: 100dvh;
   background: var(--bg);
   touch-action: none;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: pixelated;
+}
+
+.skin-preview-canvas {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: pixelated;
 }
 
 .hidden {
@@ -1559,10 +1566,11 @@ html, body {
   background-size: 400% 400%;
   background-position: 0% 0%;
   background-repeat: no-repeat;
+  image-rendering: -moz-crisp-edges;
   image-rendering: pixelated;
 }
 
-.skin-card.selected .skin-sprite-thumb {
+.skin-card.selected span.skin-sprite-thumb {
   animation: skinPreviewWalk 0.65s steps(1) infinite;
 }
 
@@ -3832,7 +3840,11 @@ html, body {
   background-size: 400% 400%;
   background-position: 0% 0%;
   background-repeat: no-repeat;
+  image-rendering: -moz-crisp-edges;
   image-rendering: pixelated;
+}
+
+span.skin-stage-sprite {
   animation: skinPreviewWalk 0.72s steps(1) infinite;
 }
 
@@ -4104,7 +4116,11 @@ html, body {
   background-size: 400% 400%;
   background-position: 0% 0%;
   background-repeat: no-repeat;
+  image-rendering: -moz-crisp-edges;
   image-rendering: pixelated;
+}
+
+span.skin-detail-sprite {
   animation: skinPreviewWalk 0.7s steps(1) infinite;
 }
 

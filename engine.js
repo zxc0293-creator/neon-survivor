@@ -564,12 +564,80 @@
   // 플레이어 외형 스킨 프리로더 및 썸네일 헬퍼
   // =========================================================
   const skinImages = {};
+  let _lastSkinPreviewFrame = -1;
+  function renderLobbySkinCanvases(now = performance.now(), force = false) {
+    const canvases = document.querySelectorAll('canvas.skin-preview-canvas');
+    if (!canvases.length) return;
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const animFrame = Math.floor(now / 180) % 4;
+    if (!force && animFrame === _lastSkinPreviewFrame) return;
+    _lastSkinPreviewFrame = animFrame;
+
+    for (const cv of canvases) {
+      const skinId = cv.dataset.skinId;
+      const skinDef = SKIN_MAP && SKIN_MAP[skinId];
+      const img = skinDef && skinDef.src ? skinImages[skinDef.id] : null;
+      if (!skinDef || !img || !img.complete || img.naturalWidth <= 0) continue;
+
+      const rect = cv.getBoundingClientRect();
+      const fallbackSize = Number(cv.dataset.size) || 64;
+      const cssW = rect.width > 0 ? rect.width : fallbackSize;
+      const cssH = rect.height > 0 ? rect.height : fallbackSize;
+      const targetW = Math.max(1, Math.round(cssW * dpr));
+      const targetH = Math.max(1, Math.round(cssH * dpr));
+      if (cv.width !== targetW || cv.height !== targetH) {
+        cv.width = targetW;
+        cv.height = targetH;
+      }
+
+      const animMode = cv.dataset.anim || '0';
+      let col = 0;
+      if (animMode === '1') {
+        col = animFrame;
+      } else if (animMode === 'selected') {
+        const card = cv.closest('.skin-card');
+        col = (card && card.classList.contains('selected')) ? animFrame : 0;
+      }
+
+      const cols = skinDef.cols || 4;
+      const rows = skinDef.rows || 4;
+      const fw = img.naturalWidth / cols;
+      const fh = img.naturalHeight / rows;
+      const sx = Math.round(col * fw);
+      const sy = 0;
+      const sw = Math.round(fw);
+      const sh = Math.round(fh);
+      const dw = Math.round(cv.width);
+      const dh = Math.round(cv.height);
+
+      const pctx = cv.getContext('2d');
+      if (!pctx) continue;
+      pctx.setTransform(1, 0, 0, 1, 0, 0);
+      pctx.clearRect(0, 0, dw, dh);
+      pctx.imageSmoothingEnabled = false;
+      pctx.shadowBlur = 0;
+      pctx.shadowColor = 'transparent';
+      pctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+    }
+  }
+
+  let _skinPreviewRafPending = false;
+  function scheduleSkinPreviewRender() {
+    if (_skinPreviewRafPending) return;
+    _skinPreviewRafPending = true;
+    requestAnimationFrame(() => {
+      _skinPreviewRafPending = false;
+      renderLobbySkinCanvases(performance.now(), true);
+    });
+  }
+
   function preloadSkins() {
     if (!Array.isArray(SKINS)) return;
     for (const s of SKINS) {
       if (!s || !s.src) continue;
       const img = new Image();
       img.decoding = 'async';
+      img.onload = () => renderLobbySkinCanvases(performance.now(), true);
       img.src = s.src;
       skinImages[s.id] = img;
     }
@@ -588,7 +656,10 @@
       return mini ? `<span>${(s && s.icon) || '💠'}</span>` : `<span class="skin-icon-thumb">${(s && s.icon) || '💠'}</span>`;
     }
     const cls = mini ? 'skin-mini-thumb' : 'skin-sprite-thumb';
-    return `<span class="${cls}" style="background-image:url('${s.src}')"></span>`;
+    const size = mini ? 20 : 48;
+    const anim = mini ? '0' : 'selected';
+    scheduleSkinPreviewRender();
+    return `<canvas class="${cls} skin-preview-canvas" data-skin-id="${s.id}" data-size="${size}" data-anim="${anim}" aria-hidden="true"></canvas>`;
   }
 
   function renderStageVisualHtml(charDef, skinId, mode = 'stage') {
@@ -596,7 +667,9 @@
     const s = (SKIN_MAP && SKIN_MAP[skinId]) || (SKIN_MAP && SKIN_MAP.default);
     if (s && s.src) {
       const cls = mode === 'detail' ? 'skin-detail-sprite' : 'skin-stage-sprite';
-      return `<span class="${cls}" style="background-image:url('${s.src}')"></span>`;
+      const size = mode === 'detail' ? 64 : 128;
+      scheduleSkinPreviewRender();
+      return `<canvas class="${cls} skin-preview-canvas" data-skin-id="${s.id}" data-size="${size}" data-anim="1" aria-hidden="true"></canvas>`;
     }
     const cls = mode === 'detail' ? 'stage-mecha-emblem detail-size' : 'stage-mecha-emblem';
     return `
@@ -2707,6 +2780,7 @@
     canvas.style.height = `${vh}px`;
     lobbyRenderedOnce = false;
     lastFrozenRenderMode = null;
+    renderLobbySkinCanvases(performance.now(), true);
     if (state) {
       state.camera.w = vw;
       state.camera.h = vh;
@@ -3397,6 +3471,7 @@
         lobbyRenderedOnce = true;
         render();
       }
+      renderLobbySkinCanvases(now, false);
       requestAnimationFrame(loop);
       return;
     }
