@@ -385,8 +385,27 @@
     }
 
     const blink = p.invuln > 0 && Math.floor(t * 22) % 2 === 0;
-    if (blink) return;
+    const hitFlashRed = (p.invuln || 0) > 0;
 
+    // 1-2) 탄막 회피용 플레이어 발밑 히트박스 가이드 링 (모든 기체·스킨 공통 · 피격 시 붉은 점멸)
+    ctx.save();
+    if (hitFlashRed) {
+      const redPulse = 0.55 + 0.45 * Math.sin(t * 26);
+      ctx.fillStyle = `rgba(255, 59, 92, ${0.14 + redPulse * 0.14})`;
+      ctx.strokeStyle = `rgba(255, 59, 92, ${0.72 + redPulse * 0.28})`;
+      ctx.lineWidth = 2.0;
+    } else {
+      ctx.fillStyle = feverOn ? 'rgba(255, 209, 102, 0.10)' : `${pCol}14`;
+      ctx.strokeStyle = feverOn ? 'rgba(255, 209, 102, 0.58)' : `${pCol}66`;
+      ctx.lineWidth = 1.35;
+    }
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    if (!blink) {
     // 2) 외곽 네온 오라 (사전 베이킹 글로우 스프라이트로 createRadialGradient 제거)
     const auraR = p.r * (feverOn ? 3.5 : (isCustomSkin ? 3.0 : 2.7));
     ctx.drawImage(getPlayerAuraSprite(pCol), p.x - auraR, p.y - auraR, auraR * 2, auraR * 2);
@@ -427,15 +446,6 @@
 
     const skinImg = skinDef && skinDef.src ? skinImages[skinDef.id] : null;
     if (skinDef && skinImg && skinImg.complete && skinImg.naturalWidth > 0) {
-      // 탄막 회피용 중심 히트박스 가이드 링 (스킨 accent 컬러 연동 · 피격 반지름 p.r = 10px)
-      ctx.strokeStyle = feverOn ? 'rgba(255, 209, 102, 0.80)' : `${pCol}99`;
-      ctx.fillStyle = feverOn ? 'rgba(255, 209, 102, 0.14)' : `${pCol}1a`;
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(0, 0, p.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
       // 스킨 전용 회전 네온 액센트 아크 2조각
       ctx.strokeStyle = `${pCol}bb`;
       ctx.lineWidth = 1.6;
@@ -669,6 +679,76 @@
       ctx.arc(p.x, p.y, p.r + 9, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+    }
+    } // end if (!blink)
+
+    // 중심 히트박스 코어 점 (탄막 밀집 시 정밀 회피 기준점 · 피격 시 붉은 점멸)
+    ctx.save();
+    ctx.fillStyle = hitFlashRed ? '#ff3b5c' : (feverOn ? '#fff5cc' : '#ffffff');
+    ctx.strokeStyle = hitFlashRed ? '#ffe4e6' : `${pCol}cc`;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, hitFlashRed ? 2.8 : 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // 플레이어 발밑 상시 HP 바 & OVERDRIVE 게이지 바 (로컬 플레이어 기준 · Zero-GC)
+    const isLocalPlayer = !App.state.isCoop || p.id === App.state.localPlayerId;
+    if (isLocalPlayer) {
+      const hpRatio = clamp(p.hp / Math.max(1, p.maxHp), 0, 1);
+      const isLowHp = hpRatio <= 0.30;
+      const fvState = App.state.fever;
+      const fvRatio = fvState
+        ? (fvState.active > 0 ? clamp(fvState.active / CONFIG.FEVER_DURATION, 0, 1) : clamp(fvState.gauge / CONFIG.FEVER_MAX, 0, 1))
+        : 0;
+      const fvFull = !!(fvState && (fvState.active > 0 || fvRatio >= 0.999));
+
+      const barW = 40;
+      const hpH = 4;
+      const fvH = 2.4;
+      const bx = p.x - barW * 0.5;
+      const by = p.y + p.r + (isCustomSkin ? 13 : 11);
+
+      ctx.save();
+      // HP 바 배경 & 테두리
+      ctx.fillStyle = 'rgba(4, 8, 20, 0.80)';
+      ctx.fillRect(bx - 1, by - 1, barW + 2, hpH + 2);
+
+      // HP 채움 (체력 30% 이하 시 붉은 점멸)
+      if (isLowHp) {
+        const flashOn = Math.floor(t * 10) % 2 === 0;
+        ctx.fillStyle = flashOn ? '#ff3b5c' : '#fda4af';
+      } else if (hpRatio <= 0.55) {
+        ctx.fillStyle = '#fbbf24';
+      } else {
+        ctx.fillStyle = '#34d399';
+      }
+      ctx.fillRect(bx, by, barW * hpRatio, hpH);
+
+      ctx.strokeStyle = isLowHp
+        ? (Math.floor(t * 10) % 2 === 0 ? 'rgba(255, 59, 92, 0.95)' : 'rgba(255, 143, 163, 0.65)')
+        : 'rgba(0, 240, 255, 0.32)';
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(bx - 0.5, by - 0.5, barW + 1, hpH + 1);
+
+      // OVERDRIVE 게이지 바 (HP 바 바로 아래 더 얇게 배치)
+      const fy = by + hpH + 2.5;
+      ctx.fillStyle = 'rgba(4, 8, 20, 0.78)';
+      ctx.fillRect(bx - 0.5, fy - 0.5, barW + 1, fvH + 1);
+
+      if (fvFull) {
+        const glowPulse = 0.65 + 0.35 * Math.sin(t * 16);
+        ctx.fillStyle = feverOn ? '#00f0ff' : '#ffd166';
+        ctx.fillRect(bx, fy, barW * fvRatio, fvH);
+        ctx.strokeStyle = feverOn ? `rgba(0, 240, 255, ${glowPulse})` : `rgba(255, 209, 102, ${glowPulse})`;
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(bx - 1, fy - 1, barW + 2, fvH + 2);
+      } else {
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(bx, fy, barW * fvRatio, fvH);
+      }
+      ctx.restore();
     }
 
     // 협동 모드 식별 태그(P1/P2/P3) & 미니 체력바 (커스텀 스킨 착용 시 머리 겹침 방지 +6px 상향)

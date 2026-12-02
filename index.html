@@ -44,15 +44,15 @@
   </div>
 
   <!-- =========================================================
-       사이버 네온 모바일 최적화 인게임 HUD (비겹침 5구역 레이아웃)
+       사이버 네온 모바일 최적화 인게임 HUD (슬림 비겹침 레이아웃)
        ========================================================= -->
   <div id="hud" class="hidden">
-    <!-- 최상단 전체 폭 XP 스트립 -->
+    <!-- 최상단 풀폭(Full-width) 네온 XP 게이지 -->
     <div class="hud-xp-top">
       <div class="bar-wrap xp-wrap">
         <div class="bar-fill xp-fill" id="xpFill"></div>
       </div>
-      <span class="xp-float-text" id="xpText">XP 0%</span>
+      <span class="xp-float-text" id="xpText">0%</span>
     </div>
 
     <!-- 상단 중앙: 스테이지 · 타이머 · 바이옴 · 모드 텔레메트리 캡슐 -->
@@ -66,33 +66,48 @@
       </div>
     </div>
 
-    <!-- 좌측 상단: LV · HP · OVERDRIVE · 킬/코어/콤보/저주 · 협동 팀원 -->
+    <!-- 좌측 상단: LV · 킬/점수/콤보 2줄 슬림 구성 (HP/OVERDRIVE는 플레이어 발밑 캔버스 렌더) -->
     <div class="hud-left">
-      <div class="hud-hp-row">
+      <div class="hud-lv-row">
         <span class="badge level-badge">LV.<strong id="levelText">1</strong></span>
-        <!-- HP 바 -->
+        <span class="shield-pill hud-mini-pill hidden" id="shieldIndicator" title="에너지 실드">
+          <svg class="hud-svg-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5L13 3.5V7.5C13 10.9 10.8 13.4 8 14.5C5.2 13.4 3 10.9 3 7.5V3.5L8 1.5Z"/></svg>
+        </span>
+        <span class="revive-pill hud-mini-pill hidden" id="reviveIndicator" title="부활 잔여">💖1</span>
+      </div>
+
+      <!-- DOM 호환용 숨김 바 (실제 표시는 플레이어 발밑 캔버스에서 상시 렌더) -->
+      <div class="hud-legacy-bars" aria-hidden="true">
         <div class="bar-wrap hp-wrap" id="hpWrap">
           <div class="bar-fill hp-fill" id="hpFill"></div>
           <span class="bar-text" id="hpText">100 / 100</span>
-          <span class="shield-pill hidden" id="shieldIndicator">🛡️</span>
-          <span class="revive-pill hidden" id="reviveIndicator">💖1</span>
         </div>
-      </div>
-
-      <!-- 원소 폭주(피버) 초슬림 게이지 -->
-      <div id="feverWrap" class="bar-wrap fever-wrap">
-        <div class="bar-fill fever-fill" id="feverFill"></div>
-        <span class="bar-text fever-text" id="feverText">⚡ OVERDRIVE 0%</span>
+        <div id="feverWrap" class="bar-wrap fever-wrap">
+          <div class="bar-fill fever-fill" id="feverFill"></div>
+          <span class="bar-text fever-text" id="feverText">⚡ OVERDRIVE 0%</span>
+        </div>
       </div>
 
       <!-- 처치 · 점수 · 콤보 · 저주 · 테스트 이동 모드 1줄 통합 -->
       <div class="hud-subrow">
-        <span class="substat-chip">💀<strong id="killText">0</strong></span>
-        <span class="substat-chip core-inline">🏆<strong id="runScoreText">0</strong></span>
-        <span id="comboInline" class="combo-pill hidden">🔥<strong id="comboCount">0</strong></span>
-        <span id="curseBadge" class="curse-pill hidden">☠<strong id="curseCount">0</strong></span>
-        <span id="autoMoveBadge" class="test-mode-pill auto hidden">🤖 AUTO</span>
-        <span id="tapMoveBadge" class="test-mode-pill tap hidden">🎯 TAP</span>
+        <span class="substat-chip kill-inline">
+          <svg class="hud-svg-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.2 10.2C3.4 9.4 3 8.2 3 7C3 4.2 5.2 2 8 2C10.8 2 13 4.2 13 7C13 8.2 12.6 9.4 11.8 10.2V12.5C11.8 13.1 11.3 13.5 10.8 13.5H5.2C4.7 13.5 4.2 13.1 4.2 12.5V10.2Z"/><circle cx="6.2" cy="7.2" r="1"/><circle cx="9.8" cy="7.2" r="1"/><path d="M6.5 11.5V13.5M9.5 11.5V13.5"/></svg>
+          <strong id="killText">0</strong>
+        </span>
+        <span class="substat-chip core-inline">
+          <svg class="hud-svg-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5H11.5V6.2C11.5 8.1 9.9 9.7 8 9.7C6.1 9.7 4.5 8.1 4.5 6.2V2.5Z"/><path d="M4.5 4H2.5V5.5C2.5 6.6 3.4 7.5 4.5 7.5M11.5 4H13.5V5.5C13.5 6.6 12.6 7.5 11.5 7.5"/><path d="M8 9.7V12.8M5.5 13.5H10.5"/></svg>
+          <strong id="runScoreText">0</strong>
+        </span>
+        <span id="comboInline" class="combo-pill hidden">
+          <svg class="hud-svg-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8.4 1.8C8.6 4.2 11.6 5.2 11.6 8.4C11.6 10.9 9.9 13.2 7.8 13.8C5.4 13.4 4.2 11.3 4.2 9.1C4.2 7.2 5.3 5.7 6.3 4.7C6.2 6.1 6.9 6.9 7.6 7.2C7.4 5.5 7.6 3.5 8.4 1.8Z"/></svg>
+          <strong id="comboCount">0</strong>
+        </span>
+        <span id="curseBadge" class="curse-pill hidden">
+          <svg class="hud-svg-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2L13.5 12.5H2.5L8 2Z"/><path d="M8 6.5V9.5M8 11.2V11.4"/></svg>
+          <strong id="curseCount">0</strong>
+        </span>
+        <span id="autoMoveBadge" class="test-mode-pill auto hidden">AUTO</span>
+        <span id="tapMoveBadge" class="test-mode-pill tap hidden">TAP</span>
       </div>
 
       <!-- v6.0 3인 협동 팀원 미니 상태바 -->
@@ -101,7 +116,9 @@
 
     <!-- 우측 상단: 일시정지 버튼 1개 + 소형 레이더 미니맵 -->
     <div class="hud-right">
-      <button id="btnPause" type="button" class="pause-fab" title="일시정지 및 빌드 확인" aria-label="일시정지 및 빌드 확인">⏸</button>
+      <button id="btnPause" type="button" class="pause-fab" title="일시정지 및 빌드 확인" aria-label="일시정지 및 빌드 확인">
+        <svg class="hud-svg-icon pause-svg" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="2.8" width="3.2" height="10.4" rx="1"/><rect x="9.3" y="2.8" width="3.2" height="10.4" rx="1"/></svg>
+      </button>
       <div class="minimap-frame">
         <canvas id="minimapCanvas" width="88" height="88"></canvas>
       </div>
@@ -123,13 +140,13 @@
     <!-- 중앙 알림 배너 (보스바 유무에 따라 동적 비겹침 배치) -->
     <div id="alertBanner" class="alert-banner hidden"></div>
 
-    <!-- 하단 모바일 터치 액티브 스킬 바 (로비에서 장착한 1개) -->
+    <!-- 우측 하단 원형 액티브 스킬 버튼 (드래그 엄지 오터치 방지) -->
     <div class="skill-bar">
       <button id="skillBtn0" type="button" class="skill-btn ready">
         <span class="skill-cd-overlay" id="cdSkill0"></span>
         <span class="skill-cd-text hidden" id="cdTextSkill0"></span>
         <span class="skill-icon" id="iconSkill0">💥</span>
-        <span class="skill-name" id="nameSkill0">전격 방벽</span>
+        <span class="skill-name" id="nameSkill0">전격방벽</span>
         <span class="kbd-hint skill-kbd">SPACE</span>
       </button>
     </div>
@@ -346,47 +363,60 @@
   </div>
 
   <!-- =========================================================
-       일시정지 & 빌드 인스펙터 (BGM/SFX 토글 + 모듈 탭 상세보기)
+       일시정지 & 빌드 인스펙터 (슬림 요약 + 5칸 고정 슬롯 + 종료 확인 안전장치)
        ========================================================= -->
   <div id="pauseOverlay" class="overlay hidden">
     <div class="modal modal-shell pause-modal">
-      <div class="modal-sticky-head">
-        <h2>PAUSED // 빌드 현황</h2>
+      <div class="modal-sticky-head pause-sticky-head">
+        <h2>PAUSED <span>// 빌드 현황</span></h2>
         <div id="pauseModeNote" class="coop-pause-note hidden"></div>
 
-        <!-- 인게임 사운드 및 배경 효과 컨트롤 -->
-        <div class="pause-sound-row">
-          <button id="btnBgm" class="sound-toggle-btn active">🎵 BGM 켜짐</button>
-          <button id="btnSfx" class="sound-toggle-btn active">🔊 SFX 켜짐</button>
-          <button id="btnAmbient" class="sound-toggle-btn active">✨ 배경효과 켜짐</button>
+        <!-- 인게임 사운드 및 배경 효과 간결 토글 -->
+        <div class="pause-sound-row pause-compact-toggles">
+          <button id="btnBgm" type="button" class="sound-toggle-btn pause-toggle-chip active" aria-pressed="true">BGM</button>
+          <button id="btnSfx" type="button" class="sound-toggle-btn pause-toggle-chip active" aria-pressed="true">SFX</button>
+          <button id="btnAmbient" type="button" class="sound-toggle-btn pause-toggle-chip active" aria-pressed="true">이펙트</button>
         </div>
       </div>
 
-      <div class="modal-scroll-body">
-        <div id="pauseStats" class="stats-grid"></div>
+      <div class="modal-scroll-body pause-scroll-body">
+        <div id="pauseStats" class="pause-summary-bar"></div>
 
-        <div id="pauseTagSetsWrap" class="build-section hidden">
+        <div id="pauseTagSetsWrap" class="build-section pause-tag-sets-sec hidden">
           <h3>🏷️ 활성 무기 태그 세트</h3>
           <div id="pauseTagSets" class="tag-set-list"></div>
         </div>
 
-        <div class="build-section">
+        <div class="build-section pause-build-sec">
           <div class="build-head-row">
-            <h3>장착 모듈 · 진화 · 유물 · 저주</h3>
-            <span class="tap-guide">👆 항목을 탭하면 효과 확인</span>
+            <h3>장착 빌드 현황</h3>
+            <span class="tap-guide">👆 슬롯 탭으로 상세 확인</span>
           </div>
           <div id="pauseSlotInfo" class="pause-slot-info">⚔️ 무기 0/6 · 🧩 패시브 0/6</div>
-          <div id="pauseBuild" class="build-list"></div>
+          <div id="pauseBuild" class="pause-build-grid-wrap"></div>
           <div id="pauseDetailBox" class="module-detail-box hidden"></div>
         </div>
       </div>
 
       <div class="modal-sticky-foot modal-actions-col">
-        <button id="btnResume" class="primary-btn">▶ 계속하기</button>
-        <div class="modal-actions">
-          <button id="btnPauseCodex" class="secondary-btn">📖 도감</button>
-          <button id="btnRestartPause" class="secondary-btn">다시 시작</button>
-          <button id="btnLobbyPause" class="secondary-btn">로비로</button>
+        <button id="btnResume" type="button" class="primary-btn pause-resume-btn">▶ 계속하기</button>
+        <div class="modal-actions pause-sub-actions">
+          <button id="btnPauseCodex" type="button" class="secondary-btn">📖 도감</button>
+          <button id="btnRestartPause" type="button" class="secondary-btn">다시 시작</button>
+          <button id="btnLobbyPause" type="button" class="secondary-btn">로비로</button>
+        </div>
+      </div>
+
+      <!-- 다시 시작 / 로비로 오터치 방지 확인 팝업 -->
+      <div id="pauseConfirmBackdrop" class="pause-confirm-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pauseConfirmTitle">
+        <div class="pause-confirm-card">
+          <div class="pause-confirm-kicker">CONFIRM ACTION</div>
+          <h3 id="pauseConfirmTitle">정말 종료할까요?</h3>
+          <p id="pauseConfirmDesc">현재 진행 중인 전투가 종료됩니다.</p>
+          <div class="pause-confirm-actions">
+            <button id="btnPauseConfirmCancel" type="button" class="secondary-btn">취소</button>
+            <button id="btnPauseConfirmOk" type="button" class="primary-btn pause-confirm-danger">확인</button>
+          </div>
         </div>
       </div>
     </div>

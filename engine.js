@@ -220,6 +220,11 @@
     btnPauseCodex: document.getElementById('btnPauseCodex'),
     btnRestartPause: document.getElementById('btnRestartPause'),
     btnLobbyPause: document.getElementById('btnLobbyPause'),
+    pauseConfirmBackdrop: document.getElementById('pauseConfirmBackdrop'),
+    pauseConfirmTitle: document.getElementById('pauseConfirmTitle'),
+    pauseConfirmDesc: document.getElementById('pauseConfirmDesc'),
+    btnPauseConfirmCancel: document.getElementById('btnPauseConfirmCancel'),
+    btnPauseConfirmOk: document.getElementById('btnPauseConfirmOk'),
 
     victoryOverlay: document.getElementById('victoryOverlay'),
     victoryKicker: document.getElementById('victoryKicker'),
@@ -1004,6 +1009,7 @@
     currentEvoBranches = [];
     coopEvoContext = null;
     ui.pauseOverlay.classList.add('hidden');
+    if (ui.pauseConfirmBackdrop) ui.pauseConfirmBackdrop.classList.add('hidden');
     ui.victoryOverlay.classList.add('hidden');
     ui.gameoverOverlay.classList.add('hidden');
     ui.codexOverlay.classList.add('hidden');
@@ -1014,6 +1020,17 @@
     if (ui.hostDisconnectOverlay) ui.hostDisconnectOverlay.classList.add('hidden');
   }
 
+  const SKILL_ICON_SVG_MAP = {
+    sk_shockwave: '<svg class="skill-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="4 3"/><circle cx="12" cy="12" r="4.5"/><path d="M12 2V5M12 19V22M2 12H5M19 12H22"/></svg>',
+    sk_cryostop: '<svg class="skill-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2V22M3.5 7L20.5 17M20.5 7L3.5 17"/><path d="M9.5 4.5L12 7L14.5 4.5M9.5 19.5L12 17L14.5 19.5"/></svg>',
+    sk_detonate: '<svg class="skill-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2.5 14.8,8.5 21.5,9.3 16.4,13.7 17.9,20.3 12,16.8 6.1,20.3 7.6,13.7 2.5,9.3 9.2,8.5"/></svg>',
+    sk_napalm: '<svg class="skill-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 2.5C13 6.2 17.5 7.8 17.5 12.6C17.5 16.5 15 20.2 11.8 21.2C8.2 20.5 6.5 17.3 6.5 13.8C6.5 10.9 8.1 8.5 9.6 7C9.5 9.1 10.5 10.4 11.6 10.8C11.3 8.2 11.5 5.2 12.5 2.5Z"/></svg>',
+    sk_gravity: '<svg class="skill-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3A9 9 0 0 1 21 12"/><path d="M12 21A9 9 0 0 1 3 12"/><path d="M12 6.5A5.5 5.5 0 0 1 17.5 12"/><path d="M12 17.5A5.5 5.5 0 0 1 6.5 12"/></svg>',
+    sk_plague: '<svg class="skill-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="6.2" r="3.4"/><circle cx="7" cy="15.2" r="3.4"/><circle cx="17" cy="15.2" r="3.4"/></svg>',
+    sk_overdrive_burst: '<svg class="skill-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="13.5,2 4.5,13.5 11.5,13.5 10.5,22 19.5,10.5 12.5,10.5"/></svg>',
+    sk_orbital_strike: '<svg class="skill-svg-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2V6M12 18V22M2 12H6M18 12H22"/></svg>'
+  };
+
   function setupSkillBarLabels() {
     if (!state) return;
     const localP = getLocalPlayer(state);
@@ -1022,8 +1039,16 @@
       const def = SKILL_MAP[sk.id];
       const slotUi = ui.skillBtns[idx];
       if (!def || !slotUi) return;
-      slotUi.icon.textContent = def.icon;
+      const svgIcon = SKILL_ICON_SVG_MAP[def.id];
+      if (svgIcon) {
+        slotUi.icon.innerHTML = svgIcon;
+      } else {
+        slotUi.icon.textContent = def.icon;
+      }
       slotUi.name.textContent = def.shortName || def.name;
+      if (slotUi.btn && def.color) {
+        slotUi.btn.style.setProperty('--skill-accent', def.color);
+      }
     });
   }
 
@@ -1038,6 +1063,7 @@
   }
 
   function closePauseIfOpen() {
+    if (ui.pauseConfirmBackdrop) ui.pauseConfirmBackdrop.classList.add('hidden');
     if (ui.pauseOverlay) ui.pauseOverlay.classList.add('hidden');
     if (ui.codexOverlay) ui.codexOverlay.classList.add('hidden');
   }
@@ -1122,6 +1148,7 @@
         if (ui.btnRestartPause) ui.btnRestartPause.classList.add('hidden');
         ui.pauseOverlay.classList.remove('hidden');
       } else {
+        if (ui.pauseConfirmBackdrop) ui.pauseConfirmBackdrop.classList.add('hidden');
         ui.codexOverlay.classList.add('hidden');
         ui.pauseOverlay.classList.add('hidden');
       }
@@ -1134,9 +1161,11 @@
     if (state.mode === 'playing') {
       clearActiveInputs();
       state.mode = 'paused';
+      if (ui.pauseConfirmBackdrop) ui.pauseConfirmBackdrop.classList.add('hidden');
       renderBuildSummary(ui.pauseStats, ui.pauseBuild, ui.pauseDetailBox, ui.pauseSlotInfo);
       ui.pauseOverlay.classList.remove('hidden');
     } else if (state.mode === 'paused') {
+      if (ui.pauseConfirmBackdrop) ui.pauseConfirmBackdrop.classList.add('hidden');
       ui.codexOverlay.classList.add('hidden');
       state.mode = 'playing';
       ui.pauseOverlay.classList.add('hidden');
@@ -2503,6 +2532,10 @@
       return;
     }
     if (e.code === 'KeyP' || e.code === 'Escape') {
+      if (e.code === 'Escape' && ui.pauseConfirmBackdrop && !ui.pauseConfirmBackdrop.classList.contains('hidden')) {
+        closePauseConfirm();
+        return;
+      }
       if (e.code === 'Escape' && ui.settingsOverlay && !ui.settingsOverlay.classList.contains('hidden')) {
         ui.settingsOverlay.classList.add('hidden');
         return;
@@ -2755,9 +2788,58 @@
   if (ui.btnBanish) ui.btnBanish.addEventListener('click', toggleBanishMode);
   ui.btnPass.addEventListener('click', passLevelUp);
 
+  let pendingPauseConfirmAction = null;
+
+  function closePauseConfirm() {
+    pendingPauseConfirmAction = null;
+    if (ui.pauseConfirmBackdrop) ui.pauseConfirmBackdrop.classList.add('hidden');
+  }
+
+  function openPauseConfirm(actionType) {
+    if (!ui.pauseConfirmBackdrop) {
+      if (actionType === 'restart') {
+        updateBestRecord(state);
+        startGame();
+      } else {
+        returnToLobby();
+      }
+      return;
+    }
+    pendingPauseConfirmAction = actionType;
+    if (actionType === 'restart') {
+      if (ui.pauseConfirmTitle) ui.pauseConfirmTitle.textContent = '게임을 다시 시작할까요?';
+      if (ui.pauseConfirmDesc) ui.pauseConfirmDesc.textContent = '현재 진행 중인 빌드가 초기화되고 처음부터 시작합니다.';
+      if (ui.btnPauseConfirmOk) ui.btnPauseConfirmOk.textContent = '다시 시작';
+    } else {
+      if (ui.pauseConfirmTitle) ui.pauseConfirmTitle.textContent = '정말 로비로 나갈까요?';
+      if (ui.pauseConfirmDesc) ui.pauseConfirmDesc.textContent = '현재 전투를 종료하고 로비 화면으로 이동합니다.';
+      if (ui.btnPauseConfirmOk) ui.btnPauseConfirmOk.textContent = '로비로 이동';
+    }
+    ui.pauseConfirmBackdrop.classList.remove('hidden');
+    playUiSfx('pickup');
+  }
+
   ui.btnResume.addEventListener('click', togglePause);
-  ui.btnRestartPause.addEventListener('click', () => { updateBestRecord(state); startGame(); });
-  ui.btnLobbyPause.addEventListener('click', returnToLobby);
+  ui.btnRestartPause.addEventListener('click', () => openPauseConfirm('restart'));
+  ui.btnLobbyPause.addEventListener('click', () => openPauseConfirm('lobby'));
+  if (ui.btnPauseConfirmCancel) ui.btnPauseConfirmCancel.addEventListener('click', closePauseConfirm);
+  if (ui.pauseConfirmBackdrop) {
+    ui.pauseConfirmBackdrop.addEventListener('click', (e) => {
+      if (e.target === ui.pauseConfirmBackdrop) closePauseConfirm();
+    });
+  }
+  if (ui.btnPauseConfirmOk) {
+    ui.btnPauseConfirmOk.addEventListener('click', () => {
+      const act = pendingPauseConfirmAction;
+      closePauseConfirm();
+      if (act === 'restart') {
+        updateBestRecord(state);
+        startGame();
+      } else if (act === 'lobby') {
+        returnToLobby();
+      }
+    });
+  }
 
   ui.btnEndless.addEventListener('click', continueEndlessMode);
   ui.btnLobbyVictory.addEventListener('click', returnToLobby);
@@ -2774,14 +2856,21 @@
     const applyToggleBtn = (btn, active, onText, offText) => {
       if (!btn) return;
       btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       btn.textContent = active ? onText : offText;
     };
+    const applyPauseChip = (btn, active, label) => {
+      if (!btn) return;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.innerHTML = `<span class="pause-toggle-dot"></span><span>${label}</span>`;
+    };
 
-    applyToggleBtn(ui.btnBgm, bgmEnabledState, '🎵 BGM 켜짐', '🔇 BGM 꺼짐');
+    applyPauseChip(ui.btnBgm, bgmEnabledState, 'BGM');
     applyToggleBtn(ui.btnSetBgm, bgmEnabledState, '🎵 BGM 켜짐', '🔇 BGM 꺼짐');
-    applyToggleBtn(ui.btnSfx, sfxEnabledState, '🔊 SFX 켜짐', '🔇 SFX 꺼짐');
+    applyPauseChip(ui.btnSfx, sfxEnabledState, 'SFX');
     applyToggleBtn(ui.btnSetSfx, sfxEnabledState, '🔊 SFX 켜짐', '🔇 SFX 꺼짐');
-    applyToggleBtn(ui.btnAmbient, ambOn, '✨ 배경효과 켜짐', '✨ 배경효과 꺼짐');
+    applyPauseChip(ui.btnAmbient, ambOn, '이펙트');
     applyToggleBtn(ui.btnSetAmbient, ambOn, '✨ 배경효과 켜짐', '✨ 배경효과 꺼짐');
 
     if (ui.btnSetAutoMove) {
