@@ -135,11 +135,13 @@
         <button type="button" class="stage-loadout-chip" data-goto-tab="pilot" title="파일럿 · 스킨 변경">
           <span>${c.icon}</span>
           <span>${shortWeapon}</span>
+          <span class="chip-arrow" aria-hidden="true">›</span>
         </button>
         <span class="stage-loadout-sep">|</span>
         <button type="button" class="stage-loadout-chip" data-goto-tab="skill" title="액티브 스킬 변경">
           <span>${eqSkill.icon}</span>
           <span>${eqSkill.name}</span>
+          <span class="chip-arrow" aria-hidden="true">›</span>
         </button>
       `;
     }
@@ -161,13 +163,19 @@
       if (clr.hard) badgeHtml = '<span class="char-badge hard">👑 HARD</span>';
       else if (clr.normal) badgeHtml = '<span class="char-badge">★ CLEAR</span>';
 
-      const traitPills = String(c.traitText || '')
-        .split('·')
+      const rawTraits = String(c.traitText || '')
+        .split(/(?![^(]*\))\s*·\s*/)
         .map(t => t.trim())
-        .filter(Boolean)
-        .slice(0, 6)
+        .filter(Boolean);
+      const isGimmickTrait = (t) => /흡혈|표식|광폭화|리롤|제외|치명 처치/.test(t);
+      const statTraits = rawTraits.filter(t => !isGimmickTrait(t));
+      const gimmickTraits = rawTraits.filter(t => isGimmickTrait(t));
+      const traitPills = statTraits
         .map(t => `<span class="stat-pill">${t}</span>`)
         .join('');
+      const gimmickPills = gimmickTraits.length > 0
+        ? `<div class="detail-gimmick-pills">${gimmickTraits.map(t => `<span class="stat-pill gimmick">✦ ${t}</span>`).join('')}</div>`
+        : '';
 
       const shortWeapon = extractShortWeaponName(c.startWeaponLabel);
       const chDef = PILOT_CHALLENGES && PILOT_CHALLENGES[c.id];
@@ -188,6 +196,7 @@
           </div>
           <div class="detail-weapon-line">⚔️ 기본 무기: <strong>${shortWeapon}</strong> · 스킨: <span>${curSkinDef.name}</span></div>
           <div class="detail-stat-pills">${traitPills}</div>
+          ${gimmickPills}
           ${challengeHtml}
         </div>
       `;
@@ -295,7 +304,7 @@
       card.style.setProperty('--skill-accent', sk.color || '#00f0ff');
       card.setAttribute('aria-pressed', equipped ? 'true' : 'false');
       card.innerHTML = `
-        ${equipped ? '<span class="tile-equipped-tag gold">장착중</span>' : ''}
+        ${equipped ? '<span class="skin-check-badge gold">✓</span>' : ''}
         <span class="skill-tile-icon">${sk.icon}</span>
         <span class="skill-tile-name">${sk.shortName || sk.name}</span>
         <span class="skill-tile-cd">${sk.cd}s</span>
@@ -366,6 +375,17 @@
       ui.btnDiffHard.classList.toggle('hard-active', hardOn && saveData.selectedDiff === 'hard');
       ui.btnDiffHard.textContent = hardOn ? '🔥 HARD (+75%)' : '🔒 HARD';
       ui.btnDiffHard.title = hardOn ? '적 강화 · 유물 2택 · 점수 +75%' : 'NORMAL 60스테이지 클리어 시 해금';
+    }
+    if (ui.lobbyDiffDesc) {
+      const showHardDesc = hardOn && saveData.selectedDiff === 'hard';
+      ui.lobbyDiffDesc.classList.toggle('hidden', !showHardDesc);
+      if (showHardDesc) {
+        const hd = DIFFICULTIES.hard;
+        const hpPct = Math.round((hd.enemyHpMult - 1) * 100);
+        const dmgPct = Math.round((hd.enemyDmgMult - 1) * 100);
+        const scorePct = Math.round((hd.scoreMult - 1) * 100);
+        ui.lobbyDiffDesc.textContent = `🔥 적 체력 +${hpPct}% · 공격력 +${dmgPct}% · 유물 ${hd.relicChoices}택 / 점수 +${scorePct}%`;
+      }
     }
     if (ui.btnFreeWeaponPool) {
       const freeOn = !!(hardOn && saveData.freeWeaponPool);
@@ -559,6 +579,7 @@
         <span class="detail-tag">${item.tag}</span>
       </div>
       ${detailPills.length > 0 ? `<div class="detail-tags">${detailPills.join('')}</div>` : ''}
+      ${item.damageInfo ? `<div class="detail-dmg-row"><span>📊 누적 피해량</span><strong>${item.damageInfo.total.toLocaleString()} <em>(${item.damageInfo.pct}%)</em></strong></div>` : ''}
       <div class="detail-desc">${item.desc}</div>
       ${item.hint ? `<div class="detail-hint">${item.hint}</div>` : ''}
       ${item.penalty ? `<div class="detail-penalty">⚠ 패널티: ${item.penalty}</div>` : ''}
@@ -571,6 +592,7 @@
     const s = st.stats;
     const p = st.player;
     const u = st.upgrades || {};
+    const fmtSign = (n, unit = '') => `${n >= 0 ? '+' : ''}${n}${unit}`;
 
     const atkVal = Math.round(100 * (s.dmgMult || 1));
     const atkBonus = Math.round(((s.dmgMult || 1) - 1) * 100);
@@ -579,38 +601,63 @@
     const critDmgBonus = Math.round(((s.critMult || 1.65) - 1.65) * 100);
     const armorPct = Math.round((s.armorDr || 0) * 100);
     const cdrPct = Math.round((1 - (s.cdrMult || 1)) * 100);
+    const cdrLabel = cdrPct > 0 ? `-${cdrPct}%` : '0%';
     const spdVal = Math.round(s.moveSpeed || CONFIG.PLAYER_BASE_SPEED);
     const spdBonus = Math.round(((s.moveSpeed || CONFIG.PLAYER_BASE_SPEED) / CONFIG.PLAYER_BASE_SPEED - 1) * 100);
     const hpBonus = (p.maxHp || 100) - CONFIG.PLAYER_BASE_HP;
     const vampLv = u.vamp || 0;
-    const vampChance = Math.round(((vampLv > 0 ? (0.05 + vampLv * 0.03) : 0) + (s.vampBonus || 0)) * 100);
+    const lastStandVamp = (st.curses && st.curses.curse_last_stand && p.hp <= p.maxHp * 0.5) ? 0.06 : 0;
+    const vampChance = Math.round(((vampLv > 0 ? (0.05 + vampLv * 0.03) : 0) + (s.vampBonus || 0) + lastStandVamp) * 100);
     const vampHeal = Math.round((1.2 + vampLv * 0.6 + ((st.relics && st.relics.relic_vamp_heart) || 0) * 1.0) * 10) / 10;
+    let vampSub = '-';
+    if (vampChance > 0) {
+      const extraTag = s.meleeLeech > 0 ? ' · 근접' : (s.berserkScale > 0 ? ' · 타격' : '');
+      vampSub = `+${vampHeal} HP${extraTag}`;
+    } else if ((s.meleeLeech || 0) > 0) {
+      vampSub = '근접 전용';
+    }
     const areaPct = Math.round((s.areaMult || 1) * 100);
+    const areaSub = (areaPct === 100 && (s.meleeAreaMult || 1) > 1)
+      ? `근접 +${Math.round((s.meleeAreaMult - 1) * 100)}%`
+      : fmtSign(areaPct - 100, '%');
     const multiAdd = u.multishot || 0;
     const pierceAdd = (u.pierce || 0) + (s.projPierceAdd || 0);
     const reactPct = Math.round((s.reactionDmgMult || 1) * 100);
     const reactBonus = Math.round(((s.reactionDmgMult || 1) - 1) * 100);
     const bossPct = Math.round((s.bossDmgMult || 1) * 100);
     const xpPct = Math.round((s.xpMult || 1) * 100);
+    const feverBonus = Math.round(((s.feverGainMult || 1) - 1) * 100);
 
     ui.pauseDetailStatsTop.innerHTML = `
-      <div class="pstat-core"><span>⚔️ 공격력</span><strong>${atkVal} <em>[+${atkBonus}%]</em></strong></div>
-      <div class="pstat-core"><span>🎯 치명타 확률</span><strong>${critPct}% <em>[상한 100%]</em></strong></div>
-      <div class="pstat-core"><span>💢 치명타 피해</span><strong>${critDmgPct}% <em>[+${critDmgBonus}%]</em></strong></div>
-      <div class="pstat-core"><span>🛡️ 방어력</span><strong>${armorPct}% <em>[상한 52%]</em></strong></div>
+      <div class="pstat-core">
+        <div class="pstat-label">⚔️ 공격력</div>
+        <div class="pstat-val"><strong>${atkVal}</strong><span>[${fmtSign(atkBonus, '%')}]</span></div>
+      </div>
+      <div class="pstat-core">
+        <div class="pstat-label">🎯 치명타 확률</div>
+        <div class="pstat-val"><strong>${critPct}%</strong><span>[상한 100%]</span></div>
+      </div>
+      <div class="pstat-core">
+        <div class="pstat-label">💢 치명타 피해</div>
+        <div class="pstat-val"><strong>${critDmgPct}%</strong><span>[${fmtSign(critDmgBonus, '%')}]</span></div>
+      </div>
+      <div class="pstat-core">
+        <div class="pstat-label">🛡️ 방어력</div>
+        <div class="pstat-val"><strong>${armorPct}%</strong><span>[상한 52%]</span></div>
+      </div>
     `;
 
     const rows = [
-      ['❤️ 최대 체력', `${Math.round(p.hp)} / ${p.maxHp} HP`, `${hpBonus >= 0 ? '+' : ''}${hpBonus}`],
-      ['🩸 흡혈 확률 · 회복', `${vampChance}%`, vampChance > 0 ? `+${vampHeal} HP` : '-'],
-      ['⏱️ 쿨타임 감소', `-${cdrPct}%`, '하한 -65%'],
-      ['👟 이동 속도', `${spdVal}`, `${spdBonus >= 0 ? '+' : ''}${spdBonus}%`],
-      ['💥 공격 범위', `${areaPct}%`, `+${areaPct - 100}%`],
+      ['❤️ 체력 (HP)', `${Math.round(p.hp)} / ${p.maxHp}`, fmtSign(hpBonus)],
+      ['🩸 흡혈 확률 · 회복', `${vampChance}%`, vampSub],
+      ['⏱️ 쿨타임 감소', cdrLabel, '하한 -65%'],
+      ['👟 이동 속도', `${spdVal}`, fmtSign(spdBonus, '%')],
+      ['💥 공격 범위', `${areaPct}%`, areaSub],
       ['🔱 투사체 / 관통', `+${multiAdd}발`, `+${pierceAdd}관통`],
-      ['⚗️ 원소 반응 피해', `${reactPct}%`, `+${reactBonus}%`],
+      ['⚗️ 원소 반응 피해', `${reactPct}%`, fmtSign(reactBonus, '%')],
       ['👑 보스·실드 피해', `${bossPct}%`, `실드 ${Math.round((s.shieldDmgMult || 1) * 100)}%`],
-      ['💎 경험치 / 행운', `${xpPct}%`, `행운 +${Math.round((s.luck || 0) * 100)}%`],
-      ['⚡ 피버 지속 · 충전', `${(s.feverDuration || CONFIG.FEVER_DURATION).toFixed(1)}s`, `+${Math.round(((s.feverGainMult || 1) - 1) * 100)}%`]
+      ['💎 경험치 / 행운', `${xpPct}%`, `행운 ${fmtSign(Math.round((s.luck || 0) * 100), '%')}`],
+      ['⚡ 피버 지속 · 충전', `${(s.feverDuration || CONFIG.FEVER_DURATION).toFixed(1)}s`, fmtSign(feverBonus, '%')]
     ];
     ui.pauseDetailStatsGrid.innerHTML = rows.map(([label, val, sub]) => `
       <div class="pstat-item">
@@ -654,13 +701,14 @@
       const totalDmg = Object.values(st.damageLog || {}).reduce((a, b) => a + b, 0);
       const kbt = st.killsByType || { normal: st.kills, elite: 0, boss: st.bossesDefeated || 0 };
       const peakDps = Math.max(avgDps, st.peakDps || 0);
+      const resCdrPct = Math.round((1 - (s.cdrMult || 1)) * 100);
       statsEl.innerHTML = `
         <div class="stat-box"><div class="stat-label">스테이지 / 시간</div><div class="stat-value">ST.${st.stage} ${st.biome.icon} · ${formatTime(st.elapsed)}</div></div>
         <div class="stat-box"><div class="stat-label">총 피해량 / 최고 DPS</div><div class="stat-value">${Math.round(totalDmg).toLocaleString()} / ${peakDps.toLocaleString()}</div></div>
         <div class="stat-box"><div class="stat-label">처치 (일반/엘리트/보스)</div><div class="stat-value">${kbt.normal} / ${kbt.elite} / ${kbt.boss}</div></div>
         <div class="stat-box"><div class="stat-label">레벨 / 피격 횟수</div><div class="stat-value">LV.${st.level} · 피격 ${st.hitCount || 0}회</div></div>
         <div class="stat-box"><div class="stat-label">공격 / 치명 / 방어</div><div class="stat-value">${Math.round(s.dmgMult * 100)}% / ${Math.round(s.critChance * 100)}% / ${Math.round((s.armorDr || 0) * 100)}%</div></div>
-        <div class="stat-box"><div class="stat-label">쿨감 / 반응 피해</div><div class="stat-value">-${Math.round((1 - (s.cdrMult || 1)) * 100)}% / ${Math.round((s.reactionDmgMult || 1) * 100)}%</div></div>
+        <div class="stat-box"><div class="stat-label">쿨감 / 반응 피해</div><div class="stat-value">${resCdrPct > 0 ? `-${resCdrPct}%` : '0%'} / ${Math.round((s.reactionDmgMult || 1) * 100)}%</div></div>
       `;
     }
 
@@ -707,6 +755,23 @@
       }
     }
 
+    const localP = getLocalPlayer(st);
+    const dmgLogObj = (st.isCoop && localP && localP.damageLog && Object.keys(localP.damageLog).length > 0)
+      ? localP.damageLog
+      : (st.damageLog || {});
+    let totalRunDmg = 0;
+    for (const dv of Object.values(dmgLogObj)) {
+      if (dv > 0) totalRunDmg += dv;
+    }
+    const makeDamageInfo = (...ids) => {
+      let sum = 0;
+      for (const id of ids) {
+        if (id && dmgLogObj[id] > 0) sum += dmgLogObj[id];
+      }
+      const pct = totalRunDmg > 0 ? ((sum / totalRunDmg) * 100).toFixed(1) : '0.0';
+      return { total: Math.round(sum), pct };
+    };
+
     const skillItems = [];
     const relicAndBonusItems = [];
     const curseItems = [];
@@ -722,7 +787,8 @@
         icon: def.icon,
         title: def.name,
         tag: `장착 스킬 · ${sk.maxCd.toFixed(1)}s`,
-        desc: `${def.elementLabel} — ${def.desc}`
+        desc: `${def.elementLabel} — ${def.desc}`,
+        damageInfo: (dmgLogObj[def.id] > 0) ? makeDamageInfo(def.id) : null
       });
     }
 
@@ -735,6 +801,7 @@
       evoItems.push({
         key: `evo_${e.id}`,
         css: 'evo',
+        evoId: e.id,
         weaponId: e.weapon,
         label: `★ ${e.icon} ${e.name}${ocTag ? ` [${ocTag}]` : ''}`,
         icon: e.icon,
@@ -834,16 +901,21 @@
       };
       if (u.slotType === 'weapon') {
         const evoMatch = evoByWeapon[u.id];
+        const damageInfo = makeDamageInfo(u.id, evoMatch && evoMatch.evoId);
         if (evoMatch) {
           weaponItems.push({
             ...evoMatch,
             shortName: evoMatch.title,
             lv: '★',
             isEvolved: true,
-            isExclusive: !!ownerCh
+            isExclusive: !!ownerCh,
+            damageInfo
           });
         } else {
-          weaponItems.push(baseItem);
+          weaponItems.push({
+            ...baseItem,
+            damageInfo
+          });
         }
       } else if (u.slotType === 'element') {
         const aw = window.GAME_DATA.getActiveAwakening ? window.GAME_DATA.getActiveAwakening(st.evolutions, u.id) : null;
@@ -943,7 +1015,8 @@
             const empty = document.createElement('div');
             empty.className = 'pause-slot-btn empty';
             empty.setAttribute('aria-hidden', 'true');
-            empty.innerHTML = '<span class="slot-empty-plus">+</span>';
+            const guideIcon = slotKind === 'weapon' ? '⚔️' : (slotKind === 'element' ? '⚗️' : '🧩');
+            empty.innerHTML = `<span class="slot-empty-guide" data-kind="${slotKind}">${guideIcon}</span>`;
             grid.appendChild(empty);
           }
         }
@@ -1136,11 +1209,11 @@
     }
     setHidden('shH', ui.shieldIndicator, !p.shieldReady);
     setHidden('rvH', ui.reviveIndicator, (p.revives || 0) <= 0);
-    if ((p.revives || 0) > 0) setTxt('rvT', ui.reviveIndicator, `💖${p.revives}`);
+    if ((p.revives || 0) > 0) setTxt('rvT', ui.reviveIndicator, `↺ 부활 ${p.revives}`);
 
     const xpPct = clamp((App.state.xp / Math.max(1, App.state.xpNext)) * 100, 0, 100);
     setW('xpW', ui.xpFill, xpPct);
-    setTxt('xpT', ui.xpText, `${Math.floor(xpPct)}%`);
+    setTxt('xpT', ui.xpText, `EXP ${Math.floor(xpPct)}%`);
 
     const fvPct = clamp((App.state.fever.gauge / CONFIG.FEVER_MAX) * 100, 0, 100);
     const fvActive = App.state.fever.active > 0;
@@ -1205,6 +1278,13 @@
 
     const localSkills = (p && p.activeSkills) || App.state.activeSkills || [];
     const showSosBtn = !!(App.state.isCoop && p && p.downed && !p.eliminated);
+    const setSkillCdDeg = (idx, slotUi, deg) => {
+      if (hc[`skH${idx}`] !== deg) {
+        hc[`skH${idx}`] = deg;
+        slotUi.cd.style.setProperty('--cd-deg', `${deg}deg`);
+        if (slotUi.cdRing) slotUi.cdRing.style.setProperty('--cd-deg', `${deg}deg`);
+      }
+    };
     localSkills.forEach((sk, idx) => {
       const slotUi = ui.skillBtns[idx];
       if (!slotUi) return;
@@ -1212,7 +1292,7 @@
         const sosCd = p.sosCd || 0;
         setCls(`skC${idx}`, slotUi.btn, sosCd > 0 ? 'skill-btn sos-mode cooldown' : 'skill-btn sos-mode ready');
         const sosDeg = Math.round(Math.min(1, sosCd / 2.5) * 360);
-        if (hc[`skH${idx}`] !== sosDeg) { hc[`skH${idx}`] = sosDeg; slotUi.cd.style.setProperty('--cd-deg', `${sosDeg}deg`); }
+        setSkillCdDeg(idx, slotUi, sosDeg);
         if (slotUi.cdText) setHidden(`skCTH${idx}`, slotUi.cdText, true);
         if (slotUi.icon.textContent !== '🆘') slotUi.icon.textContent = '🆘';
         const rem = Math.ceil(p.downTimer || 0);
@@ -1229,7 +1309,7 @@
         hc[`skWasCd${idx}`] = true;
         setCls(`skC${idx}`, slotUi.btn, 'skill-btn cooldown');
         const cdDeg = Math.round(Math.min(1, sk.cd / Math.max(0.1, sk.maxCd)) * 360);
-        if (hc[`skH${idx}`] !== cdDeg) { hc[`skH${idx}`] = cdDeg; slotUi.cd.style.setProperty('--cd-deg', `${cdDeg}deg`); }
+        setSkillCdDeg(idx, slotUi, cdDeg);
         if (slotUi.cdText) {
           setHidden(`skCTH${idx}`, slotUi.cdText, false);
           const cdLabel = sk.cd >= 10 ? `${Math.ceil(sk.cd)}s` : `${sk.cd.toFixed(1)}s`;
@@ -1239,7 +1319,7 @@
         const justReady = !!hc[`skWasCd${idx}`];
         hc[`skWasCd${idx}`] = false;
         setCls(`skC${idx}`, slotUi.btn, 'skill-btn ready');
-        if (hc[`skH${idx}`] !== 0) { hc[`skH${idx}`] = 0; slotUi.cd.style.setProperty('--cd-deg', '0deg'); }
+        setSkillCdDeg(idx, slotUi, 0);
         if (slotUi.cdText) setHidden(`skCTH${idx}`, slotUi.cdText, true);
         if (justReady) {
           slotUi.btn.classList.remove('just-ready');

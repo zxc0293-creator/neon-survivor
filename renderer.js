@@ -122,6 +122,37 @@
   function getFloatFont(sz) {
     return _fontCache[sz] || (_fontCache[sz] = `900 ${sz}px sans-serif`);
   }
+  const _brightFloatColorCache = Object.create(null);
+  function getBrightFloatColor(col, isCrit) {
+    const key = isCrit ? `c_${col || ''}` : (col || '#ffffff');
+    let cached = _brightFloatColorCache[key];
+    if (cached) return cached;
+    if (isCrit && (!col || col === '#ffd166')) {
+      cached = '#ffe66d';
+      _brightFloatColorCache[key] = cached;
+      return cached;
+    }
+    if (typeof col === 'string' && col.length === 7 && col[0] === '#') {
+      const r = parseInt(col.slice(1, 3), 16);
+      const g = parseInt(col.slice(3, 5), 16);
+      const b = parseInt(col.slice(5, 7), 16);
+      if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) {
+        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        if (lum < 0.72) {
+          const boost = clamp((0.78 - lum) * 0.92, 0.28, 0.62);
+          const nr = Math.min(255, Math.round(r + (255 - r) * boost));
+          const ng = Math.min(255, Math.round(g + (255 - g) * boost));
+          const nb = Math.min(255, Math.round(b + (255 - b) * boost));
+          cached = `rgb(${nr},${ng},${nb})`;
+          _brightFloatColorCache[key] = cached;
+          return cached;
+        }
+      }
+    }
+    cached = col || '#ffffff';
+    _brightFloatColorCache[key] = cached;
+    return cached;
+  }
   const _bindGroupsBuf = new Map();
   const _statusDotBuf = new Array(6);
 
@@ -395,9 +426,9 @@
       ctx.strokeStyle = `rgba(255, 59, 92, ${0.72 + redPulse * 0.28})`;
       ctx.lineWidth = 2.0;
     } else {
-      ctx.fillStyle = feverOn ? 'rgba(255, 209, 102, 0.10)' : `${pCol}14`;
-      ctx.strokeStyle = feverOn ? 'rgba(255, 209, 102, 0.58)' : `${pCol}66`;
-      ctx.lineWidth = 1.35;
+      ctx.fillStyle = feverOn ? 'rgba(255, 209, 102, 0.08)' : `${pCol}12`;
+      ctx.strokeStyle = feverOn ? 'rgba(255, 209, 102, 0.52)' : `${pCol}55`;
+      ctx.lineWidth = 1.3;
     }
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
@@ -681,17 +712,6 @@
       ctx.stroke();
     }
     } // end if (!blink)
-
-    // 중심 히트박스 코어 점 (탄막 밀집 시 정밀 회피 기준점 · 피격 시 붉은 점멸)
-    ctx.save();
-    ctx.fillStyle = hitFlashRed ? '#ff3b5c' : (feverOn ? '#fff5cc' : '#ffffff');
-    ctx.strokeStyle = hitFlashRed ? '#ffe4e6' : `${pCol}cc`;
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, hitFlashRed ? 2.8 : 2.1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
 
     // 플레이어 발밑 상시 HP 바 & OVERDRIVE 게이지 바 (로컬 플레이어 기준 · Zero-GC)
     const isLocalPlayer = !App.state.isCoop || p.id === App.state.localPlayerId;
@@ -2411,15 +2431,20 @@
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    ctx.strokeStyle = 'rgba(2, 6, 18, 0.92)';
     for (const ft of App.state.floatTexts) {
       // 협동 모드: 동료의 일반 데미지 숫자는 숨겨 내 탄막 회피 시야 확보
       if (App.state.isCoop && ft.isNormalDmg && ft.ownerId !== App.state.localPlayerId) continue;
       if (Math.abs(ft.x - cam.x) > halfW + 60 || Math.abs(ft.y - cam.y) > halfH + 40) continue;
       const ratio = clamp(ft.life / ft.maxLife, 0, 1);
       const pop = ft.isCrit ? (1 + Math.sin(ratio * Math.PI) * 0.35) : 1;
-      ctx.globalAlpha = ratio;
+      ctx.globalAlpha = clamp(ratio * 1.35, 0, 1);
       ctx.font = getFloatFont(Math.round(ft.size * pop));
-      ctx.fillStyle = ft.color;
+      ctx.lineWidth = ft.isCrit ? 3.2 : 2.4;
+      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.fillStyle = getBrightFloatColor(ft.color, ft.isCrit);
       ctx.fillText(ft.text, ft.x, ft.y);
     }
     ctx.globalAlpha = 1;

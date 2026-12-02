@@ -52,7 +52,7 @@
       <div class="bar-wrap xp-wrap">
         <div class="bar-fill xp-fill" id="xpFill"></div>
       </div>
-      <span class="xp-float-text" id="xpText">0%</span>
+      <span class="xp-float-text" id="xpText">EXP 0%</span>
     </div>
 
     <!-- 상단 중앙: 스테이지 · 타이머 · 바이옴 · 모드 텔레메트리 캡슐 -->
@@ -73,7 +73,7 @@
         <span class="shield-pill hud-mini-pill hidden" id="shieldIndicator" title="에너지 실드">
           <svg class="hud-svg-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5L13 3.5V7.5C13 10.9 10.8 13.4 8 14.5C5.2 13.4 3 10.9 3 7.5V3.5L8 1.5Z"/></svg>
         </span>
-        <span class="revive-pill hud-mini-pill hidden" id="reviveIndicator" title="부활 잔여">💖1</span>
+        <span class="revive-pill hud-mini-pill hidden" id="reviveIndicator" title="자동 부활 잔여 횟수">↺ 부활 1</span>
       </div>
 
       <!-- DOM 호환용 숨김 바 (실제 표시는 플레이어 발밑 캔버스에서 상시 렌더) -->
@@ -144,6 +144,7 @@
     <div class="skill-bar">
       <button id="skillBtn0" type="button" class="skill-btn ready">
         <span class="skill-cd-overlay" id="cdSkill0"></span>
+        <span class="skill-cd-ring" id="cdRingSkill0" aria-hidden="true"></span>
         <span class="skill-cd-text hidden" id="cdTextSkill0"></span>
         <span class="skill-icon" id="iconSkill0">💥</span>
         <span class="skill-name" id="nameSkill0">전격방벽</span>
@@ -207,9 +208,10 @@
               <button id="btnDiffNormal" type="button" class="diff-btn active" data-diff="normal">⚡ NORMAL</button>
               <button id="btnDiffHard" type="button" class="diff-btn locked" data-diff="hard">🔒 HARD</button>
             </div>
+            <div id="lobbyDiffDesc" class="lobby-diff-desc hidden"></div>
             <button id="btnFreeWeaponPool" type="button" class="free-pool-toggle locked" title="NORMAL 60스테이지 클리어 시 해금">🔒 자유 무기고 (36종 전체)</button>
             <div class="lobby-cta-row">
-              <button id="btnStart" type="button" class="primary-btn lobby-start-btn">🚀 출격하기 <span class="cta-sub">(START)</span></button>
+              <button id="btnStart" type="button" class="primary-btn lobby-start-btn">🚀 출격하기</button>
               <button id="btnOpenCoopModal" type="button" class="coop-launch-btn" title="3인 협동 멀티플레이">
                 <span class="coop-launch-icon">👥</span>
                 <span class="coop-launch-label">협동</span>
@@ -230,7 +232,10 @@
           <div id="charGrid" class="char-grid pilot-icon-grid"></div>
 
           <div class="sub-section-head">
-            <span class="sub-section-title">스킨 선택</span>
+            <span class="sub-section-title-group">
+              <span class="sub-section-title">스킨 선택</span>
+              <span class="sub-section-badge">외형 전용</span>
+            </span>
             <span id="selectedSkinPill" class="sub-section-hint">장착: 기본 메카</span>
           </div>
           <div id="skinGrid" class="skin-grid skin-slider"></div>
@@ -405,7 +410,6 @@
               <h3>장착 빌드 현황</h3>
               <span class="tap-guide">👆 슬롯 탭으로 상세 확인</span>
             </div>
-            <div id="pauseSlotInfo" class="pause-slot-info">⚔️ 무기 0/6 · 🧩 패시브 0/5 · ⚗️ 원소 0/2</div>
             <div id="pauseBuild" class="pause-build-grid-wrap"></div>
             <div id="pauseDetailBox" class="module-detail-box hidden"></div>
           </div>

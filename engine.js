@@ -137,6 +137,7 @@
       {
         btn: document.getElementById('skillBtn0'),
         cd: document.getElementById('cdSkill0'),
+        cdRing: document.getElementById('cdRingSkill0'),
         cdText: document.getElementById('cdTextSkill0'),
         icon: document.getElementById('iconSkill0'),
         name: document.getElementById('nameSkill0')
@@ -159,6 +160,7 @@
     skillDetailCard: document.getElementById('skillDetailCard'),
     btnDiffNormal: document.getElementById('btnDiffNormal'),
     btnDiffHard: document.getElementById('btnDiffHard'),
+    lobbyDiffDesc: document.getElementById('lobbyDiffDesc'),
     btnFreeWeaponPool: document.getElementById('btnFreeWeaponPool'),
     charGrid: document.getElementById('charGrid'),
     skinGrid: document.getElementById('skinGrid'),
@@ -1215,12 +1217,8 @@
       const def = SKILL_MAP[sk.id];
       const slotUi = ui.skillBtns[idx];
       if (!def || !slotUi) return;
-      const svgIcon = SKILL_ICON_SVG_MAP[def.id];
-      if (svgIcon) {
-        slotUi.icon.innerHTML = svgIcon;
-      } else {
-        slotUi.icon.textContent = def.icon;
-      }
+      // 로비 스킬 탭과 동일한 아이콘(data.js def.icon)으로 통일
+      slotUi.icon.textContent = def.icon;
       slotUi.name.textContent = def.shortName || def.name;
       if (slotUi.btn && def.color) {
         slotUi.btn.style.setProperty('--skill-accent', def.color);
