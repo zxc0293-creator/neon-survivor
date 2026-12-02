@@ -27,15 +27,56 @@
   const { clamp, distSq } = Combat;
 
   // =========================================================
-  // PWA 서비스 워커 등록 (최신 업데이트 즉시 확인)
+  // PWA 서비스 워커 등록 (최신 업데이트 즉시 확인 & 안전 자동 리로드)
   // =========================================================
+  let swReg = null;
+  let swReloading = false;
+  let pendingSwReload = false;
+  let lastSwCheckAt = 0;
+
+  function isInLobbySafeForReload() {
+    if (typeof state === 'undefined' || !state) return true;
+    return !!(ui && ui.startOverlay && !ui.startOverlay.classList.contains('hidden'));
+  }
+
+  function triggerSwUpdateCheck(force = false) {
+    if (!swReg || typeof swReg.update !== 'function') return;
+    const now = Date.now();
+    if (!force && now - lastSwCheckAt < 30000) return;
+    lastSwCheckAt = now;
+    swReg.update().catch(() => {});
+  }
+
   if ('serviceWorker' in navigator) {
+    const hadSwController = !!navigator.serviceWorker.controller;
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadSwController || swReloading) return;
+      if (isInLobbySafeForReload()) {
+        swReloading = true;
+        window.location.reload();
+      } else {
+        pendingSwReload = true;
+      }
+    });
+
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js')
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
         .then((reg) => {
-          if (reg && typeof reg.update === 'function') reg.update().catch(() => {});
+          swReg = reg;
+          triggerSwUpdateCheck(true);
         })
         .catch(() => {});
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        triggerSwUpdateCheck(false);
+      }
+    });
+
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) triggerSwUpdateCheck(true);
     });
   }
 
@@ -142,6 +183,7 @@
     btnSettingsCloseTop: document.getElementById('btnSettingsCloseTop'),
     btnSettingsClose: document.getElementById('btnSettingsClose'),
     btnSettingsNetConfig: document.getElementById('btnSettingsNetConfig'),
+    btnSettingsForceUpdate: document.getElementById('btnSettingsForceUpdate'),
     btnSetBgm: document.getElementById('btnSetBgm'),
     btnSetSfx: document.getElementById('btnSetSfx'),
     btnSetAmbient: document.getElementById('btnSetAmbient'),
@@ -1327,6 +1369,10 @@
     lobbyStep = 'home';
     setActiveLobbyModeTab('solo');
     renderLobby();
+    if (pendingSwReload && !swReloading) {
+      swReloading = true;
+      window.location.reload();
+    }
   }
 
   function togglePause() {
@@ -3257,6 +3303,26 @@
       persistSave();
       syncSettingsUi();
       playUiSfx('pickup');
+    });
+  }
+  if (ui.btnSettingsForceUpdate) {
+    ui.btnSettingsForceUpdate.addEventListener('click', async () => {
+      const btn = ui.btnSettingsForceUpdate;
+      btn.disabled = true;
+      btn.textContent = '🔄 최신 버전 확인 중...';
+      playUiSfx('pickup');
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        }
+      } catch (_) {}
+      swReloading = true;
+      window.location.reload();
     });
   }
   if (ui.skillBtns[0] && ui.skillBtns[0].btn) {

@@ -1,6 +1,6 @@
 /* =========================================================
-   NEON CORE SURVIVOR v7.2 - Service Worker (sw.js)
-   네트워크 우선(최신 업데이트 즉시 반영) + 오프라인 캐시 폴백
+   NEON CORE SURVIVOR v7.21 - Service Worker (sw.js)
+   네트워크 우선(HTTP 캐시 우회 재검증) + 오프라인 캐시 폴백
    ========================================================= */
 const CACHE_NAME = 'neon-survivor-v7.21';
 const CORE_ASSETS = [
@@ -44,7 +44,13 @@ const CORE_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(CORE_ASSETS))
+      .then((cache) => Promise.all(
+        CORE_ASSETS.map((asset) => {
+          const isImmutable = asset.includes('/assets/');
+          const req = isImmutable ? asset : new Request(asset, { cache: 'no-cache' });
+          return cache.add(req);
+        })
+      ))
       .then(() => self.skipWaiting())
   );
 });
@@ -86,9 +92,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // HTML / manifest 등은 Network-First로 최신 업데이트 즉시 반영 + 오프라인 폴백
+  // HTML / JS / CSS / manifest 등은 HTTP 캐시를 우회(no-cache)해 서버와 재검증 + 오프라인 폴백
+  const fetchReq = event.request.mode === 'navigate'
+    ? new Request(event.request.url, { cache: 'no-cache' })
+    : new Request(event.request, { cache: 'no-cache' });
+
   event.respondWith(
-    fetch(event.request)
+    fetch(fetchReq)
       .then((response) => {
         if (response && response.status === 200) {
           const clone = response.clone();
