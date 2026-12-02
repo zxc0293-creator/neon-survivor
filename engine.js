@@ -123,6 +123,7 @@
     skillLoadoutCount: document.getElementById('skillLoadoutCount'),
     skillLoadoutGrid: document.getElementById('skillLoadoutGrid'),
     btnStart: document.getElementById('btnStart'),
+    btnContinueRun: document.getElementById('btnContinueRun'),
     btnOpenCoopModal: document.getElementById('btnOpenCoopModal'),
     btnOpenCodex: document.getElementById('btnOpenCodex'),
     btnOpenHelp: document.getElementById('btnOpenHelp'),
@@ -186,6 +187,7 @@
     levelupTitle: document.getElementById('levelupTitle'),
     levelupSub: document.getElementById('levelupSub'),
     levelupSlotInfo: document.getElementById('levelupSlotInfo'),
+    levelupEquippedBar: document.getElementById('levelupEquippedBar'),
     coopLevelupStatus: document.getElementById('coopLevelupStatus'),
     cardContainer: document.getElementById('cardContainer'),
     btnReroll: document.getElementById('btnReroll'),
@@ -193,6 +195,7 @@
     btnBanish: document.getElementById('btnBanish'),
     banishCountText: document.getElementById('banishCountText'),
     btnPass: document.getElementById('btnPass'),
+    btnAutoLevelUp: document.getElementById('btnAutoLevelUp'),
 
     relicOverlay: document.getElementById('relicOverlay'),
     coopRelicStatus: document.getElementById('coopRelicStatus'),
@@ -210,6 +213,13 @@
     btnBgm: document.getElementById('btnBgm'),
     btnSfx: document.getElementById('btnSfx'),
     btnAmbient: document.getElementById('btnAmbient'),
+    btnPauseAutoLevelUp: document.getElementById('btnPauseAutoLevelUp'),
+    btnPauseTabEquip: document.getElementById('btnPauseTabEquip'),
+    btnPauseTabStats: document.getElementById('btnPauseTabStats'),
+    pauseTabEquip: document.getElementById('pauseTabEquip'),
+    pauseTabStats: document.getElementById('pauseTabStats'),
+    pauseDetailStatsTop: document.getElementById('pauseDetailStatsTop'),
+    pauseDetailStatsGrid: document.getElementById('pauseDetailStatsGrid'),
     pauseStats: document.getElementById('pauseStats'),
     pauseTagSetsWrap: document.getElementById('pauseTagSetsWrap'),
     pauseTagSets: document.getElementById('pauseTagSets'),
@@ -294,6 +304,7 @@
       discoveredEvos: {},
       unlockedUpgrades: createDefaultUnlockedUpgrades(),
       bestRecord: null,
+      runHistory: [],
       selectedChar: 'runner',
       selectedSkin: 'default',
       selectedDiff: 'normal',
@@ -366,6 +377,7 @@
         discoveredEvos: cleanEvos,
         unlockedUpgrades: mergedUnlocked,
         bestRecord: bestRec,
+        runHistory: Array.isArray(parsed.runHistory) ? parsed.runHistory.slice(0, 10) : [],
         selectedChar: selChar,
         selectedSkin: (parsed.selectedSkin && SKIN_MAP && SKIN_MAP[parsed.selectedSkin]) ? parsed.selectedSkin : 'default',
         selectedDiff: parsed.selectedDiff === 'hard' && parsed.hardUnlocked ? 'hard' : 'normal',
@@ -386,6 +398,107 @@
     } catch {
       // ignore
     }
+  }
+
+  const RUN_SAVE_KEY = 'neon_survivor_saved_run_v3';
+
+  function saveRunCheckpoint(st) {
+    if (!st || st.isCoop || !st.player) return;
+    try {
+      const p = st.player;
+      const snap = {
+        v: 3,
+        savedAt: Date.now(),
+        charId: st.charId,
+        diffId: st.diffId,
+        skinId: p.skinId || getSelectedSkinId(),
+        equippedSkillId: (st.activeSkills && st.activeSkills[0] && st.activeSkills[0].id) || 'sk_shockwave',
+        stage: st.stage,
+        elapsed: st.elapsed,
+        stageElapsed: st.stageElapsed,
+        endless: !!st.endless,
+        victoryAchieved: !!st.victoryAchieved,
+        hiddenBossDefeated: !!st.hiddenBossDefeated,
+        lastBossStage: st.lastBossStage || 0,
+        bossesDefeated: st.bossesDefeated || 0,
+        level: st.level,
+        xp: st.xp,
+        xpNext: st.xpNext,
+        kills: st.kills,
+        killsByType: st.killsByType ? { ...st.killsByType } : { normal: 0, elite: 0, boss: 0 },
+        hitCount: st.hitCount || 0,
+        peakDps: st.peakDps || 0,
+        hp: p.hp,
+        revives: p.revives || 0,
+        rerolls: st.rerolls,
+        banishes: st.banishes,
+        banishedIds: { ...(st.banishedIds || {}) },
+        upgrades: { ...(st.upgrades || {}) },
+        evolutions: { ...(st.evolutions || {}) },
+        relics: { ...(st.relics || {}) },
+        curses: { ...(st.curses || {}) },
+        maxBonuses: { ...(st.maxBonuses || {}) },
+        maxBonusCount: st.maxBonusCount || 0,
+        goldenSupplyCount: st.goldenSupplyCount || 0,
+        damageLog: { ...(st.damageLog || {}) },
+        autoLevelUp: !!st.autoLevelUp
+      };
+      localStorage.setItem(RUN_SAVE_KEY, JSON.stringify(snap));
+    } catch {
+      // ignore
+    }
+  }
+
+  function loadRunCheckpoint() {
+    try {
+      const raw = localStorage.getItem(RUN_SAVE_KEY);
+      if (!raw) return null;
+      const snap = JSON.parse(raw);
+      if (!snap || snap.v !== 3 || !CHAR_MAP[snap.charId]) return null;
+      return snap;
+    } catch {
+      return null;
+    }
+  }
+
+  function clearRunCheckpoint() {
+    try {
+      localStorage.removeItem(RUN_SAVE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+
+  function recordRunHistory(st, scoreVal, isVictory) {
+    if (!st) return;
+    const localP = getLocalPlayer(st);
+    const charId = (localP && localP.charId) || st.charId;
+    const weapons = [];
+    const elements = [];
+    for (const [uid, ulv] of Object.entries(st.upgrades || {})) {
+      if (ulv <= 0) continue;
+      const u = UPGRADE_MAP[uid];
+      if (!u) continue;
+      if (u.slotType === 'weapon') weapons.push(uid);
+      else if (u.slotType === 'element') elements.push(uid);
+    }
+    const entry = {
+      at: Date.now(),
+      charId,
+      diffId: st.diffId || 'normal',
+      stage: st.stage || 1,
+      elapsed: Math.round(st.elapsed || 0),
+      kills: st.kills || 0,
+      score: Number(scoreVal) || 0,
+      victory: !!isVictory,
+      curses: Object.keys(st.curses || {}).length,
+      weapons,
+      elements
+    };
+    if (!Array.isArray(saveData.runHistory)) saveData.runHistory = [];
+    saveData.runHistory.unshift(entry);
+    if (saveData.runHistory.length > 10) saveData.runHistory.length = 10;
+    persistSave();
   }
 
   let saveData = loadSave();
@@ -561,6 +674,9 @@
     miniCtx,
     ui,
     saveData,
+    loadRunCheckpoint,
+    saveRunCheckpoint,
+    clearRunCheckpoint,
     skinImages,
     keys,
     drag,
@@ -826,7 +942,11 @@
       xpNext: Math.round(getXpForNextLevel(1) * coopScale.xpReq),
       pendingLevelUps: 0,
       pendingEvoQueue: [],
+      autoLevelUp: false,
       kills: 0,
+      killsByType: { normal: 0, elite: 0, boss: 0 },
+      hitCount: 0,
+      peakDps: 0,
 
       rerolls: localP.rerolls,
       banishes: localP.banishes,
@@ -1068,7 +1188,7 @@
     if (ui.codexOverlay) ui.codexOverlay.classList.add('hidden');
   }
 
-  function startGame(coopOpts = null) {
+  function startGame(coopOpts = null, resumeSnap = null) {
     Sound.init();
     Sound.startBgm('normal');
     clearActiveInputs();
@@ -1078,7 +1198,70 @@
     pendingCoopAction = false;
     coopLobbyView = null;
 
+    if (!coopOpts && !resumeSnap) {
+      clearRunCheckpoint();
+    }
+    if (resumeSnap && !coopOpts) {
+      if (CHAR_MAP[resumeSnap.charId]) saveData.selectedChar = resumeSnap.charId;
+      if (resumeSnap.diffId === 'hard' && saveData.hardUnlocked) saveData.selectedDiff = 'hard';
+      else saveData.selectedDiff = 'normal';
+      if (resumeSnap.equippedSkillId && SKILL_MAP[resumeSnap.equippedSkillId]) {
+        saveData.equippedSkills = [resumeSnap.equippedSkillId];
+      }
+    }
+
     state = createInitialState(coopOpts);
+    if (resumeSnap && !coopOpts && state.player) {
+      const p = state.player;
+      state.stage = resumeSnap.stage || 1;
+      state.elapsed = resumeSnap.elapsed || 0;
+      state.stageElapsed = resumeSnap.stageElapsed || 0;
+      state.endless = !!resumeSnap.endless;
+      state.victoryAchieved = !!resumeSnap.victoryAchieved;
+      state.hiddenBossDefeated = !!resumeSnap.hiddenBossDefeated;
+      state.lastBossStage = resumeSnap.lastBossStage || 0;
+      state.bossesDefeated = resumeSnap.bossesDefeated || 0;
+      state.level = resumeSnap.level || 1;
+      state.xp = resumeSnap.xp || 0;
+      state.xpNext = resumeSnap.xpNext || getXpForNextLevel(state.level);
+      state.kills = resumeSnap.kills || 0;
+      state.killsByType = resumeSnap.killsByType ? { ...resumeSnap.killsByType } : { normal: 0, elite: 0, boss: 0 };
+      state.hitCount = resumeSnap.hitCount || 0;
+      state.peakDps = resumeSnap.peakDps || 0;
+      state.rerolls = resumeSnap.rerolls ?? state.rerolls;
+      state.banishes = resumeSnap.banishes ?? state.banishes;
+      state.banishedIds = { ...(resumeSnap.banishedIds || {}) };
+      state.upgrades = { ...(resumeSnap.upgrades || {}) };
+      state.evolutions = { ...(resumeSnap.evolutions || {}) };
+      state.relics = { ...(resumeSnap.relics || {}) };
+      state.curses = { ...(resumeSnap.curses || {}) };
+      state.maxBonuses = { ...(resumeSnap.maxBonuses || {}) };
+      state.maxBonusCount = resumeSnap.maxBonusCount || 0;
+      state.goldenSupplyCount = resumeSnap.goldenSupplyCount || 0;
+      state.damageLog = { ...(resumeSnap.damageLog || {}) };
+      state.autoLevelUp = !!resumeSnap.autoLevelUp;
+      state.biome = getBiomeForStage(state.stage);
+      p.upgrades = state.upgrades;
+      p.evolutions = state.evolutions;
+      p.relics = state.relics;
+      p.curses = state.curses;
+      p.maxBonuses = state.maxBonuses;
+      p.banishedIds = state.banishedIds;
+      p.rerolls = state.rerolls;
+      p.banishes = state.banishes;
+      p.revives = resumeSnap.revives ?? p.revives;
+      state.revives = p.revives;
+      Combat.recomputeStats(state, p);
+      p.hp = clamp(resumeSnap.hp || p.maxHp, 1, p.maxHp);
+      p.invuln = 2.0;
+    }
+    try {
+      if (!history.state || !history.state.neonInGame) {
+        history.pushState({ neonInGame: true }, '');
+      }
+    } catch {
+      // ignore history API restriction
+    }
     Sound.setBiome(state.biome.id);
     Sound.setFever(false);
     hideAllGameModals();
@@ -1398,9 +1581,13 @@
     saveData.hardUnlocked = true;
     if (!saveData.clearedChars[charId]) saveData.clearedChars[charId] = {};
     saveData.clearedChars[charId][state.diffId] = true;
+    const curseCnt = Object.keys(state.curses || {}).length;
+    saveData.clearedChars[charId].maxCurses = Math.max(saveData.clearedChars[charId].maxCurses || 0, curseCnt);
     if (isHiddenEnding) {
       saveData.clearedChars[charId].hidden80 = true;
     }
+    clearRunCheckpoint();
+    recordRunHistory(state, rec.score, true);
     persistSave();
 
     const vicModal = ui.victoryOverlay && ui.victoryOverlay.querySelector('.victory-modal');
@@ -1470,7 +1657,9 @@
     ui.feverFrame.classList.add('hidden');
     Sound.stopBgm();
     Sound.play('gameover');
+    clearRunCheckpoint();
     const rec = updateBestRecord(state);
+    recordRunHistory(state, rec.score, false);
 
     if (state.isCoop && state.isHost) {
       const endData = buildCoopEndPayload();
@@ -1942,11 +2131,14 @@
     }
 
     // 스테이지 · 바이옴 전환 · 보스 출현 체크 (보스전 중에는 스테이지 타이머 정지)
+    const curAvgDps = Math.round(Combat.getAverageDps(state));
+    if (curAvgDps > (state.peakDps || 0)) state.peakDps = curAvgDps;
     const nextStage = Math.floor((state.stageElapsed || 0) / CONFIG.STAGE_DURATION) + 1;
     if (nextStage > state.stage) {
       const cappedStage = (!state.endless && nextStage > CONFIG.FINAL_STAGE) ? CONFIG.FINAL_STAGE : nextStage;
       if (cappedStage > state.stage) {
         state.stage = cappedStage;
+        if (!state.isCoop) saveRunCheckpoint(state);
 
         const nextBiome = getBiomeForStage(state.stage);
         if (nextBiome.id !== state.biome.id) {
@@ -2419,18 +2611,43 @@
   // 이벤트 바인딩
   // =========================================================
   function handleResize() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    App.dpr = dpr;
+    canvas.width = Math.max(1, Math.round(vw * dpr));
+    canvas.height = Math.max(1, Math.round(vh * dpr));
+    canvas.style.width = `${vw}px`;
+    canvas.style.height = `${vh}px`;
     lobbyRenderedOnce = false;
     lastFrozenRenderMode = null;
     if (state) {
-      state.camera.w = canvas.width;
-      state.camera.h = canvas.height;
-      state.camera.zoom = window.innerWidth <= 720 ? CONFIG.ZOOM_MOBILE : CONFIG.ZOOM_DESKTOP;
+      state.camera.w = vw;
+      state.camera.h = vh;
+      state.camera.zoom = vw <= 720 ? CONFIG.ZOOM_MOBILE : CONFIG.ZOOM_DESKTOP;
     }
   }
   window.addEventListener('resize', handleResize);
   handleResize();
+
+  // 모바일 뒤로가기 가드: 인게임 중 popstate 시 로비 이탈 확인 모달 표시
+  window.addEventListener('popstate', () => {
+    if (!state) return;
+    const inGameModes = ['playing', 'paused', 'levelup', 'relic', 'evo_choice', 'coop_levelup', 'coop_relic'];
+    if (!inGameModes.includes(state.mode)) return;
+    try {
+      history.pushState({ neonInGame: true }, '');
+    } catch {
+      // ignore
+    }
+    if (state.mode === 'playing') {
+      togglePause();
+    } else if (ui.pauseOverlay && ui.pauseOverlay.classList.contains('hidden')) {
+      ui.pauseOverlay.classList.remove('hidden');
+      renderBuildSummary(ui.pauseStats, ui.pauseBuild, ui.pauseDetailBox, ui.pauseSlotInfo);
+    }
+    openPauseConfirm('lobby');
+  });
 
   function triggerSosVisual(targetPlayer, remSec = null) {
     if (!state || !targetPlayer) return;
@@ -2754,6 +2971,30 @@
   if (ui.btnCoopEntryCloseTop) ui.btnCoopEntryCloseTop.addEventListener('click', closeCoopEntryModal);
 
   ui.btnStart.addEventListener('click', () => startGame());
+  if (ui.btnContinueRun) {
+    ui.btnContinueRun.addEventListener('click', () => {
+      const snap = loadRunCheckpoint();
+      if (snap) startGame(null, snap);
+      else renderLobby();
+    });
+  }
+  const switchPauseTab = (tabName) => {
+    const isStats = tabName === 'stats';
+    if (ui.btnPauseTabEquip) {
+      ui.btnPauseTabEquip.classList.toggle('active', !isStats);
+      ui.btnPauseTabEquip.setAttribute('aria-selected', !isStats ? 'true' : 'false');
+    }
+    if (ui.btnPauseTabStats) {
+      ui.btnPauseTabStats.classList.toggle('active', isStats);
+      ui.btnPauseTabStats.setAttribute('aria-selected', isStats ? 'true' : 'false');
+    }
+    if (ui.pauseTabEquip) ui.pauseTabEquip.classList.toggle('hidden', isStats);
+    if (ui.pauseTabStats) ui.pauseTabStats.classList.toggle('hidden', !isStats);
+    if (isStats && App.renderPauseDetailStats) App.renderPauseDetailStats();
+    playUiSfx('pickup');
+  };
+  if (ui.btnPauseTabEquip) ui.btnPauseTabEquip.addEventListener('click', () => switchPauseTab('equip'));
+  if (ui.btnPauseTabStats) ui.btnPauseTabStats.addEventListener('click', () => switchPauseTab('stats'));
 
   if (ui.evoCutin) {
     ui.evoCutin.addEventListener('click', () => dismissEvoCutin());
@@ -2822,6 +3063,20 @@
   ui.btnResume.addEventListener('click', togglePause);
   ui.btnRestartPause.addEventListener('click', () => openPauseConfirm('restart'));
   ui.btnLobbyPause.addEventListener('click', () => openPauseConfirm('lobby'));
+  const handleToggleAutoLevelUp = () => {
+    if (!state || state.isCoop) return;
+    state.autoLevelUp = !state.autoLevelUp;
+    if (App.syncAutoLevelUpButtons) App.syncAutoLevelUpButtons();
+    playUiSfx('pickup');
+    if (state.autoLevelUp && state.mode === 'levelup' && App.isFullBuildMaxed && App.isFullBuildMaxed()) {
+      ui.levelupOverlay.classList.add('hidden');
+      App.currentCards = [];
+      state.pendingLevelUps = (state.pendingLevelUps || 0) + 1;
+      processPendingLevelUps();
+    }
+  };
+  if (ui.btnAutoLevelUp) ui.btnAutoLevelUp.addEventListener('click', handleToggleAutoLevelUp);
+  if (ui.btnPauseAutoLevelUp) ui.btnPauseAutoLevelUp.addEventListener('click', handleToggleAutoLevelUp);
   if (ui.btnPauseConfirmCancel) ui.btnPauseConfirmCancel.addEventListener('click', closePauseConfirm);
   if (ui.pauseConfirmBackdrop) {
     ui.pauseConfirmBackdrop.addEventListener('click', (e) => {

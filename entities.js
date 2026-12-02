@@ -1855,6 +1855,10 @@
             if (ga.factor < bSlow) bSlow = ga.factor;
           }
         }
+        // 🧊 빙하 장막(aw_slow_glacier): 냉기 각성 시 적 탄환 속도 추가 감속 (-25%)
+        if (state.evolutions && state.evolutions.aw_slow_glacier) {
+          bSlow *= 0.75;
+        }
         eb.x += eb.vx * dt * bSlow;
         eb.y += eb.vy * dt * bSlow;
         if (eb.life <= 0 || eb.x < 0 || eb.x > CONFIG.WORLD_SIZE || eb.y < 0 || eb.y > CONFIG.WORLD_SIZE) {

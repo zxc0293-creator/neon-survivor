@@ -58,7 +58,7 @@
       baseReactDmg = dmg;
       addEffect(state, { type: 'explosion', x: enemy.x, y: enemy.y, r: 12, maxR: blastR, color: '#ff9f1c', life: 0.30, maxLife: 0.30 });
       spawnParticles(state, enemy.x, enemy.y, '#ff9f1c', 10, 185);
-      addFloatText(state, enemy.x, enemy.y - enemy.r - 12, '과부하!', '#ff9f1c', 14, true);
+      addFloatText(state, enemy.x, enemy.y - enemy.r - 12, '⚡과부하!', '#ff9f1c', 14, true);
       window.SoundEngine.play('explosion');
       forEachEnemyNear(state, enemy.x, enemy.y, blastR, (other) => {
         if (distSq(enemy.x, enemy.y, other.x, other.y) <= blastR * blastR) {
@@ -157,7 +157,7 @@
       const dmg = (62 + state.level * 5) * rScale;
       baseReactDmg = dmg;
       addEffect(state, { type: 'explosion', x: enemy.x, y: enemy.y, r: 10, maxR: blastR, color: '#fda4af', life: 0.28, maxLife: 0.28 });
-      addFloatText(state, enemy.x, enemy.y - enemy.r - 12, '융해!', '#fda4af', 15, true);
+      addFloatText(state, enemy.x, enemy.y - enemy.r - 12, '❄️융해!', '#fda4af', 15, true);
       window.SoundEngine.play('explosion');
       forEachEnemyNear(state, enemy.x, enemy.y, blastR, (other) => {
         if (distSq(enemy.x, enemy.y, other.x, other.y) <= blastR * blastR) {
@@ -191,7 +191,7 @@
       const dmg = (48 + state.level * 4.5) * rScale;
       baseReactDmg = dmg;
       addEffect(state, { type: 'ring', x: enemy.x, y: enemy.y, r: 12, maxR: blastR, color: '#34d399', life: 0.28, maxLife: 0.28 });
-      addFloatText(state, enemy.x, enemy.y - enemy.r - 12, '부식 방전!', '#34d399', 14, true);
+      addFloatText(state, enemy.x, enemy.y - enemy.r - 12, '⚡부식 방전!', '#34d399', 14, true);
       window.SoundEngine.play('thunder');
       forEachEnemyNear(state, enemy.x, enemy.y, blastR, (other) => {
         if (distSq(enemy.x, enemy.y, other.x, other.y) <= blastR * blastR) {
@@ -199,6 +199,37 @@
             other.shield = Math.max(0, other.shield - dmg * 2.2);
           }
           damageEnemy(state, other, dmg, { source: 'react_toxin_volt', isDot: true, skipDmgMult: true, color: '#34d399' });
+        }
+      });
+    } else if (reactId === 'react_frost_plague') {
+      // 9) ❄️ 냉기 + ☠️ 중독 -> 동결 역병 (맹독 중첩 효율↑ + 틱 피해 증폭 + 동결 독안개)
+      const stacks = enemy.status.poison ? Math.max(1, enemy.status.poison.stacks) : 1;
+      const blastR = 104 * area;
+      const dmg = (36 + stacks * 16 + state.level * 3.8) * rScale;
+      baseReactDmg = dmg;
+      enemy._frostPlagueUntil = (state.elapsed || 0) + 4.2;
+      addEffect(state, { type: 'frost', x: enemy.x, y: enemy.y, r: 12, maxR: blastR, color: '#2dd4bf', life: 0.30, maxLife: 0.30 });
+      spawnParticles(state, enemy.x, enemy.y, '#2dd4bf', 8, 155);
+      addFloatText(state, enemy.x, enemy.y - enemy.r - 12, '☣️동결 역병!', '#2dd4bf', 14, true);
+      window.SoundEngine.play('shatter');
+      forEachEnemyNear(state, enemy.x, enemy.y, blastR, (other) => {
+        if (distSq(enemy.x, enemy.y, other.x, other.y) <= blastR * blastR) {
+          other._frostPlagueUntil = Math.max(other._frostPlagueUntil || 0, (state.elapsed || 0) + 4.2);
+          damageEnemy(state, other, other === enemy ? dmg : dmg * 0.55, { source: 'react_frost_plague', isDot: true, skipDmgMult: true, color: '#2dd4bf' });
+        }
+      });
+    }
+
+    // 💥 서멀 기폭(aw_burn_thermal): 화상 원소 반응 시 추가 고열 폭발
+    if (state.evolutions && state.evolutions.aw_burn_thermal && baseReactDmg > 0 && !opts.isThermalEcho &&
+        (reactId === 'react_overload' || reactId === 'react_combustion' || reactId === 'react_melt')) {
+      const thR = 108 * area;
+      const thDmg = baseReactDmg * 0.65;
+      addEffect(state, { type: 'explosion', x: enemy.x, y: enemy.y, r: 14, maxR: thR, color: '#fb7185', life: 0.28, maxLife: 0.28 });
+      addFloatText(state, enemy.x, enemy.y - enemy.r - 26, '💥서멀 기폭!', '#fb7185', 13, true);
+      forEachEnemyNear(state, enemy.x, enemy.y, thR, (other) => {
+        if (distSq(enemy.x, enemy.y, other.x, other.y) <= thR * thR) {
+          damageEnemy(state, other, thDmg, { source: 'aw_burn_thermal', isDot: true, skipDmgMult: true, isThermalEcho: true, color: '#fb7185' });
         }
       });
     }
@@ -260,11 +291,34 @@
       const cur = enemy.status.poison || { time: 0, stacks: 0, dps: 0, ownerId: casterId };
       cur.time = Math.max(cur.time, dur);
       const maxPoisStacks = (STATUS_META.poison.maxStacks || 5) + ((state && state.stats && state.stats.poisonMaxStacksAdd) || 0);
-      cur.stacks = Math.min(maxPoisStacks, cur.stacks + 1);
+      const coldBonusStack = (enemy.status.slow && enemy.status.slow > 0) ? 1 : 0;
+      cur.stacks = Math.min(maxPoisStacks, cur.stacks + 1 + coldBonusStack);
       // v7.2 밸런스: statusMult는 지속시간(dur)에만 적용 (초당 피해까지 곱해 총 피해가 statusMult² 되던 이중 적용 수정)
       const newDps = (extra.dps || 6);
       if (newDps >= cur.dps) { cur.dps = newDps; cur.ownerId = casterId; }
       enemy.status.poison = cur;
+      // 🧪 신경 부식(aw_poison_burst): 최대 중첩 도달 시 절반 소모해 즉발 독성 대폭발
+      if (state && state.evolutions && state.evolutions.aw_poison_burst && cur.stacks >= maxPoisStacks) {
+        const nowT = state.elapsed || 0;
+        if ((enemy._poisonBurstCd || 0) <= nowT) {
+          enemy._poisonBurstCd = nowT + 0.9;
+          const consumed = Math.max(1, Math.floor(cur.stacks / 2));
+          cur.stacks = Math.max(1, cur.stacks - consumed);
+          const area = (state.stats && state.stats.areaMult) || 1;
+          const burstR = 112 * area;
+          const burstDmg = (42 * consumed + 36 + (state.level || 1) * 4) * ((state.stats && state.stats.reactionDmgMult) || 1);
+          addEffect(state, { type: 'explosion', x: enemy.x, y: enemy.y, r: 12, maxR: burstR, color: '#4ade80', life: 0.30, maxLife: 0.30 });
+          addFloatText(state, enemy.x, enemy.y - enemy.r - 14, '🧪신경 부식!', '#4ade80', 14, true);
+          window.SoundEngine.play('explosion');
+          forEachEnemyNear(state, enemy.x, enemy.y, burstR, (other) => {
+            if (distSq(enemy.x, enemy.y, other.x, other.y) <= burstR * burstR) {
+              damageEnemy(state, other, other === enemy ? burstDmg : burstDmg * 0.6, {
+                source: 'aw_poison_burst', isDot: true, skipDmgMult: true, color: '#4ade80'
+              });
+            }
+          });
+        }
+      }
     } else if (type === 'burn') {
       const cur = enemy.status.burn || { time: 0, dps: 0, ownerId: casterId };
       const burnDur = dur * ((state && state.stats && state.stats.burnDurMult) || 1);
@@ -290,7 +344,8 @@
       enemy.status.slow = Math.max(enemy.status.slow || 0, dur);
       const slowBonus = (state && state.stats && state.stats.slowBonusAdd) || 0;
       const rawMult = (extra && extra.slowMult) ? extra.slowMult : 0.45;
-      enemy.status.slowMult = Math.max(0.22, Math.min(enemy.status.slowMult || 1, rawMult - slowBonus));
+      const minFloor = (state && state.evolutions && state.evolutions.aw_slow_glacier) ? 0.16 : 0.22;
+      enemy.status.slowMult = Math.max(minFloor, Math.min(enemy.status.slowMult || 1, rawMult - slowBonus));
     }
 
     // 원소 연쇄 반응 8종 체크 (최대 연쇄 깊이 2로 무한 루프 방지)
@@ -327,18 +382,40 @@
     if ((type === 'poison' || type === 'shock') && hasPoison && hasShock && !enemy.dead) {
       triggerElementalReaction(state, enemy, 'react_toxin_volt', chainDepth);
     }
+    if ((type === 'slow' || type === 'poison') && hasSlow && hasPoison && !enemy.dead) {
+      triggerElementalReaction(state, enemy, 'react_frost_plague', chainDepth);
+    }
+    // 💎 프로스트 섀터(aw_slow_shatter): 냉기 적 기절 시 얼음 파쇄 폭발
+    if (type === 'stun' && hasSlow && !enemy.dead && state.evolutions && state.evolutions.aw_slow_shatter) {
+      const shR = 96 * ((state.stats && state.stats.areaMult) || 1);
+      const shDmg = (52 + (state.level || 1) * 4) * ((state.stats && state.stats.reactionDmgMult) || 1);
+      addEffect(state, { type: 'frost', x: enemy.x, y: enemy.y, r: 10, maxR: shR, color: '#67e8f9', life: 0.24, maxLife: 0.24 });
+      forEachEnemyNear(state, enemy.x, enemy.y, shR, (other) => {
+        if (distSq(enemy.x, enemy.y, other.x, other.y) <= shR * shR) {
+          damageEnemy(state, other, shDmg, { source: 'aw_slow_shatter', isDot: true, skipDmgMult: true, color: '#67e8f9' });
+        }
+      });
+    }
+  }
+
+  const ELEMENTAL_STATUS_SET = new Set(['burn', 'slow', 'shock', 'poison']);
+  function isWeaponOrEvoSource(srcId) {
+    if (!srcId) return false;
+    if (EVO_MAP[srcId]) return true;
+    const u = UPGRADE_MAP[srcId];
+    return !!(u && u.slotType === 'weapon');
   }
 
   function tryApplyCoreStatuses(state, enemy) {
     const u = state.upgrades;
-    if (u.st_burn > 0 && Math.random() < 0.25 + u.st_burn * 0.10) {
-      applyStatus(state, enemy, 'burn', 3.5, { dps: (8 + u.st_burn * 6) * state.stats.dmgMult });
+    if (u.st_burn > 0 && Math.random() < 0.32 + u.st_burn * 0.10) {
+      applyStatus(state, enemy, 'burn', 3.5, { dps: (9 + u.st_burn * 6) * state.stats.dmgMult });
     }
-    if (u.st_shock > 0 && Math.random() < 0.24 + u.st_shock * 0.10) {
-      applyStatus(state, enemy, 'shock', 3.0, { dmg: (10 + u.st_shock * 7) * state.stats.dmgMult });
+    if (u.st_shock > 0 && Math.random() < 0.30 + u.st_shock * 0.10) {
+      applyStatus(state, enemy, 'shock', 3.0, { dmg: (11 + u.st_shock * 7) * state.stats.dmgMult });
     }
-    if (u.st_poison > 0 && Math.random() < 0.30 + u.st_poison * 0.10) {
-      applyStatus(state, enemy, 'poison', 4.5, { dps: (5 + u.st_poison * 4) * state.stats.dmgMult });
+    if (u.st_poison > 0 && Math.random() < 0.36 + u.st_poison * 0.10) {
+      applyStatus(state, enemy, 'poison', 4.5, { dps: (6 + u.st_poison * 4) * state.stats.dmgMult });
     }
     if (u.st_mark > 0 && Math.random() < 0.28 + u.st_mark * 0.10) {
       applyStatus(state, enemy, 'mark', 5.0, { bonus: 0.15 + u.st_mark * 0.03 });
@@ -346,8 +423,8 @@
     if (u.st_stun > 0 && Math.random() < 0.10 + u.st_stun * 0.04) {
       applyStatus(state, enemy, 'stun', 0.65 + u.st_stun * 0.15);
     }
-    if (u.st_slow > 0 && Math.random() < 0.26 + u.st_slow * 0.08) {
-      applyStatus(state, enemy, 'slow', 2.5 + u.st_slow * 0.3, { slowMult: Math.max(0.34, 0.62 - u.st_slow * 0.05) });
+    if (u.st_slow > 0 && Math.random() < 0.32 + u.st_slow * 0.09) {
+      applyStatus(state, enemy, 'slow', 2.6 + u.st_slow * 0.32, { slowMult: Math.max(0.32, 0.60 - u.st_slow * 0.05) });
     }
   }
 
@@ -470,6 +547,14 @@
     if ((stats.shockVulnAdd || 0) > 0 && enemy.status && enemy.status.shock && enemy.status.shock.time > 0) {
       dmg *= (1 + stats.shockVulnAdd);
     }
+    // 💎 프로스트 섀터(aw_slow_shatter): 냉기 적 피해 +16%
+    if (state.evolutions && state.evolutions.aw_slow_shatter && enemy.status && enemy.status.slow > 0) {
+      dmg *= 1.16;
+    }
+    // ⚡ 과전압 취약(aw_shock_vuln): 감전 적 실드 파괴력 +45%
+    if (state.evolutions && state.evolutions.aw_shock_vuln && (enemy.shield || 0) > 0 && enemy.status && enemy.status.shock && enemy.status.shock.time > 0) {
+      dmg *= 1.45;
+    }
     // ☣️ 블라이트 클라우드(evo_blight_cloud): 부식 디버프 적 받는 피해 +30%
     if ((enemy._corrodeUntil || 0) > (state.elapsed || 0)) {
       dmg *= 1.30;
@@ -489,7 +574,7 @@
       const preShieldDmg = Math.max(1, Math.round(dmg));
       if (preShieldDmg < enemy.shield) {
         enemy.shield -= preShieldDmg;
-        enemy.hitFlash = 0.12;
+        enemy.hitFlash = 0.05;
         enemy.hitScale = isCrit ? 1.26 : 1.15;
         recordDamage(state, opts.source || 'pulse', preShieldDmg);
         addFloatText(state, enemy.x, enemy.y - enemy.r, `${preShieldDmg}`, '#7dd3fc', isCrit ? 14 : 11, isCrit, { isNormalDmg: !isCrit });
@@ -500,7 +585,7 @@
           if (isCrit && (stats.critMark || 0) > 0 && !enemy.dead) {
             applyStatus(state, enemy, 'mark', 3.0, { bonus: 0.30 });
           }
-          if (opts.forceStatus && opts.forceStatus !== 'stun') {
+          if (opts.forceStatus && opts.forceStatus !== 'stun' && !(ELEMENTAL_STATUS_SET.has(opts.forceStatus) && isWeaponOrEvoSource(opts.source))) {
             applyStatus(state, enemy, opts.forceStatus, opts.statusDur, opts.statusExtra);
           }
         }
@@ -539,7 +624,7 @@
     }
 
     dmg = Math.max(1, Math.round(dmg));
-    enemy.hitFlash = 0.12;
+    enemy.hitFlash = 0.05;
     enemy.hitScale = isCrit ? 1.26 : 1.15;
 
     const recordedDmg = opts.isExecute ? Math.min(dmg, Math.max(1, Math.ceil(enemy.hp))) : dmg;
@@ -562,8 +647,32 @@
       }
     }
 
-    if (opts.forceStatus) {
+    if (opts.forceStatus && !(ELEMENTAL_STATUS_SET.has(opts.forceStatus) && isWeaponOrEvoSource(opts.source))) {
       applyStatus(state, enemy, opts.forceStatus, opts.statusDur, opts.statusExtra);
+    }
+
+    // 🌩️ 연쇄 고압선(aw_shock_arc): 감전 적 타격 시 주변 2~3기 연쇄 방전 (내부 쿨 0.3초)
+    if (!opts.isDot && !opts.isShockArc && state.evolutions && state.evolutions.aw_shock_arc &&
+        enemy.status && enemy.status.shock && enemy.status.shock.time > 0) {
+      const nowT = state.elapsed || 0;
+      if ((state.player._shockArcIcd || 0) <= nowT) {
+        state.player._shockArcIcd = nowT + 0.30;
+        const arcDmg = (26 + (state.level || 1) * 3) * (state.stats.dmgMult || 1);
+        const visited = new Set([enemy]);
+        const pts = [{ x: enemy.x, y: enemy.y }];
+        let curr = enemy;
+        for (let ai = 0; ai < 3; ai++) {
+          const nxt = findNearestEnemy(state, curr.x, curr.y, 175, visited);
+          if (!nxt) break;
+          visited.add(nxt);
+          pts.push({ x: nxt.x, y: nxt.y });
+          damageEnemy(state, nxt, arcDmg, { source: 'aw_shock_arc', isDot: true, skipDmgMult: true, isShockArc: true, color: '#38bdf8' });
+          curr = nxt;
+        }
+        if (pts.length > 1) {
+          addEffect(state, { type: 'lightning', points: pts, color: '#38bdf8', width: 2.6, life: 0.16, maxLife: 0.16 });
+        }
+      }
     }
 
     const txtColor = isCrit ? '#ffd166' : (opts.color || '#ffffff');
@@ -831,6 +940,11 @@
     }
 
     state.kills++;
+    if (state.killsByType) {
+      if (enemy.isBoss) state.killsByType.boss++;
+      else if (enemy.isElite) state.killsByType.elite++;
+      else state.killsByType.normal++;
+    }
     if (state._boundPlayer) {
       state._boundPlayer.kills = (state._boundPlayer.kills || 0) + 1;
     }
@@ -914,14 +1028,55 @@
       }
     }
 
-    // ☠️ 독 3세트(poisonSpreadOnKill): 맹독 적 처치 시 주변 최대 3기 중독 전파
+    // 🔥 인페르노 확산(aw_burn_inferno): 화상 적 처치 시 화상 전파 + 소형 불장판 생성
+    if (state.evolutions && state.evolutions.aw_burn_inferno && enemy.status && enemy.status.burn && enemy.status.burn.time > 0) {
+      let spCnt = 0;
+      forEachEnemyNear(state, enemy.x, enemy.y, 150, (other) => {
+        if (spCnt >= 3) return false;
+        if (other !== enemy && distSq(enemy.x, enemy.y, other.x, other.y) <= 150 * 150) {
+          spCnt++;
+          applyStatus(state, other, 'burn', 3.5, { dps: enemy.status.burn.dps || (14 * state.stats.dmgMult) });
+        }
+      });
+      if (state.zones && state.zones.length < 44) {
+        state.zones.push({
+          source: 'aw_burn_inferno',
+          ownerId: state._boundPlayer ? state._boundPlayer.id : (state.player ? state.player.id : 0),
+          type: 'ignis_pool',
+          x: enemy.x, y: enemy.y,
+          r: 56 * state.stats.areaMult,
+          dmg: 18,
+          burnDps: 16 * state.stats.dmgMult,
+          tickTimer: 0.25,
+          life: 2.8,
+          maxLife: 2.8
+        });
+      }
+    }
+
+    // 💎 프로스트 섀터(aw_slow_shatter): 냉기 적 처치 시 얼음 파쇄 폭발
+    if (state.evolutions && state.evolutions.aw_slow_shatter && enemy.status && enemy.status.slow > 0 && !killOpts.isShatterKill) {
+      const shR = 96 * state.stats.areaMult;
+      const shDmg = (52 + (state.level || 1) * 4) * (state.stats.reactionDmgMult || 1);
+      addEffect(state, { type: 'frost', x: enemy.x, y: enemy.y, r: 10, maxR: shR, color: '#67e8f9', life: 0.24, maxLife: 0.24 });
+      forEachEnemyNear(state, enemy.x, enemy.y, shR, (other) => {
+        if (other !== enemy && distSq(enemy.x, enemy.y, other.x, other.y) <= shR * shR) {
+          damageEnemy(state, other, shDmg, { source: 'aw_slow_shatter', isDot: true, skipDmgMult: true, isShatterKill: true, color: '#67e8f9' });
+        }
+      });
+    }
+
+    // ☠️ 역병 전염(aw_poison_plague): 맹독 적 처치 시 주변 최대 3기 중독 전파
     if (state.stats && state.stats.poisonSpreadOnKill && enemy.status && enemy.status.poison && enemy.status.poison.time > 0) {
       let spreadCnt = 0;
+      const spreadStacks = Math.max(1, Math.ceil((enemy.status.poison.stacks || 1) * 0.5));
       forEachEnemyNear(state, enemy.x, enemy.y, 145, (other) => {
         if (spreadCnt >= 3) return false;
         if (other !== enemy && distSq(enemy.x, enemy.y, other.x, other.y) <= 145 * 145) {
           spreadCnt++;
-          applyStatus(state, other, 'poison', 4.0, { dps: enemy.status.poison.dps || (10 * state.stats.dmgMult) });
+          for (let si = 0; si < spreadStacks; si++) {
+            applyStatus(state, other, 'poison', 4.0, { dps: enemy.status.poison.dps || (10 * state.stats.dmgMult) }, 1);
+          }
         }
       });
     }
@@ -1083,7 +1238,8 @@
             if (state.evolutions.evo_phoenix_wake && isInsidePhoenixWake(state, e.x, e.y, e.r)) {
               tryPhoenixHeal(state, 0.22);
             }
-            damageEnemy(state, e, st.burn.dps * 0.45 * (state.stats.burnDmgMult || 1), {
+            const thermalBossMult = (state.evolutions && state.evolutions.aw_burn_thermal && (e.isBoss || e.isElite)) ? 2.0 : 1.0;
+            damageEnemy(state, e, st.burn.dps * 0.45 * (state.stats.burnDmgMult || 1) * thermalBossMult, {
               source: 'status_burn', isDot: true, skipDmgMult: true, noCrit: true, color: '#ff6b35'
             });
           });
@@ -1096,7 +1252,8 @@
         st.poison.tick = (st.poison.tick ?? 0.5) - dt;
         if (st.poison.tick <= 0) {
           st.poison.tick = 0.5;
-          damageEnemy(state, e, st.poison.dps * st.poison.stacks * 0.5, {
+          const frostPlagueMult = ((e._frostPlagueUntil || 0) > (state.elapsed || 0)) ? 1.55 : 1.0;
+          damageEnemy(state, e, st.poison.dps * st.poison.stacks * 0.5 * frostPlagueMult, {
             source: 'status_poison', ownerId: st.poison.ownerId, isDot: true, skipDmgMult: true, noCrit: true, color: '#4ade80'
           });
           if (e.dead) continue;
@@ -1256,6 +1413,7 @@
     p.hp -= dmg;
     p.invuln = 0.78;
     if (localCtx) {
+      state.hitCount = (state.hitCount || 0) + 1;
       state.camera.shake = Math.max(state.camera.shake, 8);
       window.SoundEngine.play('hurt');
     }

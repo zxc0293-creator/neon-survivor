@@ -475,8 +475,8 @@
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(
         skinImg,
-        col * fw, row * fh, fw, fh,
-        -drawSize / 2, -drawSize / 2 - 2, drawSize, drawSize
+        Math.round(col * fw), Math.round(row * fh), Math.round(fw), Math.round(fh),
+        Math.round(-drawSize / 2), Math.round(-drawSize / 2 - 2), drawSize, drawSize
       );
     } else if (pCharId === 'aegis') {
       // 이지스: 두꺼운 육각 장갑 + 주위 회전 아머 아크 3조각
@@ -944,30 +944,9 @@
       ctx.stroke();
     }
 
-    // 상태이상 점 (Zero-GC 재사용 버퍼)
-    if (e.status) {
-      let dn = 0;
-      const st = e.status;
-      if (st.burn && st.burn.time > 0) _statusDotBuf[dn++] = '#ff6b35';
-      if (st.shock && st.shock.time > 0) _statusDotBuf[dn++] = '#38bdf8';
-      if (st.poison && st.poison.time > 0) _statusDotBuf[dn++] = '#4ade80';
-      if (st.mark && st.mark.time > 0) _statusDotBuf[dn++] = '#f472b6';
-      if (st.stun && st.stun > 0) _statusDotBuf[dn++] = '#fde047';
-      if (st.slow && st.slow > 0) _statusDotBuf[dn++] = '#67e8f9';
-      if (dn > 0) {
-        const start = e.x - ((dn - 1) * 6) / 2;
-        const dy = e.y - e.r - 8;
-        for (let idx = 0; idx < dn; idx++) {
-          ctx.fillStyle = _statusDotBuf[idx];
-          ctx.beginPath();
-          ctx.arc(start + idx * 6, dy, 2.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    }
-
     // 중형·실드·엘리트 체력바
-    if (!e.isBoss && (e.hp < e.maxHp || (e.shield || 0) > 0) && (e.isElite || e.type === 'tank' || e.type === 'shielder' || e.type === 'hydra')) {
+    const hasHpBar = !e.isBoss && (e.hp < e.maxHp || (e.shield || 0) > 0) && (e.isElite || e.type === 'tank' || e.type === 'shielder' || e.type === 'hydra');
+    if (hasHpBar) {
       const bw = e.r * 2.2;
       ctx.fillStyle = 'rgba(0,0,0,0.65)';
       ctx.fillRect(e.x - bw / 2, e.y + e.r + 5, bw, 4);
@@ -978,6 +957,28 @@
         ctx.fillRect(e.x - bw / 2, e.y + e.r + 5, bw * clamp(e.shield / e.maxShield, 0, 1), 2);
       }
     }
+
+    // v3.0 상태이상 아이콘 + 중독 중첩 숫자 (적 체력바 아래 표시)
+    if (e.status) {
+      let dn = 0;
+      const st = e.status;
+      if (st.burn && st.burn.time > 0) _statusDotBuf[dn++] = '🔥';
+      if (st.slow && st.slow > 0) _statusDotBuf[dn++] = '❄️';
+      if (st.shock && st.shock.time > 0) _statusDotBuf[dn++] = '⚡';
+      if (st.poison && st.poison.time > 0) _statusDotBuf[dn++] = st.poison.stacks > 1 ? `☠️${st.poison.stacks}` : '☠️';
+      if (st.mark && st.mark.time > 0) _statusDotBuf[dn++] = '🎯';
+      if (st.stun && st.stun > 0) _statusDotBuf[dn++] = '💫';
+      if (dn > 0) {
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        const sy = e.y + e.r + (hasHpBar ? 11 : 4);
+        let label = '';
+        for (let idx = 0; idx < dn; idx++) label += _statusDotBuf[idx];
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(label, e.x, sy);
+      }
+    }
     if (hasInvulnAlpha) ctx.globalAlpha = 1;
   }
 
@@ -985,8 +986,10 @@
   // 메인 캔버스 렌더링 & 미니맵
   // =========================================================
   function render() {
-    const w = canvas.width;
-    const h = canvas.height;
+    const dpr = App.dpr || 1;
+    const w = canvas.width / dpr;
+    const h = canvas.height / dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const bgCol = App.state && App.state.biome ? App.state.biome.bg : '#050814';
     ctx.fillStyle = bgCol;
     ctx.fillRect(0, 0, w, h);

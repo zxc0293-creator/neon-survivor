@@ -299,11 +299,11 @@
 
   function renderHelpModal() {
     if (!ui.helpBestRecordBox) return;
+    let html = '';
     if (saveData.bestRecord) {
       const dispScore = Number.isFinite(Number(saveData.bestRecord.score)) ? Number(saveData.bestRecord.score) : 0;
       const dispStage = Math.max(saveData.bestRecord.stage || 1, saveData.bestRecord.maxStage || 0);
-      ui.helpBestRecordBox.classList.remove('hidden');
-      ui.helpBestRecordBox.innerHTML = `
+      html += `
         <div class="help-record-title">🏆 내 최고 기록</div>
         <div class="help-record-grid">
           <div class="help-rec-item"><span>최고 점수</span><strong>${dispScore.toLocaleString()}</strong></div>
@@ -312,6 +312,31 @@
           <div class="help-rec-item"><span>총 처치</span><strong>${(saveData.bestRecord.kills || 0).toLocaleString()}</strong></div>
         </div>
       `;
+    }
+    const stamps = CHARACTERS.map(ch => {
+      const clr = saveData.clearedChars[ch.id] || {};
+      if (!clr.normal && !clr.hard) return '';
+      const curseTxt = (clr.maxCurses || 0) > 0 ? ` · ☠${clr.maxCurses}` : '';
+      return `<span class="pilot-stamp${clr.hard ? ' hard' : ''}">${ch.icon} ${ch.shortName || ch.name} ${clr.hard ? '👑' : '★'}${curseTxt}</span>`;
+    }).filter(Boolean);
+    if (stamps.length > 0) {
+      html += `<div class="help-stamp-row"><div class="help-sub-title">🏅 파일럿 클리어 도장</div><div class="help-stamps">${stamps.join('')}</div></div>`;
+    }
+    const hist = Array.isArray(saveData.runHistory) ? saveData.runHistory : [];
+    if (hist.length > 0) {
+      const rows = hist.slice(0, 10).map(h => {
+        const ch = CHAR_MAP[h.charId] || CHARACTERS[0];
+        const wIcons = (h.weapons || []).slice(0, 6).map(id => (UPGRADE_MAP[id] ? UPGRADE_MAP[id].icon : '')).join('');
+        const eIcons = (h.elements || []).slice(0, 2).map(id => (UPGRADE_MAP[id] ? UPGRADE_MAP[id].icon : '')).join('');
+        const tag = h.victory ? '<span class="hist-badge win">CLEAR</span>' : '<span class="hist-badge">OVER</span>';
+        const curseTag = (h.curses || 0) > 0 ? ` ☠${h.curses}` : '';
+        return `<div class="help-hist-row"><span>${tag} ${ch.icon} ST.${h.stage}${curseTag}</span><span class="hist-icons">${wIcons}${eIcons ? ` | ${eIcons}` : ''}</span><strong>${(h.score || 0).toLocaleString()}</strong></div>`;
+      }).join('');
+      html += `<div class="help-history-box"><div class="help-sub-title">📜 최근 10판 기록</div><div class="help-history-list">${rows}</div></div>`;
+    }
+    if (html) {
+      ui.helpBestRecordBox.classList.remove('hidden');
+      ui.helpBestRecordBox.innerHTML = html;
     } else {
       ui.helpBestRecordBox.classList.add('hidden');
     }
@@ -351,6 +376,17 @@
     renderLobbyStage();
     renderPilotTab();
     renderSkillLoadout();
+
+    if (ui.btnContinueRun) {
+      const snap = App.loadRunCheckpoint ? App.loadRunCheckpoint() : null;
+      if (snap) {
+        const ch = CHAR_MAP[snap.charId] || CHARACTERS[0];
+        ui.btnContinueRun.classList.remove('hidden');
+        ui.btnContinueRun.textContent = `▶ 이어하기 (ST.${snap.stage} · ${ch.icon} ${ch.shortName || ch.name} · LV.${snap.level})`;
+      } else {
+        ui.btnContinueRun.classList.add('hidden');
+      }
+    }
   }
 
   function renderCodex() {
@@ -456,11 +492,68 @@
     `;
   }
 
+  function renderPauseDetailStats() {
+    if (!App.state || !ui.pauseDetailStatsTop || !ui.pauseDetailStatsGrid) return;
+    const st = App.state;
+    const s = st.stats;
+    const p = st.player;
+    const u = st.upgrades || {};
+
+    const atkVal = Math.round(100 * (s.dmgMult || 1));
+    const atkBonus = Math.round(((s.dmgMult || 1) - 1) * 100);
+    const critPct = Math.round((s.critChance || 0) * 100);
+    const critDmgPct = Math.round((s.critMult || 1.65) * 100);
+    const critDmgBonus = Math.round(((s.critMult || 1.65) - 1.65) * 100);
+    const armorPct = Math.round((s.armorDr || 0) * 100);
+    const cdrPct = Math.round((1 - (s.cdrMult || 1)) * 100);
+    const spdVal = Math.round(s.moveSpeed || CONFIG.PLAYER_BASE_SPEED);
+    const spdBonus = Math.round(((s.moveSpeed || CONFIG.PLAYER_BASE_SPEED) / CONFIG.PLAYER_BASE_SPEED - 1) * 100);
+    const hpBonus = (p.maxHp || 100) - CONFIG.PLAYER_BASE_HP;
+    const vampLv = u.vamp || 0;
+    const vampChance = Math.round(((vampLv > 0 ? (0.05 + vampLv * 0.03) : 0) + (s.vampBonus || 0)) * 100);
+    const vampHeal = Math.round((1.2 + vampLv * 0.6 + ((st.relics && st.relics.relic_vamp_heart) || 0) * 1.0) * 10) / 10;
+    const areaPct = Math.round((s.areaMult || 1) * 100);
+    const multiAdd = u.multishot || 0;
+    const pierceAdd = (u.pierce || 0) + (s.projPierceAdd || 0);
+    const reactPct = Math.round((s.reactionDmgMult || 1) * 100);
+    const reactBonus = Math.round(((s.reactionDmgMult || 1) - 1) * 100);
+    const bossPct = Math.round((s.bossDmgMult || 1) * 100);
+    const xpPct = Math.round((s.xpMult || 1) * 100);
+
+    ui.pauseDetailStatsTop.innerHTML = `
+      <div class="pstat-core"><span>⚔️ 공격력</span><strong>${atkVal} <em>[+${atkBonus}%]</em></strong></div>
+      <div class="pstat-core"><span>🎯 치명타 확률</span><strong>${critPct}% <em>[상한 100%]</em></strong></div>
+      <div class="pstat-core"><span>💢 치명타 피해</span><strong>${critDmgPct}% <em>[+${critDmgBonus}%]</em></strong></div>
+      <div class="pstat-core"><span>🛡️ 방어력</span><strong>${armorPct}% <em>[상한 52%]</em></strong></div>
+    `;
+
+    const rows = [
+      ['❤️ 최대 체력', `${Math.round(p.hp)} / ${p.maxHp} HP`, `${hpBonus >= 0 ? '+' : ''}${hpBonus}`],
+      ['🩸 흡혈 확률 · 회복', `${vampChance}%`, vampChance > 0 ? `+${vampHeal} HP` : '-'],
+      ['⏱️ 쿨타임 감소', `-${cdrPct}%`, '하한 -65%'],
+      ['👟 이동 속도', `${spdVal}`, `${spdBonus >= 0 ? '+' : ''}${spdBonus}%`],
+      ['💥 공격 범위', `${areaPct}%`, `+${areaPct - 100}%`],
+      ['🔱 투사체 / 관통', `+${multiAdd}발`, `+${pierceAdd}관통`],
+      ['⚗️ 원소 반응 피해', `${reactPct}%`, `+${reactBonus}%`],
+      ['👑 보스·실드 피해', `${bossPct}%`, `실드 ${Math.round((s.shieldDmgMult || 1) * 100)}%`],
+      ['💎 경험치 / 행운', `${xpPct}%`, `행운 +${Math.round((s.luck || 0) * 100)}%`],
+      ['⚡ 피버 지속 · 충전', `${(s.feverDuration || CONFIG.FEVER_DURATION).toFixed(1)}s`, `+${Math.round(((s.feverGainMult || 1) - 1) * 100)}%`]
+    ];
+    ui.pauseDetailStatsGrid.innerHTML = rows.map(([label, val, sub]) => `
+      <div class="pstat-item">
+        <div class="pstat-label">${label}</div>
+        <div class="pstat-val"><strong>${val}</strong><span>[${sub}]</span></div>
+      </div>
+    `).join('');
+  }
+
   function renderBuildSummary(statsEl, buildEl, detailEl, slotInfoEl = null) {
     const st = App.state;
     const s = st.stats;
     const avgDps = Math.round(Combat.getAverageDps(st));
     const isPause = (statsEl === ui.pauseStats);
+    if (isPause && App.syncAutoLevelUpButtons) App.syncAutoLevelUpButtons();
+    if (isPause) renderPauseDetailStats();
 
     if (isPause) {
       const biomeName = (st.biome && (st.biome.name || st.biome.shortLabel)) || '네온';
@@ -485,19 +578,23 @@
         </div>
       `;
     } else {
+      const totalDmg = Object.values(st.damageLog || {}).reduce((a, b) => a + b, 0);
+      const kbt = st.killsByType || { normal: st.kills, elite: 0, boss: st.bossesDefeated || 0 };
+      const peakDps = Math.max(avgDps, st.peakDps || 0);
       statsEl.innerHTML = `
-        <div class="stat-box"><div class="stat-label">스테이지 / 바이옴</div><div class="stat-value">ST.${st.stage} ${st.biome.icon}</div></div>
-        <div class="stat-box"><div class="stat-label">생존 시간</div><div class="stat-value">${formatTime(st.elapsed)}</div></div>
-        <div class="stat-box"><div class="stat-label">총 처치</div><div class="stat-value">${st.kills.toLocaleString()}</div></div>
-        <div class="stat-box"><div class="stat-label">레벨</div><div class="stat-value">LV. ${st.level}</div></div>
-        <div class="stat-box"><div class="stat-label">최근 12초 DPS</div><div class="stat-value">${avgDps.toLocaleString()}</div></div>
+        <div class="stat-box"><div class="stat-label">스테이지 / 시간</div><div class="stat-value">ST.${st.stage} ${st.biome.icon} · ${formatTime(st.elapsed)}</div></div>
+        <div class="stat-box"><div class="stat-label">총 피해량 / 최고 DPS</div><div class="stat-value">${Math.round(totalDmg).toLocaleString()} / ${peakDps.toLocaleString()}</div></div>
+        <div class="stat-box"><div class="stat-label">처치 (일반/엘리트/보스)</div><div class="stat-value">${kbt.normal} / ${kbt.elite} / ${kbt.boss}</div></div>
+        <div class="stat-box"><div class="stat-label">레벨 / 피격 횟수</div><div class="stat-value">LV.${st.level} · 피격 ${st.hitCount || 0}회</div></div>
         <div class="stat-box"><div class="stat-label">공격 / 치명 / 방어</div><div class="stat-value">${Math.round(s.dmgMult * 100)}% / ${Math.round(s.critChance * 100)}% / ${Math.round((s.armorDr || 0) * 100)}%</div></div>
+        <div class="stat-box"><div class="stat-label">쿨감 / 반응 피해</div><div class="stat-value">-${Math.round((1 - (s.cdrMult || 1)) * 100)}% / ${Math.round((s.reactionDmgMult || 1) * 100)}%</div></div>
       `;
     }
 
     if (slotInfoEl) {
-      const { weapons, passives } = getSlotCounts();
-      slotInfoEl.innerHTML = `<span class="slot-weapon">⚔️ 무기 ${weapons}/${s.weaponSlots}</span><span class="slot-sep">·</span><span class="slot-passive">🧩 패시브 ${passives}/${s.passiveSlots}</span>`;
+      const { weapons, passives, elements } = getSlotCounts();
+      const eSlots = s.elementSlots || CONFIG.ELEMENT_SLOTS_BASE || 2;
+      slotInfoEl.innerHTML = `<span class="slot-weapon">⚔️ 무기 ${weapons}/${s.weaponSlots}</span><span class="slot-sep">·</span><span class="slot-passive">🧩 패시브 ${passives}/${s.passiveSlots}</span><span class="slot-sep">·</span><span class="slot-element">⚗️ 원소 ${elements}/${eSlots}</span>`;
     }
 
     if (isPause && ui.pauseTagSetsWrap && ui.pauseTagSets) {
@@ -636,6 +733,7 @@
 
     const weaponItems = [];
     const passiveItems = [];
+    const elementItems = [];
     const evoByWeapon = Object.create(null);
     for (const ei of evoItems) {
       if (ei.weaponId) evoByWeapon[ei.weaponId] = ei;
@@ -647,7 +745,7 @@
       const exclBadge = ownerCh ? ` · ★ ${ownerCh.shortName || ownerCh.name} 전용` : '';
       const baseItem = {
         key: `upg_${u.id}`,
-        css: u.slotType === 'weapon' ? 'weapon' : 'passive',
+        css: u.slotType === 'weapon' ? 'weapon' : (u.slotType === 'element' ? 'element' : 'passive'),
         label: `${u.icon} ${u.name} Lv.${lv}${ownerCh ? ' [전용]' : ''}`,
         icon: u.icon,
         shortName: u.name,
@@ -673,6 +771,23 @@
           });
         } else {
           weaponItems.push(baseItem);
+        }
+      } else if (u.slotType === 'element') {
+        const aw = window.GAME_DATA.getActiveAwakening ? window.GAME_DATA.getActiveAwakening(st.evolutions, u.id) : null;
+        if (aw) {
+          elementItems.push({
+            ...baseItem,
+            icon: aw.icon,
+            shortName: aw.name,
+            title: `${aw.name} (각성 완료)`,
+            tag: `✦ 원소 각성 (${aw.branch})`,
+            desc: aw.desc,
+            hint: `기반 코어: ${u.icon} ${u.name}`,
+            lv: '✦',
+            isEvolved: true
+          });
+        } else {
+          elementItems.push(baseItem);
         }
       } else {
         passiveItems.push(baseItem);
@@ -718,17 +833,17 @@
         }
       };
 
-      const renderSlotRow = (rowLabel, list, slotKind) => {
+      const renderSlotRow = (rowLabel, list, slotKind, maxSlots) => {
         const sec = document.createElement('div');
         sec.className = 'pause-slot-group';
         const head = document.createElement('div');
         head.className = 'pause-slot-group-head';
-        head.innerHTML = `<span>${rowLabel}</span><span class="pause-slot-count">${list.length} / ${slotKind === 'weapon' ? s.weaponSlots : s.passiveSlots}</span>`;
+        head.innerHTML = `<span>${rowLabel}</span><span class="pause-slot-count">${list.length} / ${maxSlots}</span>`;
         sec.appendChild(head);
 
         const grid = document.createElement('div');
-        grid.className = 'pause-slot-grid';
-        const totalBoxes = Math.max(5, list.length);
+        grid.className = `pause-slot-grid slot-grid-${slotKind}`;
+        const totalBoxes = Math.max(maxSlots, list.length);
         for (let i = 0; i < totalBoxes; i++) {
           const item = list[i];
           if (item) {
@@ -742,8 +857,8 @@
             ].filter(Boolean).join(' ');
             btn.className = cls;
             btn.title = item.title;
-            const lvBadge = item.isEvolved ? '<span class="slot-lv-badge evo">★</span>' : `<span class="slot-lv-badge">Lv.${item.lv}</span>`;
-            const exclDot = item.isExclusive ? '<span class="slot-excl-dot" title="전용 무기">◆</span>' : '';
+            const lvBadge = item.isEvolved ? `<span class="slot-lv-badge evo">${item.lv || '★'}</span>` : `<span class="slot-lv-badge">Lv.${item.lv}</span>`;
+            const exclDot = item.isExclusive ? '<span class="slot-excl-dot" title="전용">◆</span>' : '';
             btn.innerHTML = `
               ${exclDot}
               <span class="slot-icon">${item.icon}</span>
@@ -763,8 +878,10 @@
         return sec;
       };
 
-      buildEl.appendChild(renderSlotRow('⚔️ 무기 슬롯', weaponItems, 'weapon'));
-      buildEl.appendChild(renderSlotRow('🧩 패시브 슬롯', passiveItems, 'passive'));
+      const eSlots = s.elementSlots || CONFIG.ELEMENT_SLOTS_BASE || 2;
+      buildEl.appendChild(renderSlotRow('⚔️ 무기 슬롯', weaponItems, 'weapon', s.weaponSlots));
+      buildEl.appendChild(renderSlotRow('🧩 패시브 슬롯', passiveItems, 'passive', s.passiveSlots));
+      buildEl.appendChild(renderSlotRow('⚗️ 원소 코어', elementItems, 'element', eSlots));
 
       const extraItems = [...skillItems, ...relicAndBonusItems, ...curseItems];
       if (extraItems.length > 0) {
@@ -1095,6 +1212,7 @@
     renderLobby,
     renderCodex,
     renderModuleDetail,
+    renderPauseDetailStats,
     renderBuildSummary,
     renderDamageMeter,
     updateHud

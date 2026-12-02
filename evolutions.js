@@ -482,7 +482,7 @@
     // =========================================================
     {
       id: 'evo_blood_reaper', weapon: 'lance', branch: 'A', weaponReq: 5,
-      name: '블러드 리퍼', icon: '🦇', roleTag: '자해 폭딜',
+      name: '블러드 리퍼', icon: '🔱', roleTag: '자해 폭딜',
       compare: '자해 폭딜 vs 오버실드',
       summary: 'HP 4% 소모(20% 안전선) · 혈창 5연발 · 잃은 체력 비례 +65%',
       desc: 'HP 4% 소모(20% 안전선) · 거대 혈창 5연발 · 잃은 체력 비례 최대 +65% 폭딜 및 저체력 흡혈.'
@@ -599,5 +599,92 @@
 
   GD.hasWeaponEvolved = function hasWeaponEvolved(evolutionsObj, weaponId) {
     return !!GD.getActiveWeaponEvo(evolutionsObj, weaponId);
+  };
+
+  // =========================================================
+  // v3.0 4대 원소 코어 Lv.5 A/B 각성 (8종)
+  // =========================================================
+  const ELEMENT_AWAKENINGS_DATA = [
+    {
+      id: 'aw_burn_inferno', weapon: 'st_burn', branch: 'A', weaponReq: 5, isAwakening: true,
+      name: '인페르노 확산', icon: '🔥', roleTag: '광역 · 확산',
+      compare: '확산·장판 vs 폭딜·기폭',
+      summary: '화상 지속 +35% · 화상 피해 +30% · 처치 시 화상 전파 + 소형 불장판 생성',
+      desc: '화상 지속시간과 피해가 크게 증가하며, 화상 상태 적 처치 시 주변 3기에게 화상을 전파하고 소형 불장판을 생성합니다.'
+    },
+    {
+      id: 'aw_burn_thermal', weapon: 'st_burn', branch: 'B', weaponReq: 5, isAwakening: true,
+      name: '서멀 기폭', icon: '💥', roleTag: '폭딜 · 보스',
+      compare: '확산·장판 vs 폭딜·기폭',
+      summary: '화상 원소 반응 시 추가 고열 폭발 · 보스/엘리트 화상 피해 2배',
+      desc: '화상이 포함된 원소 반응 발동 시 추가 고열 폭발을 일으키고, 보스 및 엘리트에게 가하는 화상 지속 피해가 2배로 증폭됩니다.'
+    },
+    {
+      id: 'aw_slow_glacier', weapon: 'st_slow', branch: 'A', weaponReq: 5, isAwakening: true,
+      name: '빙하 장막', icon: '🧊', roleTag: '제어 · 감속',
+      compare: '감속 극대화 vs 치명·파쇄',
+      summary: '냉기 감속 극대화 (+18%) · 냉기 적 이동·탄환 속도 추가 감속',
+      desc: '냉기 감속 효과가 극대화되고, 냉기에 걸린 적의 이동 속도와 발사 탄환 속도를 추가로 크게 늦춥니다.'
+    },
+    {
+      id: 'aw_slow_shatter', weapon: 'st_slow', branch: 'B', weaponReq: 5, isAwakening: true,
+      name: '프로스트 섀터', icon: '💎', roleTag: '치명 · 파쇄',
+      compare: '감속 극대화 vs 치명·파쇄',
+      summary: '냉기 적 치명타 +18% · 피해 +16% · 처치/기절 시 얼음 파쇄 폭발',
+      desc: '냉기 상태 적에게 치명타 확률과 피해가 크게 오르며, 냉기 적을 처치하거나 기절시키면 주변에 얼음 파쇄 폭발을 일으킵니다.'
+    },
+    {
+      id: 'aw_shock_arc', weapon: 'st_shock', branch: 'A', weaponReq: 5, isAwakening: true,
+      name: '연쇄 고압선', icon: '🌩️', roleTag: '광역 · 연쇄',
+      compare: '연쇄 방전 vs 취약·실드파괴',
+      summary: '감전 적 타격 시 주변 2~3기 연쇄 방전 (내부 쿨 0.3초)',
+      desc: '감전된 적을 타격하면 0.3초마다 주변 2~3기에게 고압 연쇄 전격이 튀어 광역 화력을 극대화합니다.'
+    },
+    {
+      id: 'aw_shock_vuln', weapon: 'st_shock', branch: 'B', weaponReq: 5, isAwakening: true,
+      name: '과전압 취약', icon: '⚡', roleTag: '보스 · 취약',
+      compare: '연쇄 방전 vs 취약·실드파괴',
+      summary: '감전 적 받는 모든 피해 +20% · 실드 파괴력 +45%',
+      desc: '감전 상태의 적이 받는 모든 피해가 20% 증가하며, 에너지 실드에 대한 파괴력이 45% 강화됩니다.'
+    },
+    {
+      id: 'aw_poison_plague', weapon: 'st_poison', branch: 'A', weaponReq: 5, isAwakening: true,
+      name: '역병 전염', icon: '☣️', roleTag: '확산 · 중첩',
+      compare: '최대 8중첩·전이 vs 즉발 대폭발',
+      summary: '맹독 최대 중첩 확장 (5→8) · 처치 시 맹독 중첩 인접 전이',
+      desc: '맹독 최대 중첩이 8까지 확장되며, 중독된 적 처치 시 보유 중첩의 절반 이상을 주변 적들에게 전이합니다.'
+    },
+    {
+      id: 'aw_poison_burst', weapon: 'st_poison', branch: 'B', weaponReq: 5, isAwakening: true,
+      name: '신경 부식', icon: '🧪', roleTag: '폭딜 · 기폭',
+      compare: '최대 8중첩·전이 vs 즉발 대폭발',
+      summary: '맹독 최대 중첩 도달 시 절반 소모해 즉발 독성 대폭발',
+      desc: '적의 맹독이 최대 중첩에 도달하면 즉시 중첩의 절반을 소모해 강력한 광역 독성 대폭발을 일으킵니다.'
+    }
+  ];
+
+  GD.ELEMENT_AWAKENINGS.length = 0;
+  for (const key of Object.keys(GD.ELEMENT_AWAKENING_MAP)) delete GD.ELEMENT_AWAKENING_MAP[key];
+  for (const key of Object.keys(GD.ELEMENT_AWAKENING_BRANCHES)) delete GD.ELEMENT_AWAKENING_BRANCHES[key];
+
+  for (const aw of ELEMENT_AWAKENINGS_DATA) {
+    GD.ELEMENT_AWAKENINGS.push(aw);
+    GD.ELEMENT_AWAKENING_MAP[aw.id] = aw;
+    if (!GD.ELEMENT_AWAKENING_BRANCHES[aw.weapon]) GD.ELEMENT_AWAKENING_BRANCHES[aw.weapon] = [];
+    GD.ELEMENT_AWAKENING_BRANCHES[aw.weapon].push(aw);
+  }
+
+  GD.getEvoOrAwakeningBranches = function getEvoOrAwakeningBranches(id) {
+    return GD.WEAPON_EVO_BRANCHES[id] || GD.ELEMENT_AWAKENING_BRANCHES[id] || [];
+  };
+
+  GD.getActiveAwakening = function getActiveAwakening(evolutionsObj, coreId) {
+    if (!evolutionsObj || !coreId) return null;
+    const branches = GD.ELEMENT_AWAKENING_BRANCHES[coreId];
+    if (!branches) return null;
+    for (let i = 0; i < branches.length; i++) {
+      if (evolutionsObj[branches[i].id]) return branches[i];
+    }
+    return null;
   };
 })();

@@ -11,7 +11,7 @@
   <meta property="og:title" content="네온 코어 서바이버" />
   <meta property="og:description" content="원소 연쇄 반응과 장착 스킬로 빌드를 터뜨리는 모바일 로그라이트 서바이벌 슈터" />
   <meta property="og:image" content="./assets/icons/icon-512.png" />
-  <title>네온 코어 서바이버 v7.19</title>
+  <title>네온 코어 서바이버 v7.20</title>
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Rajdhani:wght@600;700&display=swap" />
-  <link rel="stylesheet" href="style.css?v=7.19" />
+  <link rel="stylesheet" href="style.css?v=7.20" />
 </head>
 <body>
   <!-- 메인 게임 캔버스 -->
@@ -186,7 +186,7 @@
           <!-- ② 타이틀 -->
           <div class="lobby-title-zone">
             <h1 class="game-title lobby-main-title">NEON CORE <span>SURVIVOR</span></h1>
-            <span class="lobby-ver-pill">v7.19</span>
+            <span class="lobby-ver-pill">v7.20</span>
           </div>
 
           <!-- ③ 메인 스테이지 (선택된 도트 스킨 / 기체 대형 강조) -->
@@ -214,6 +214,7 @@
                 <span class="coop-launch-label">협동</span>
               </button>
             </div>
+            <button id="btnContinueRun" type="button" class="secondary-btn lobby-continue-btn hidden">▶ 이어하기</button>
           </div>
         </section>
 
@@ -315,6 +316,7 @@
         <div id="coopLevelupStatus" class="coop-pick-status hidden"></div>
         <p id="levelupSub">코어에 장착할 모듈을 선택하세요</p>
         <div id="levelupSlotInfo" class="levelup-slot-info"></div>
+        <div id="levelupEquippedBar" class="levelup-equipped-bar"></div>
       </div>
       <div class="modal-scroll-body">
         <div id="cardContainer" class="card-container"></div>
@@ -323,6 +325,7 @@
         <button id="btnReroll" class="utility-btn">🎲 리롤 (<span id="rerollCountText">3</span>)<span class="kbd-hint btn-kbd">R</span></button>
         <button id="btnBanish" class="utility-btn banish-btn">🚫 제외 (<span id="banishCountText">3</span>)<span class="kbd-hint btn-kbd">B</span></button>
         <button id="btnPass" class="utility-btn pass-btn">⏭ 패스 (+10%)</button>
+        <button id="btnAutoLevelUp" type="button" class="utility-btn auto-lv-btn hidden">🤖 자동LV OFF</button>
       </div>
     </div>
   </div>
@@ -376,25 +379,39 @@
           <button id="btnBgm" type="button" class="sound-toggle-btn pause-toggle-chip active" aria-pressed="true">BGM</button>
           <button id="btnSfx" type="button" class="sound-toggle-btn pause-toggle-chip active" aria-pressed="true">SFX</button>
           <button id="btnAmbient" type="button" class="sound-toggle-btn pause-toggle-chip active" aria-pressed="true">이펙트</button>
+          <button id="btnPauseAutoLevelUp" type="button" class="sound-toggle-btn pause-toggle-chip hidden" aria-pressed="false">자동LV</button>
+        </div>
+
+        <!-- 일시정지 2탭 전환 (장비 & 요약 / 상세 스탯) -->
+        <div class="pause-tabs" role="tablist">
+          <button id="btnPauseTabEquip" type="button" class="pause-tab-btn active" data-pause-tab="equip" role="tab" aria-selected="true">🎒 장비 &amp; 요약</button>
+          <button id="btnPauseTabStats" type="button" class="pause-tab-btn" data-pause-tab="stats" role="tab" aria-selected="false">📊 상세 스탯</button>
         </div>
       </div>
 
       <div class="modal-scroll-body pause-scroll-body">
-        <div id="pauseStats" class="pause-summary-bar"></div>
+        <div id="pauseTabEquip" class="pause-tab-panel">
+          <div id="pauseStats" class="pause-summary-bar"></div>
 
-        <div id="pauseTagSetsWrap" class="build-section pause-tag-sets-sec hidden">
-          <h3>🏷️ 활성 무기 태그 세트</h3>
-          <div id="pauseTagSets" class="tag-set-list"></div>
+          <div id="pauseTagSetsWrap" class="build-section pause-tag-sets-sec hidden">
+            <h3>🏷️ 활성 무기 태그 세트</h3>
+            <div id="pauseTagSets" class="tag-set-list"></div>
+          </div>
+
+          <div class="build-section pause-build-sec">
+            <div class="build-head-row">
+              <h3>장착 빌드 현황</h3>
+              <span class="tap-guide">👆 슬롯 탭으로 상세 확인</span>
+            </div>
+            <div id="pauseSlotInfo" class="pause-slot-info">⚔️ 무기 0/6 · 🧩 패시브 0/5 · ⚗️ 원소 0/2</div>
+            <div id="pauseBuild" class="pause-build-grid-wrap"></div>
+            <div id="pauseDetailBox" class="module-detail-box hidden"></div>
+          </div>
         </div>
 
-        <div class="build-section pause-build-sec">
-          <div class="build-head-row">
-            <h3>장착 빌드 현황</h3>
-            <span class="tap-guide">👆 슬롯 탭으로 상세 확인</span>
-          </div>
-          <div id="pauseSlotInfo" class="pause-slot-info">⚔️ 무기 0/6 · 🧩 패시브 0/6</div>
-          <div id="pauseBuild" class="pause-build-grid-wrap"></div>
-          <div id="pauseDetailBox" class="module-detail-box hidden"></div>
+        <div id="pauseTabStats" class="pause-tab-panel hidden">
+          <div id="pauseDetailStatsTop" class="pause-stats-core-grid"></div>
+          <div id="pauseDetailStatsGrid" class="pause-stats-detail-grid"></div>
         </div>
       </div>
 
@@ -737,20 +754,20 @@
 
   <!-- Supabase JS v2 CDN (async로 오프라인/지연 시 로컬 게임 로딩 차단 방지) + 게임 스크립트 -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" async></script>
-  <script src="data.js?v=7.19" defer></script>
-  <script src="evolutions.js?v=7.19" defer></script>
-  <script src="audio.js?v=7.19" defer></script>
-  <script src="net.js?v=7.19" defer></script>
-  <script src="combat.js?v=7.19" defer></script>
-  <script src="reactions.js?v=7.19" defer></script>
-  <script src="weapons.js?v=7.19" defer></script>
-  <script src="entities.js?v=7.19" defer></script>
-  <script src="enemies.js?v=7.19" defer></script>
-  <script src="engine.js?v=7.19" defer></script>
-  <script src="spawner.js?v=7.19" defer></script>
-  <script src="renderer.js?v=7.19" defer></script>
-  <script src="ui_hud.js?v=7.19" defer></script>
-  <script src="ui_levelup.js?v=7.19" defer></script>
-  <script src="coop_ui.js?v=7.19" defer></script>
+  <script src="data.js?v=7.20" defer></script>
+  <script src="evolutions.js?v=7.20" defer></script>
+  <script src="audio.js?v=7.20" defer></script>
+  <script src="net.js?v=7.20" defer></script>
+  <script src="combat.js?v=7.20" defer></script>
+  <script src="reactions.js?v=7.20" defer></script>
+  <script src="weapons.js?v=7.20" defer></script>
+  <script src="entities.js?v=7.20" defer></script>
+  <script src="enemies.js?v=7.20" defer></script>
+  <script src="engine.js?v=7.20" defer></script>
+  <script src="spawner.js?v=7.20" defer></script>
+  <script src="renderer.js?v=7.20" defer></script>
+  <script src="ui_hud.js?v=7.20" defer></script>
+  <script src="ui_levelup.js?v=7.20" defer></script>
+  <script src="coop_ui.js?v=7.20" defer></script>
 </body>
 </html>

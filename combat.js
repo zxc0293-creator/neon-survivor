@@ -827,15 +827,15 @@ window.CombatSystem = (() => {
     const summonDmgMult = 1.0 + (cs.summonDmgMult || 0) + sumOverLv * 0.10 + (tsEf.summonDmgAdd || 0);
     let summonCountAdd = Math.ceil(sumOverLv / 2);
     let summonCdMult = Math.max(0.55, 1 / (1 + sumOverLv * 0.08 + (tsEf.summonRateAdd || 0)));
-    const burnDmgMult = 1.0 + (tsEf.burnDmgAdd || 0);
-    const burnDurMult = 1.0 + (tsEf.burnDurAdd || 0);
-    const slowBonusAdd = tsEf.slowBonusAdd || 0;
-    const iceStunCritAdd = tsEf.iceStunCritAdd || 0;
+    const burnDmgMult = 1.0 + (tsEf.burnDmgAdd || 0) + (state.evolutions && state.evolutions.aw_burn_inferno ? 0.30 : 0);
+    const burnDurMult = 1.0 + (tsEf.burnDurAdd || 0) + (state.evolutions && state.evolutions.aw_burn_inferno ? 0.35 : 0);
+    const slowBonusAdd = (tsEf.slowBonusAdd || 0) + (state.evolutions && state.evolutions.aw_slow_glacier ? 0.18 : 0);
+    const iceStunCritAdd = (tsEf.iceStunCritAdd || 0) + (state.evolutions && state.evolutions.aw_slow_shatter ? 0.18 : 0);
     const shockDurMult = 1.0 + (tsEf.shockDurAdd || 0);
-    const shockVulnAdd = tsEf.shockVulnAdd || 0;
+    const shockVulnAdd = (tsEf.shockVulnAdd || 0) + (state.evolutions && state.evolutions.aw_shock_vuln ? 0.20 : 0);
     const voltCdrAdd = tsEf.voltCdrAdd || 0;
-    const poisonMaxStacksAdd = tsEf.poisonMaxStacksAdd || 0;
-    const poisonSpreadOnKill = !!tsEf.poisonSpreadOnKill;
+    const poisonMaxStacksAdd = (tsEf.poisonMaxStacksAdd || 0) + (state.evolutions && state.evolutions.aw_poison_plague ? 3 : 0);
+    const poisonSpreadOnKill = !!(tsEf.poisonSpreadOnKill || (state.evolutions && state.evolutions.aw_poison_plague));
     const reactionAreaMult = 1.0 + (tsEf.reactionAreaAdd || 0);
     const reactionIcdMult = tsEf.reactionIcdMult || 1.0;
 
@@ -855,6 +855,7 @@ window.CombatSystem = (() => {
 
     let weaponSlots = CONFIG.WEAPON_SLOTS_BASE;
     let passiveSlots = CONFIG.PASSIVE_SLOTS_BASE;
+    let elementSlots = CONFIG.ELEMENT_SLOTS_BASE || 2;
     let evoPassiveDiscount = 0;
     let evoDmgBonus = 0;
     let evoCdrMult = 1.0;
@@ -969,7 +970,7 @@ window.CombatSystem = (() => {
     }
 
     skillCdMult = Math.max(0.30, skillCdMult);
-    const cdrMult = Math.max(0.26, 1 - cdrAdd);
+    const cdrMult = Math.max(0.35, 1 - cdrAdd); // v3.0: 쿨타임 감소 하한 -65%
     const moveSpeed = CONFIG.PLAYER_BASE_SPEED * Math.max(0.65, moveSpeedMult);
     const pickupRadius = CONFIG.PLAYER_PICKUP_RADIUS * Math.max(0.5, pickupMult);
     maxHp = Math.max(45, Math.round(maxHp * Math.max(0.4, maxHpMult)));
@@ -980,7 +981,7 @@ window.CombatSystem = (() => {
       moveSpeed,
       maxHp,
       armorDr: Math.min(0.52, armorDr),
-      critChance: Math.min(0.88, critChance),
+      critChance: Math.min(1.00, critChance),
       critMult,
       areaMult,
       statusMult,
@@ -1039,6 +1040,7 @@ window.CombatSystem = (() => {
       resonanceBonus,
       weaponSlots,
       passiveSlots,
+      elementSlots,
       evoPassiveDiscount,
       evoDmgBonus,
       evoCdrMult,

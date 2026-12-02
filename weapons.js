@@ -530,13 +530,23 @@
     const p = state.player;
     const lowHp = p.hp <= (p.maxHp || CONFIG.PLAYER_BASE_HP) * 0.50;
     const finalR = (isEvo && lowHp) ? r * 1.25 : r;
+    // v3.0 혈폭 심장 연출 강화: 짙은 붉은 이중 충격파 링 + 심장 박동 폭발 파티클 + 짧은 붉은 화면 플래시
     addEffect(state, {
-      type: isSecondWave ? 'shockwave' : 'nova',
-      x: p.x, y: p.y, r: 14, maxR: finalR,
-      color: isSecondWave ? '#fb7185' : (isEvo ? '#ff2a85' : '#e11d48'),
-      life: isEvo ? 0.36 : 0.30, maxLife: isEvo ? 0.36 : 0.30
+      type: 'shockwave',
+      x: p.x, y: p.y, r: 16, maxR: finalR,
+      color: isSecondWave ? '#fb7185' : (isEvo ? '#ff2a85' : '#be123c'),
+      life: isEvo ? 0.38 : 0.32, maxLife: isEvo ? 0.38 : 0.32
     });
-    spawnParticles(state, p.x, p.y, isEvo ? '#ff2a85' : '#e11d48', isEvo ? 10 : 6, 170);
+    addEffect(state, {
+      type: 'nova',
+      x: p.x, y: p.y, r: 10, maxR: finalR * 0.78,
+      color: '#e11d48',
+      life: 0.24, maxLife: 0.24
+    });
+    spawnParticles(state, p.x, p.y, isEvo ? '#ff2a85' : '#be123c', isEvo ? 16 : 12, 210);
+    if (!isSecondWave && isLocalContext(state)) {
+      state.screenFlash = { color: '#be123c', alpha: isEvo ? 0.26 : 0.18 };
+    }
     playLocalSfx(state, isSecondWave ? 'explosion' : 'shockwave');
     const src = isEvo ? 'evo_crimson_cataclysm' : 'blood_nova';
     const kb = isSecondWave ? 28 : (isEvo ? 22 : 16);
@@ -857,7 +867,7 @@
           }
           const missingNorm = clamp(Math.max(0, (p.maxHp || CONFIG.PLAYER_BASE_HP) - p.hp) / Math.max(1, p.maxHp || CONFIG.PLAYER_BASE_HP) / 0.70, 0, 1);
           const bnScale = Math.min(getOcAreaMult(state, 'blood_nova') > 1 ? 1.48 : 1.35, meleeScale * getOcAreaMult(state, 'blood_nova'));
-          const r = (isEvo ? 132 : (92 + bnLv * 8)) * bnScale;
+          const r = (isEvo ? 168 : (122 + bnLv * 10)) * bnScale;
           const dmg = Math.round(((isEvo ? 98 : (38 + bnLv * 15)) + hpSpent * 4.5) * (1 + missingNorm * (isEvo ? 0.70 : 0.45)));
           triggerBloodNovaWave(state, r, dmg, isEvo, false);
           if (isEvo) {
@@ -2002,7 +2012,7 @@
               r: (isEvoA ? 8.5 : (isEvoB ? 7.5 : 6.0)) * lnOcArea,
               dmg: lanceDmg,
               pierce: (isEvoA ? 12 : (isEvoB ? 9 : 6)) + pierceLv + lnOcPierce,
-              life: 1.45,
+              life: 0.58,
               color: isEvoB ? '#fb7185' : (isEvoA ? '#ff2a85' : '#e11d48'),
               hitSet: new Set()
             });
@@ -2485,9 +2495,9 @@
           }
           playLocalSfx(state, 'slash');
         } else {
-          const range = (isEvoA ? 108 : (68 + scytheLv * 6)) * scyScale;
+          const range = (isEvoA ? 142 : (102 + scytheLv * 9)) * scyScale;
           const dmg = Math.round((isEvoA ? 92 : (38 + scytheLv * 14)) * bloodScale);
-          const halfArc = isEvoA ? Math.PI : 1.48;
+          const halfArc = isEvoA ? Math.PI : (Math.PI / 3); // v3.0: 기본 120° 장사거리 / 진화 A 원형 확장
           const src = isEvoA ? 'evo_crimson_eclipse' : 'blood_scythe';
 
           addEffect(state, {
