@@ -1,44 +1,44 @@
 /* =========================================================
-   NEON CORE SURVIVOR v7.21 - Service Worker (sw.js)
+   NEON CORE SURVIVOR v7.25 - Service Worker (sw.js)
    네트워크 우선(HTTP 캐시 우회 재검증) + 오프라인 캐시 폴백
    ========================================================= */
-const CACHE_NAME = 'neon-survivor-v7.21';
+const CACHE_NAME = 'neon-survivor-v7.25';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './style.css?v=7.21',
-  './data.js?v=7.21',
-  './evolutions.js?v=7.21',
-  './audio.js?v=7.21',
-  './net.js?v=7.21',
-  './combat.js?v=7.21',
-  './reactions.js?v=7.21',
-  './weapons.js?v=7.21',
-  './entities.js?v=7.21',
-  './enemies.js?v=7.21',
-  './engine.js?v=7.21',
-  './spawner.js?v=7.21',
-  './renderer.js?v=7.21',
-  './ui_hud.js?v=7.21',
-  './ui_levelup.js?v=7.21',
-  './coop_ui.js?v=7.21',
+  './style.css?v=7.25',
+  './data.js?v=7.25',
+  './evolutions.js?v=7.25',
+  './audio.js?v=7.25',
+  './net.js?v=7.25',
+  './combat.js?v=7.25',
+  './reactions.js?v=7.25',
+  './weapons.js?v=7.25',
+  './entities.js?v=7.25',
+  './enemies.js?v=7.25',
+  './engine.js?v=7.25',
+  './spawner.js?v=7.25',
+  './renderer.js?v=7.25',
+  './ui_hud.js?v=7.25',
+  './ui_levelup.js?v=7.25',
+  './coop_ui.js?v=7.25',
   './manifest.json',
   './assets/icons/favicon-32.png',
   './assets/icons/apple-touch-icon.png',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
   './assets/icons/icon-512-maskable.png',
-  './assets/skins/musashi.png',
-  './assets/skins/nabi.png',
-  './assets/skins/jin.png',
-  './assets/skins/tourguide.png',
-  './assets/skins/jiyun.png',
-  './assets/skins/eunha.png',
-  './assets/skins/harin.png',
-  './assets/skins/harang.png',
-  './assets/skins/poebe.png',
-  './assets/skins/lea.png',
-  './assets/skins/hinari.png'
+  './assets/skins/musashi.png?v=7.25',
+  './assets/skins/nabi.png?v=7.25',
+  './assets/skins/jin.png?v=7.25',
+  './assets/skins/tourguide.png?v=7.25',
+  './assets/skins/jiyun.png?v=7.25',
+  './assets/skins/eunha.png?v=7.25',
+  './assets/skins/harin.png?v=7.25',
+  './assets/skins/harang.png?v=7.25',
+  './assets/skins/poebe.png?v=7.25',
+  './assets/skins/lea.png?v=7.25',
+  './assets/skins/hinari.png?v=7.25'
 ];
 
 self.addEventListener('install', (event) => {
