@@ -26,7 +26,8 @@
     if (!enemy || enemy.dead) return;
     if (!enemy.reactCd) enemy.reactCd = {};
     if ((enemy.reactCd[reactId] || 0) > 0) return;
-    enemy.reactCd[reactId] = 0.85 * ((state && state.stats && state.stats.reactionIcdMult) || 1.0);
+    const baseIcd = reactId === 'react_superconduct' ? 1.25 : 0.85;
+    enemy.reactCd[reactId] = baseIcd * ((state && state.stats && state.stats.reactionIcdMult) || 1.0);
 
     const biomeGimmick = state.biome ? state.biome.gimmick : 'none';
     let biomeMult = 1.0;
@@ -111,20 +112,21 @@
         });
       }
     } else if (reactId === 'react_superconduct') {
-      // 4) ⚡ 감전 + 🎯 표식 -> 고압 연쇄 (4연쇄 + 감전 전이)
-      const dmg = (48 + state.level * 4.5) * rScale;
+      // 4) ⚡ 감전 + 🎯 표식 -> 고압 연쇄 (3연쇄 · 거리 감쇠 + 감전 전이 제한)
+      const dmg = (30 + state.level * 2.8) * rScale;
       baseReactDmg = dmg;
       const visited = new Set([enemy]);
       const pts = [{ x: enemy.x, y: enemy.y }];
       let curr = enemy;
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 3; i++) {
         const next = findNearestEnemy(state, curr.x, curr.y, 240, visited);
         if (!next) break;
         visited.add(next);
         pts.push({ x: next.x, y: next.y });
-        damageEnemy(state, next, dmg, { source: 'react_superconduct', isDot: true, skipDmgMult: true, color: '#f472b6' });
-        if (!next.dead && nextDepth <= 2) {
-          applyStatus(state, next, 'shock', 2.4, { dmg: 14 * state.stats.dmgMult }, nextDepth);
+        const hopDmg = Math.round(dmg * (1 - i * 0.15));
+        damageEnemy(state, next, hopDmg, { source: 'react_superconduct', isDot: true, skipDmgMult: true, color: '#f472b6' });
+        if (!next.dead && nextDepth <= 1) {
+          applyStatus(state, next, 'shock', 2.4, { dmg: 12 * state.stats.dmgMult }, nextDepth);
         }
         curr = next;
       }
@@ -618,6 +620,16 @@
       }
     }
 
+    // 🩸 크림슨 고유 특성: 보스·엘리트·중독 적 직격 타격 시 1.6초마다 HP +2(저체력 +3) 흡수 (처치 공백 보완)
+    if (!opts.isDot && (stats.berserkScale || 0) > 0 && (enemy.isBoss || enemy.isElite || (enemy.status && enemy.status.poison && enemy.status.poison.time > 0))) {
+      if ((state.player._crimsonHitHealCd || 0) <= 0 && state.player.hp < state.player.maxHp) {
+        state.player._crimsonHitHealCd = 1.6;
+        const healAmt = state.player.hp <= (state.player.maxHp || 100) * 0.50 ? 3 : 2;
+        state.player.hp = Math.min(state.player.maxHp, state.player.hp + healAmt);
+        addFloatText(state, state.player.x, state.player.y - 18, `+${healAmt}`, '#fb7185', 11);
+      }
+    }
+
     // ☣️ 역병 폭주(sk_plague) 4초 흡혈 버프: 맹독 보스 타격 시 소량 흡수
     if ((state.player.plagueLeechTimer || 0) > 0 && enemy.isBoss && enemy.status && enemy.status.poison && enemy.status.poison.time > 0) {
       if ((state.player._plagueHitCd || 0) <= 0) {
@@ -942,7 +954,7 @@
     if (def && def.splits > 0) {
       const childKey = def.splitType || 'mini';
       const childDef = ENEMIES[childKey] || ENEMIES.mini;
-      const scale = window.GAME_DATA.getTimeScaling(state.elapsed, state.diffId, state.stage);
+      const scale = window.GAME_DATA.getTimeScaling(state.stageElapsed ?? state.elapsed, state.diffId, state.stage);
       const activeCnt = Math.max(1, Math.min(CONFIG.COOP_MAX_PLAYERS, getActivePlayers(state).length));
       const coopSc = (CONFIG.COOP_SCALING && CONFIG.COOP_SCALING[activeCnt]) || CONFIG.COOP_SCALING[1];
       const worldMods = state.teamWorldMods || state.stats;

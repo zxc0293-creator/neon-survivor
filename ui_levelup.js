@@ -349,12 +349,17 @@
       return true;
     });
 
-    // v7.0 가중 랜덤 추첨: 현재 파일럿 전용 무기·패시브 등장 가중치 2.0배 + 보유/진화 직전 보정
+    // v7.17 가중 랜덤 추첨: 파일럿 시작 무기 초반 보정 + 천장(pity) + 만렙 슬롯 보너스 혼합
     const curCharId = (App.state.player && App.state.player.charId) || App.state.charId;
+    const startWpnIds = new Set(Object.keys((CHAR_MAP[curCharId] && CHAR_MAP[curCharId].startUpgrades) || {}));
     const weighted = pool.map(u => {
       let w = 1.0;
       const curLv = App.state.upgrades[u.id] || 0;
       if (u.owner && u.owner === curCharId) w *= 2.0;
+      if (startWpnIds.has(u.id) && !isWeaponEvolvedForState(u.id, App.state)) {
+        if (App.state.level <= 12) w *= 3.2;
+        else if (App.state.level <= 18) w *= 2.0;
+      }
       if (u.slotType === 'weapon') {
         const branches = getWeaponEvoBranches(u.id);
         if (branches.length > 0 && !isWeaponEvolvedForState(u.id, App.state) && curLv + 1 >= getWeaponEvoReqLv(u.id, App.state)) {
@@ -366,6 +371,15 @@
     });
 
     const remain = weighted.slice();
+    const curP = App.state.player;
+    const startPityIdx = (App.state.level >= 4 && curP && (curP._startWpnMissCount || 0) >= 2)
+      ? remain.findIndex(item => startWpnIds.has(item.u.id) && !isWeaponEvolvedForState(item.u.id, App.state))
+      : -1;
+    if (startPityIdx >= 0) {
+      choices.push({ kind: 'upgrade', data: remain[startPityIdx].u });
+      remain.splice(startPityIdx, 1);
+    }
+
     while (choices.length < baseSlots && remain.length > 0) {
       let totalW = 0;
       for (let i = 0; i < remain.length; i++) totalW += remain[i].w;
@@ -379,15 +393,37 @@
       remain.splice(pickIdx, 1);
     }
 
-    // 만렙 도달 시 MAX_LEVEL_BONUSES 4종 중 랜덤 선택지 출력 (경험치 증폭기 보너스 반영)
-    if (choices.length === 0) {
+    const hasUnevolvedStartInPool = pool.some(u => startWpnIds.has(u.id) && !isWeaponEvolvedForState(u.id, App.state));
+    if (curP) {
+      if (hasUnevolvedStartInPool) {
+        const pickedStart = choices.some(c => c.kind === 'upgrade' && startWpnIds.has(c.data.id));
+        curP._startWpnMissCount = pickedStart ? 0 : (curP._startWpnMissCount || 0) + 1;
+      } else {
+        curP._startWpnMissCount = 0;
+      }
+    }
+
+    // 슬롯 포화 시 남은 칸 또는 35% 확률로 만렙 보너스 혼합 (빌드 완성 후 선택지 단조로움 완화)
+    if (wFull && pFull && MAX_LEVEL_BONUSES && MAX_LEVEL_BONUSES.length > 0) {
       const bonusPool = [...MAX_LEVEL_BONUSES];
       for (let i = bonusPool.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [bonusPool[i], bonusPool[j]] = [bonusPool[j], bonusPool[i]];
       }
-      for (const b of bonusPool.slice(0, Math.min(bonusPool.length, baseSlots))) {
-        choices.push({ kind: 'max_bonus', data: b });
+      if (choices.length < baseSlots) {
+        let bi = 0;
+        while (choices.length < baseSlots && bi < bonusPool.length) {
+          choices.push({ kind: 'max_bonus', data: bonusPool[bi++] });
+        }
+      } else if (choices.length === baseSlots && Math.random() < 0.35) {
+        const hasEvoChoice = choices.some(c => {
+          if (c.kind !== 'upgrade' || c.data.slotType !== 'weapon') return false;
+          const br = getWeaponEvoBranches(c.data.id);
+          return br.length > 0 && !isWeaponEvolvedForState(c.data.id, App.state) && ((App.state.upgrades[c.data.id] || 0) + 1 >= getWeaponEvoReqLv(c.data.id, App.state));
+        });
+        if (!hasEvoChoice) {
+          choices[baseSlots - 1] = { kind: 'max_bonus', data: bonusPool[0] };
+        }
       }
     }
 
@@ -550,8 +586,8 @@
         <div class="card-head-inline">
           <span class="card-icon">${cardIcon}</span>
           <span class="card-title">${cardTitle}</span>
-          ${tagsHtml}
         </div>
+        ${tagsHtml}
         <div class="card-desc">${formatCardDescHtml(cardDesc)}</div>
         ${hintText ? `<div class="card-hint${isEvoReady ? ' evo-ready' : ''}">${hintText}</div>` : ''}
       `;

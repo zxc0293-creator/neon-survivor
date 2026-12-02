@@ -342,7 +342,7 @@
       <div class="stat-box"><div class="stat-label">생존 시간</div><div class="stat-value">${formatTime(st.elapsed)}</div></div>
       <div class="stat-box"><div class="stat-label">총 처치</div><div class="stat-value">${st.kills.toLocaleString()}</div></div>
       <div class="stat-box"><div class="stat-label">레벨</div><div class="stat-value">LV. ${st.level}</div></div>
-      <div class="stat-box"><div class="stat-label">평균 DPS</div><div class="stat-value">${avgDps.toLocaleString()}</div></div>
+      <div class="stat-box"><div class="stat-label">최근 12초 DPS</div><div class="stat-value">${avgDps.toLocaleString()}</div></div>
       <div class="stat-box"><div class="stat-label">공격 / 치명 / 방어</div><div class="stat-value">${Math.round(s.dmgMult * 100)}% / ${Math.round(s.critChance * 100)}% / ${Math.round((s.armorDr || 0) * 100)}%</div></div>
     `;
 

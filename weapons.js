@@ -540,11 +540,13 @@
     playLocalSfx(state, isSecondWave ? 'explosion' : 'shockwave');
     const src = isEvo ? 'evo_crimson_cataclysm' : 'blood_nova';
     const kb = isSecondWave ? 28 : (isEvo ? 22 : 16);
+    const burnDps = (isEvo ? 24 : 13) * state.stats.dmgMult;
     const poisonDps = (isEvo ? 22 : 12) * state.stats.dmgMult;
     for (const e of state.enemies) {
       if (!e.dead && distSq(p.x, p.y, e.x, e.y) <= (finalR + e.r) * (finalR + e.r)) {
         damageEnemy(state, e, dmg, {
-          source: src, color: isSecondWave ? '#fda4af' : '#fb7185', knockback: kb
+          source: src, color: isSecondWave ? '#fda4af' : '#fb7185', knockback: kb,
+          forceStatus: 'burn', statusDur: isEvo ? 4.2 : 3.5, statusExtra: { dps: burnDps }
         });
         if (!e.dead && isEvo && lowHp) {
           for (let ps = 0; ps < 3; ps++) {
@@ -830,7 +832,7 @@
               hitAny = true;
               damageEnemy(state, e, auraDmg, {
                 source: 'evo_blood_aura', color: '#fb7185', knockback: 6,
-                forceStatus: 'poison', statusDur: 3.5, statusExtra: { dps: 14 * state.stats.dmgMult }
+                forceStatus: 'burn', statusDur: 3.5, statusExtra: { dps: 16 * state.stats.dmgMult }
               });
             }
           });
@@ -1920,7 +1922,7 @@
                 if (!e.dead && distSq(sx, sy, e.x, e.y) <= (spikeR + e.r) * (spikeR + e.r)) {
                   damageEnemy(state, e, dmg, {
                     source: 'blood_spike', color: '#fb7185', knockback: 14,
-                    forceStatus: 'poison', statusDur: 4.5, statusExtra: { dps: poisonDps }
+                    forceStatus: 'burn', statusDur: 3.8, statusExtra: { dps: (10 + bsLv * 4) * state.stats.dmgMult }
                   });
                 }
               }
@@ -1962,7 +1964,10 @@
       if (t.lance <= 0) {
         const isEvoA = !!evo.evo_blood_reaper;
         const isEvoB = !!evo.evo_scarlet_drain;
-        const target = findNearestEnemy(state, p.x, p.y, 640);
+        const priTarget = findPriorityTarget(state, p.x, p.y, 640);
+        const target = (priTarget && (priTarget.isBoss || priTarget.isElite))
+          ? priTarget
+          : findNearestEnemy(state, p.x, p.y, 640);
         if (target) {
           t.lance = ((isEvoA || isEvoB) ? 0.92 : Math.max(0.95, 1.95 - lnLv * 0.18)) * cdr * getOcCdrMult(state, 'lance');
           // 스칼렛 드레인(B)은 HP 소모 삭제
@@ -2097,12 +2102,12 @@
         const isEvoB = !!evo.evo_reactive_fortress;
         t.aegis_bash = (isEvoA ? 1.10 : (isEvoB ? 1.20 : Math.max(0.95, 1.75 - bashLv * 0.16))) * cdr * getOcCdrMult(state, 'aegis_bash');
         const bashEff = Math.min(getOcAreaMult(state, 'aegis_bash') > 1 ? 1.42 : 1.25, bashScale * getOcAreaMult(state, 'aegis_bash'));
-        const bashR = (isEvoB ? 175 : (isEvoA ? 96 : (62 + bashLv * 5))) * bashEff;
+        const bashR = (isEvoB ? 175 : (isEvoA ? 118 : (84 + bashLv * 6))) * bashEff;
         const nearTarget = findNearestEnemy(state, p.x, p.y, bashR * 1.55);
         const faceA = nearTarget
           ? Math.atan2(nearTarget.y - p.y, nearTarget.x - p.x)
           : Math.atan2(p.facingY || 0, p.facingX || 1);
-        const arc = isEvoA ? Math.PI : (isEvoB ? 0.72 : 0.88);
+        const arc = isEvoA ? Math.PI : (isEvoB ? 0.78 : 1.02);
 
         const hpScaleDmg = p.maxHp * (isEvoA ? 0.50 : (isEvoB ? 0.42 : (0.16 + bashLv * 0.04)));
         let storedBonus = 0;
@@ -2154,6 +2159,7 @@
         }
 
         let hitCount = 0;
+        let hitBoss = false;
         forEachEnemyNear(state, p.x, p.y, bashR, (e) => {
           const d2 = distSq(p.x, p.y, e.x, e.y);
           if (d2 > (bashR + e.r) * (bashR + e.r)) return;
@@ -2164,6 +2170,7 @@
             if (Math.abs(diff) > arc + 0.12) return;
           }
           hitCount++;
+          if (e.isBoss) hitBoss = true;
           damageEnemy(state, e, dmg, {
             source: isEvoB ? 'evo_reactive_fortress' : (isEvoA ? 'evo_titan_aegis' : 'aegis_bash'),
             color: (isEvoA || isEvoB) ? '#ffd166' : '#38bdf8',
@@ -2174,8 +2181,8 @@
           }
         });
 
-        // 3기 이상 강타 시 1.4초 임시 방벽 (+10% 피해감소 & 에너지 실드 쿨 -0.5초)
-        if (hitCount >= 3) {
+        // 3기 이상 또는 보스 강타 시 1.4초 임시 방벽 (+10% 피해감소 & 에너지 실드 쿨 -0.5초)
+        if (hitCount >= 3 || hitBoss) {
           p.bashGuardTimer = Math.max(p.bashGuardTimer || 0, 1.4);
           if (p.shieldUnlocked && !p.shieldReady && p.shieldCd > 0) {
             p.shieldCd = Math.max(0, p.shieldCd - 0.5);
@@ -2242,7 +2249,7 @@
         const isEvoB = !!evo.evo_triple_repeater;
         const bestTarget = findPriorityTarget(state, p.x, p.y, 760);
         if (bestTarget) {
-          t.rail_sniper = (isEvoA ? 2.05 : (isEvoB ? 1.55 : Math.max(1.65, 2.80 - railLv * 0.22))) * cdr * getOcCdrMult(state, 'rail_sniper');
+          t.rail_sniper = (isEvoA ? 2.05 : (isEvoB ? 1.55 : Math.max(1.35, 2.35 - railLv * 0.20))) * cdr * getOcCdrMult(state, 'rail_sniper');
           t._railRefunded = false;
           const ang = Math.atan2(bestTarget.y - p.y, bestTarget.x - p.x);
           if (isEvoA) {
@@ -2301,7 +2308,7 @@
                 isEvo: false,
                 x: p.x, y: p.y,
                 vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
-                r: 5.5 * pSize,
+                r: 6.4 * pSize,
                 dmg: 54 + railLv * 24,
                 bonusCrit: 0.45,
                 pierce: 4 + railLv + pierceLv,
@@ -2495,6 +2502,7 @@
           }
 
           let killedAny = false;
+          const shockDmg = (isEvoA ? 24 : (10 + scytheLv * 3)) * state.stats.dmgMult;
           for (const e of state.enemies) {
             if (e.dead) continue;
             if (distSq(p.x, p.y, e.x, e.y) > (range + e.r) * (range + e.r)) continue;
@@ -2503,7 +2511,8 @@
             while (diff < -Math.PI) diff += Math.PI * 2;
             if (Math.abs(diff) <= halfArc) {
               const died = damageEnemy(state, e, dmg, {
-                source: src, color: '#fb7185', knockback: isEvoA ? 20 : 14
+                source: src, color: '#fb7185', knockback: isEvoA ? 20 : 14,
+                forceStatus: 'shock', statusDur: 3.2, statusExtra: { dmg: shockDmg }
               });
               if (died) killedAny = true;
             }

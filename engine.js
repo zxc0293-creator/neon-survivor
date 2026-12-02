@@ -1183,7 +1183,7 @@
         pl.x = boss.x + (Math.random() - 0.5) * 80;
         pl.y = boss.y + (Math.random() - 0.5) * 80;
       } else {
-        const healAmt = Math.round(pl.maxHp * 0.25);
+        const healAmt = Math.round(pl.maxHp * 0.35);
         pl.hp = Math.min(pl.maxHp, pl.hp + healAmt);
       }
     }
@@ -2725,8 +2725,8 @@
     applyToggleBtn(ui.btnSetBgm, bgmEnabledState, '🎵 BGM 켜짐', '🔇 BGM 꺼짐');
     applyToggleBtn(ui.btnSfx, sfxEnabledState, '🔊 SFX 켜짐', '🔇 SFX 꺼짐');
     applyToggleBtn(ui.btnSetSfx, sfxEnabledState, '🔊 SFX 켜짐', '🔇 SFX 꺼짐');
-    applyToggleBtn(ui.btnAmbient, ambOn, '✨ 배경 효과 켜짐', '✨ 배경 효과 꺼짐');
-    applyToggleBtn(ui.btnSetAmbient, ambOn, '✨ 배경 효과 켜짐', '✨ 배경 효과 꺼짐');
+    applyToggleBtn(ui.btnAmbient, ambOn, '✨ 배경효과 켜짐', '✨ 배경효과 꺼짐');
+    applyToggleBtn(ui.btnSetAmbient, ambOn, '✨ 배경효과 켜짐', '✨ 배경효과 꺼짐');
 
     if (ui.btnSetAutoMove) {
       ui.btnSetAutoMove.classList.toggle('active', autoOn);

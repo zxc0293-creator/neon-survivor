@@ -12,12 +12,12 @@ window.GAME_DATA = (() => {
     FINAL_STAGE: 60,            // 60스테이지 최종 보스 격파 시 엔딩
     HIDDEN_BOSS_STAGE: 80,      // 무한모드 80스테이지 히든 최종 보스 (3페이즈)
     BIOME_STAGES: 12,           // 12스테이지마다 바이옴 전환 (총 5개)
-    BIOME_HP_STEP_MULT: 1.38,   // v7.0 새 바이옴 진입 시 잡몹 체력 +38% 계단식 점프
+    BIOME_HP_STEP_MULT: 1.28,   // v7.17 새 바이옴 진입 시 잡몹 체력 +28% 완화 (ST.13 생존 절벽 완화)
     WAVE_EVENT_INTERVAL: 32,    // v7.16: 38 -> 32초마다 웨이브 이벤트 (전투 밀도 강화)
     FIELD_OBJECT_INTERVAL: 42,  // 42초마다 보급 포드 / 붉은 제단 출현
-    BOSS_TARGET_FIGHT_SEC: 40,  // v7.0 평균 DPS 연동 보스 체력 기준(초)
-    BOSS_DPS_WEIGHT: 0.60,      // v7.2 광역 평균 DPS -> 1:1 보스 환산 계수 (0.88 -> 0.60, 웨이브 AoE 합산 DPS 과대 반영 완화)
-    BOSS_HP_CAP_MULT: 7.0,      // v7.2 보스 최대 체력 상한 배수 (baseHp 기준 · 8.5 -> 7.0)
+    BOSS_TARGET_FIGHT_SEC: 30,  // v7.17 평균 DPS 연동 보스 체력 기준(초)
+    BOSS_DPS_WEIGHT: 0.42,      // v7.17 광역 평균 DPS -> 1:1 보스 환산 계수 완화
+    BOSS_HP_CAP_MULT: 3.8,      // v7.17 보스 최대 체력 상한 배수 (baseHp 기준 · ST.30 체력 절벽 해소)
     BOSS_ARMOR_BASE: 0.18,      // 10스테이지 보스 기본 피해 경감 (18%)
     BOSS_ARMOR_PER_10ST: 0.045, // 10스테이지마다 보스 장갑 +4.5%
     BOSS_ARMOR_CAP: 0.48,       // 보스 기본 피해 경감 상한 (48%)
@@ -154,8 +154,8 @@ window.GAME_DATA = (() => {
       color: '#00f0ff',
       startWeaponLabel: '펄스 캐논 Lv.2',
       startUpgrades: { pulse: 2 },
-      traitText: '이동속도 +15% · 경험치 +10% · 투사체 피해 +18% · 쿨타임 -6% · 치명타 +5%',
-      stats: { moveSpeedMult: 0.15, xpMult: 0.10, projDmgMult: 0.18, cdrAdd: 0.06, critAdd: 0.05 },
+      traitText: '최대 체력 +5 · 방어력 +4% · 이동속도 +15% · 경험치 +10% · 투사체 피해 +18% · 쿨타임 -6% · 치명타 +5%',
+      stats: { maxHpAdd: 5, armorDrAdd: 0.04, moveSpeedMult: 0.15, xpMult: 0.10, projDmgMult: 0.18, cdrAdd: 0.06, critAdd: 0.05 },
       unlockedByDefault: true,
       unlockText: '기본 해금'
     },
@@ -230,9 +230,9 @@ window.GAME_DATA = (() => {
       role: '광전사 · 흡혈',
       icon: '🩸',
       color: '#f43f5e',
-      startWeaponLabel: '크림슨 랜스 Lv.2 (HP 소모 관통 혈창 · 처치 회복 · ☠️ 맹독)',
+      startWeaponLabel: '크림슨 랜스 Lv.2 (보스 우선 · HP 소모 관통 혈창 · 처치 회복 · ☠️ 맹독)',
       startUpgrades: { lance: 2 },
-      traitText: '이속 +6% · 처치 흡혈 +5% · 잃은 체력 비례 광폭화 (공격력 최대 +45% · 쿨타임 -18%)',
+      traitText: '이속 +6% · 처치 흡혈 +5% · 보스·엘리트·중독 타격 흡혈 · 잃은 체력 비례 광폭화 (공격력 최대 +45% · 쿨타임 -18%)',
       stats: {
         moveSpeedMult: 0.06,
         vampBonusAdd: 0.05,
@@ -568,16 +568,16 @@ window.GAME_DATA = (() => {
       desc: '이동·시간 충전 → 고압 전격 링 + 1.5초 이속 +18% · ⚡ 감전' },
     { id: 'aegis_bash', name: '이지스 배시', icon: '🛡️', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, owner: 'aegis', primaryRole: 'melee', tags: ['melee', 'aoe'],
-      desc: '자동 조준 근접 방패 충격파 · 체력 비례 피해 · 기절 · 3기 타격 시 임시 방벽' },
+      desc: '자동 조준 근접 방패 충격파 · 체력 비례 피해 · 기절 · 3기·보스 타격 시 임시 방벽' },
     { id: 'blood_whip', name: '선혈 사슬', icon: '⛓️', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'melee', tags: ['melee', 'aoe', 'poison'],
       desc: 'HP 2% 소모(20% 안전선) 자동 조준 광역 핏빛 사슬 · 잃은 체력 비례 +50% · ☠️ 맹독' },
     { id: 'blood_scythe', name: '혈광 낫', icon: '🩸', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'melee', tags: ['melee', 'aoe'],
-      desc: '170° 붉은 낫 근접 참격 · 잃은 체력 비례 최대 +45% · 처치 회복' },
+      tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'melee', tags: ['melee', 'aoe', 'volt'],
+      desc: '170° 붉은 낫 근접 참격 · 잃은 체력 비례 최대 +45% · 처치 회복 · ⚡ 감전' },
     { id: 'blood_nova', name: '혈폭 심장', icon: '🫀', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'melee', tags: ['melee', 'aoe'],
-      desc: 'HP 4% 소모(20% 안전선) 주변 핏빛 대폭발 · 잃은 체력 비례 폭딜' },
+      tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'melee', tags: ['melee', 'aoe', 'fire'],
+      desc: 'HP 4% 소모(20% 안전선) 주변 핏빛 화염 대폭발 · 잃은 체력 비례 폭딜 · 🔥 화상' },
 
     // --- 🤖 소환 무기 (7종) ---
     { id: 'drone', name: '보조 드론', icon: '🤖', category: 'summon', slotType: 'weapon', maxLv: 5,
@@ -617,7 +617,7 @@ window.GAME_DATA = (() => {
       desc: '적 사이를 3~5회 고속 도탄하는 네온 원반 · 도탄마다 피해 +8% 증폭' },
     { id: 'lance', name: '크림슨 랜스', icon: '🩸', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'projectile', tags: ['projectile', 'poison'], canPierce: true,
-      desc: 'HP 2.5% 소모 고화력 관통 혈창 · 처치 시 회복 · ☠️ 맹독' },
+      desc: '보스·엘리트 우선 · HP 2.5% 소모 고화력 관통 혈창 · 처치 시 회복 · ☠️ 맹독' },
     { id: 'icicle', name: '아이시클 랜스', icon: '❄️', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, owner: null, primaryRole: 'projectile', tags: ['projectile', 'ice'], canPierce: true,
       desc: '관통 빙창 · ❄️ 냉기 (냉기 적 +35% 추가 피해)' },
@@ -663,8 +663,8 @@ window.GAME_DATA = (() => {
       tier: 0, unlockCost: 0, owner: 'deadeye', primaryRole: 'aoe', tags: ['aoe', 'volt'],
       desc: '보스·고체력 적 머리 위 궤도 이온 포격 · 실드 파괴 +50% · 🎯 표식 · ⚡ 감전' },
     { id: 'blood_spike', name: '선혈 가시', icon: '🩸', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'aoe', tags: ['aoe', 'poison'],
-      desc: '적 발밑 핏빛 가시 1~3곳 분출 · 잃은 체력 비례 최대 +45% · ☠️ 맹독' },
+      tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'aoe', tags: ['aoe', 'fire'],
+      desc: '적 발밑 핏빛 화염 가시 1~3곳 분출 · 잃은 체력 비례 최대 +45% · 🔥 화상' },
 
     // --- 패시브 슬롯 (32종: 파일럿 전용 6종 + 공용 26종) ---
     { id: 'multishot', name: '멀티 샷', icon: '🔱', category: 'utility', slotType: 'passive', maxLv: 3,
@@ -820,7 +820,7 @@ window.GAME_DATA = (() => {
       pair: ['shock', 'mark'],
       formula: '⚡ 감전 + 🎯 표식',
       color: '#f472b6',
-      desc: '표식된 적을 기점으로 주변 4명에게 증폭된 고압 전격과 감전을 연쇄 전이합니다.'
+      desc: '표식된 적을 기점으로 주변 3명에게 고압 전격과 감전을 연쇄 전이합니다.'
     },
     {
       id: 'react_cryoshock',
@@ -987,7 +987,7 @@ window.GAME_DATA = (() => {
     { stage: 20, id: 'overlord', name: 'CRIMSON OVERLORD', r: 34, baseHp: 5200, spd: 82, dmg: 28, color: '#f97316',
       patterns: ['curtain_sweep', 'meteor_cross', 'summon'] },
     { stage: 30, id: 'fortress', name: 'AEGIS FORTRESS', r: 36, baseHp: 8600, spd: 70, dmg: 30, color: '#38bdf8',
-      shieldRatio: 0.45, shieldRegenRatio: 0.20, maxShieldRegens: 2, hasSatellites: true, patterns: ['shield_regen', 'shockwave_nova', 'sniper_beam'] },
+      shieldRatio: 0.32, shieldRegenRatio: 0.15, maxShieldRegens: 1, hasSatellites: true, patterns: ['shield_regen', 'shockwave_nova', 'sniper_beam'] },
     { stage: 40, id: 'stalker', name: 'PHANTOM STALKER', r: 28, baseHp: 12400, spd: 108, dmg: 32, color: '#a855f7',
       patterns: ['blink', 'cross_sniper', 'decoy', 'twin_dash'] },
     { stage: 50, id: 'architect', name: 'VOID ARCHITECT', r: 34, baseHp: 17200, spd: 88, dmg: 35, color: '#e879f9',

@@ -74,6 +74,7 @@
     if ((p._lanceKillHealCd || 0) > 0) p._lanceKillHealCd = Math.max(0, p._lanceKillHealCd - dt);
     if ((p._vampHealCd || 0) > 0) p._vampHealCd = Math.max(0, p._vampHealCd - dt);
     if ((p._meleeBossHealCd || 0) > 0) p._meleeBossHealCd = Math.max(0, p._meleeBossHealCd - dt);
+    if ((p._crimsonHitHealCd || 0) > 0) p._crimsonHitHealCd = Math.max(0, p._crimsonHitHealCd - dt);
     if ((p._meleeKillHealCd || 0) > 0) p._meleeKillHealCd = Math.max(0, p._meleeKillHealCd - dt);
     if ((p._titanHealCd || 0) > 0) p._titanHealCd = Math.max(0, p._titanHealCd - dt);
     if ((p._deadeyeCdrCd || 0) > 0) p._deadeyeCdrCd = Math.max(0, p._deadeyeCdrCd - dt);
@@ -345,6 +346,9 @@
                     source: 'evo_crimson_stalker', color: '#ff2a85', knockback: 18,
                     forceStatus: 'poison', statusDur: 4.5, statusExtra: { dps: rv.poisonDps }
                   });
+                  if (!e.dead) {
+                    applyStatus(state, e, 'burn', 3.8, { dps: rv.poisonDps });
+                  }
                 }
               });
             }
@@ -506,7 +510,9 @@
 
       d.fireCd -= dt;
       if (d.fireCd <= 0) {
-        const target = findNearestEnemy(state, d.x, d.y, isSwarm ? 470 : (isGuardian ? 340 : 380));
+        const droneRange = isSwarm ? 470 : (isGuardian ? 340 : 380);
+        const pri = !isGuardian ? findPriorityTarget(state, d.x, d.y, droneRange) : null;
+        const target = (pri && pri.isBoss) ? pri : findNearestEnemy(state, d.x, d.y, droneRange);
         if (target) {
           d.fireCd = (isSwarm ? 0.30 : (isGuardian ? 0.36 : Math.max(0.36, 0.84 - droneLv * 0.08))) * cdr * sumCd;
           d.shotCount = (d.shotCount || 0) + 1;
@@ -903,7 +909,8 @@
 
       tr.fireCd -= dt;
       if (tr.fireCd <= 0) {
-        const target = findNearestEnemy(state, tr.x, tr.y, tr.range);
+        const pri = !tr.isTacticalBeacon ? findPriorityTarget(state, tr.x, tr.y, tr.range) : null;
+        const target = (pri && pri.isBoss) ? pri : findNearestEnemy(state, tr.x, tr.y, tr.range);
         if (target) {
           tr.fireCd = tr.fireRate * cdr * evoCdr * (state.stats.summonCdMult || 1);
           const baseA = Math.atan2(target.y - tr.y, target.x - tr.x);
@@ -1164,7 +1171,10 @@
                 source: 'evo_hemorrhage_domain', color: '#fb7185', knockback: 16,
                 forceStatus: 'poison', statusDur: 4.5, statusExtra: { dps: z.burnDps || 18 * state.stats.dmgMult }
               });
-              if (!e.dead) applyStatus(state, e, 'poison', 4.5, { dps: z.burnDps || 18 * state.stats.dmgMult });
+              if (!e.dead) {
+                applyStatus(state, e, 'poison', 4.5, { dps: z.burnDps || 18 * state.stats.dmgMult });
+                applyStatus(state, e, 'burn', 3.8, { dps: z.burnDps || 18 * state.stats.dmgMult });
+              }
             }
           });
         }
@@ -1256,6 +1266,9 @@
               forceStatus: isFire ? 'burn' : 'poison',
               statusExtra: { dps: burnDps }
             });
+            if (isBloodPool && !e.dead) {
+              applyStatus(state, e, 'burn', 3.2, { dps: burnDps });
+            }
             if (z.type === 'hellfire' && !e.dead) {
               applyStatus(state, e, 'poison', 4.0, { dps: 10 * state.stats.dmgMult });
             }
@@ -1528,6 +1541,9 @@
               const died = damageEnemy(state, e, scyDmg, {
                 source: b.source, color: canExec ? '#ff2a85' : b.color, skipDmgMult: canExec, noCrit: canExec, isExecute: canExec
               });
+              if (!e.dead) {
+                applyStatus(state, e, 'shock', 3.2, { dmg: 22 * state.stats.dmgMult });
+              }
               if (canExec && died) {
                 addFloatText(state, e.x, e.y - 24, 'EXECUTE!', '#ff2a85', 14, true);
               }
@@ -1552,6 +1568,9 @@
             damageEnemy(state, e, b.dmg, {
               source: b.source, color: b.color, knockback: 10
             });
+            if (!e.dead) {
+              applyStatus(state, e, 'shock', 3.2, { dmg: 22 * state.stats.dmgMult });
+            }
             if ((state.player._scytheHealCd || 0) <= 0 && state.player.hp < state.player.maxHp) {
               state.player._scytheHealCd = 0.45;
               state.player.hp = Math.min(state.player.maxHp, state.player.hp + 1.5);

@@ -102,7 +102,7 @@
     if (!extraFlags.ignoreCap && App.state.enemies.length >= maxCap) return null;
     const def = ENEMIES[typeKey] || ENEMIES.basic;
     const pos = forcePos || pickSpawnPos();
-    const scale = getTimeScaling(App.state.elapsed, App.state.diffId, App.state.stage);
+    const scale = getTimeScaling(App.state.stageElapsed ?? App.state.elapsed, App.state.diffId, App.state.stage);
     const worldMods = App.state.teamWorldMods || App.state.stats;
 
     const hp = Math.round(def.hp * scale.hpMult * worldMods.enemyHpMult * coopSc.enemyHp);
@@ -501,7 +501,7 @@
     const tierSuffix = (!isHidden && loopTier > 1) ? ` Mk.${loopTier}` : '';
     const pos = pickSpawnPos(480, 620, { allowFront: true });
 
-    const scale = getTimeScaling(App.state.elapsed, App.state.diffId, App.state.stage);
+    const scale = getTimeScaling(App.state.stageElapsed ?? App.state.elapsed, App.state.diffId, App.state.stage);
     const coopSc = getCoopScale(App.state);
     const worldMods = App.state.teamWorldMods || App.state.stats;
     // v7.2 밸런스: 엔드리스 70층+ 보스가 순환 첫 보스(센티넬 2,700 × 1.42)로 급락해 60층 최종 보스(21,500)의 1/10이 되던 문제 → 순환 최종 보스 HP 기준 +18%/구간 바닥값 보장
@@ -520,8 +520,9 @@
         : CONFIG.BOSS_TARGET_FIGHT_SEC);
     const dpsHp = Math.round(avgDps * CONFIG.BOSS_DPS_WEIGHT * dpsTargetSec * (App.state.diffId === 'hard' ? 1.25 : 1.0));
     const maxHpCap = Math.round(baseHp * CONFIG.BOSS_HP_CAP_MULT);
-    const finalHp = clamp(Math.max(baseHp, dpsHp), baseHp, maxHpCap);
+    const rawFinalHp = clamp(Math.max(baseHp, dpsHp), baseHp, maxHpCap);
     const initShieldRatio = Array.isArray(def.phaseShieldRatios) ? (def.phaseShieldRatios[0] || 0) : (def.shieldRatio || 0);
+    const finalHp = initShieldRatio > 0 ? Math.round(rawFinalHp / (1 + initShieldRatio * 0.55)) : rawFinalHp;
     const shield = initShieldRatio > 0 ? Math.round(finalHp * initShieldRatio) : 0;
 
     // v6.991 보스 전용 적응형 장갑 & 폭딜 소프트 감쇠 수치
@@ -555,7 +556,7 @@
       maxShieldRegens: def.maxShieldRegens ?? CONFIG.BOSS_SHIELD_REGEN_MAX,
       spd: def.spd * Math.min(1.5, scale.spdMult) * worldMods.enemySpdMult,
       dmg: Math.round(def.dmg * (0.75 + scale.dmgMult * 0.35) * worldMods.enemyDmgMult),
-      xp: isHidden ? 1500 : (240 + idx * 110),
+      xp: isHidden ? 1500 : (340 + idx * 150),
       color: def.color,
       hasSatellites: !!def.hasSatellites,
       satelliteCount: def.satelliteCount || 4,
