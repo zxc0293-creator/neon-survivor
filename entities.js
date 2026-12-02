@@ -87,6 +87,7 @@
     if ((p._scytheHealCd || 0) > 0) p._scytheHealCd = Math.max(0, p._scytheHealCd - dt);
     if ((p._whipHealCd || 0) > 0) p._whipHealCd = Math.max(0, p._whipHealCd - dt);
     if ((p._grazeRicochetCd || 0) > 0) p._grazeRicochetCd = Math.max(0, p._grazeRicochetCd - dt);
+    if ((p._grazeShieldCd || 0) > 0) p._grazeShieldCd = Math.max(0, p._grazeShieldCd - dt);
     if ((p.skillDashTimer || 0) > 0) {
       p.skillDashTimer = Math.max(0, p.skillDashTimer - dt);
       const dashSpd = Math.max(540, (state.stats.moveSpeed || CONFIG.PLAYER_BASE_SPEED) * 2.45);
@@ -1883,8 +1884,15 @@
                 for (const sk of state.activeSkills) {
                   if (sk.cd > 0) sk.cd = Math.max(0, sk.cd - (CONFIG.GRAZE_CD_REDUCE + extraCd));
                 }
-                if ((state.stats.grazeSpeedBonus || 0) > 0 || (state.stats.grazeCdrBonus || 0) > 0) {
-                  p.grazeBoostTimer = 3.0;
+                if ((state.stats.grazeSpeedBonus || 0) > 0 || (state.stats.grazeCdrBonus || 0) > 0 || (state.stats.grazeDmgBonus || 0) > 0) {
+                  p.grazeBoostTimer = Math.max(p.grazeBoostTimer || 0, (state.stats.grazeDmgBonus || 0) > 0 ? 3.5 : 3.0);
+                }
+                // 💨 위상 드라이브(relic_phase_drive): 그레이즈 시 최대 체력 비례 임시 방벽 부여 (1.2초 쿨)
+                if ((state.stats.grazeShieldRatio || 0) > 0 && (p._grazeShieldCd || 0) <= 0) {
+                  p._grazeShieldCd = 1.2;
+                  const gShield = Math.max(4, Math.round((p.maxHp || 100) * state.stats.grazeShieldRatio));
+                  grantTempShield(p, gShield);
+                  addFloatText(state, p.x, p.y - 34, `🛡️+${gShield}`, '#67e8f9', 11);
                 }
                 // 🌵 가시 장갑(thorns) v6.90 개선: 그레이즈 시에도 50% 미니 반사 충격파 발동 (0.85초 쿨)
                 const thLv = state.upgrades.thorns || 0;

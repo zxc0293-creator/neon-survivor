@@ -818,15 +818,15 @@ window.CombatSystem = (() => {
     reactionDmgMult += (tsEf.reactionDmgAdd || 0);
 
     const projDmgMult = 1.0 + (cs.projDmgMult || 0) + (tsEf.projDmgAdd || 0);
-    const projSpeedMult = 1.0 + precLv * 0.10 + (tsEf.projSpeedAdd || 0);
-    const projPierceAdd = tsEf.projPierceAdd || 0;
+    let projSpeedMult = 1.0 + precLv * 0.10 + (tsEf.projSpeedAdd || 0);
+    let projPierceAdd = tsEf.projPierceAdd || 0;
     const meleeDmgMult = 1.0 + (cs.meleeDmgMult || 0) + meleeLv * 0.12 + (tsEf.meleeDmgAdd || 0);
     const meleeAreaMult = 1.0 + (cs.meleeAreaMult || 0) + meleeLv * 0.05;
     const meleeKnockMult = 1.0 + meleeLv * 0.05 + (tsEf.meleeKnockAdd || 0);
     const meleeLeech = cs.meleeLeech || 0;
     const summonDmgMult = 1.0 + (cs.summonDmgMult || 0) + sumOverLv * 0.10 + (tsEf.summonDmgAdd || 0);
-    const summonCountAdd = Math.ceil(sumOverLv / 2);
-    const summonCdMult = Math.max(0.55, 1 / (1 + sumOverLv * 0.08 + (tsEf.summonRateAdd || 0)));
+    let summonCountAdd = Math.ceil(sumOverLv / 2);
+    let summonCdMult = Math.max(0.55, 1 / (1 + sumOverLv * 0.08 + (tsEf.summonRateAdd || 0)));
     const burnDmgMult = 1.0 + (tsEf.burnDmgAdd || 0);
     const burnDurMult = 1.0 + (tsEf.burnDurAdd || 0);
     const slowBonusAdd = tsEf.slowBonusAdd || 0;
@@ -841,9 +841,12 @@ window.CombatSystem = (() => {
 
     const frenzyDmgMax = frenzyLv * 0.12;
     const frenzyCritMax = frenzyLv * 0.03;
-    const grazeRadiusMult = 1.0 + evadeLv * 0.16;
+    let grazeRadiusMult = 1.0 + evadeLv * 0.16;
     const grazeSpeedBonus = evadeLv * 0.08;
-    const grazeCdrBonus = evadeLv * 0.05;
+    let grazeCdrBonus = evadeLv * 0.05;
+    let grazeDmgBonus = 0;
+    let grazeShieldRatio = 0;
+    let lowHpDr = 0;
     const executeDmgBonus = execLv * 0.14;
     const executeThreshold = execLv > 0 ? (0.11 + execLv * 0.01) : 0; // Lv.1~5: 12% ~ 16%
     const executeCdRefund = execLv * 0.08;
@@ -862,12 +865,21 @@ window.CombatSystem = (() => {
     let spawnMult = diff.spawnMult;
     let maxHpMult = 1.0;
 
-    // 보스/제단 유물 12종 효과 (진화 증폭기: 진화 무기 피해 +25% · 쿨타임 -10%)
-    if (rlv('relic_wpn_slot') > 0) {
-      weaponSlots += rlv('relic_wpn_slot');
+    // 보스/제단 유물 12종 효과 (기본 6/6 슬롯화 · 빌드 지향 유물 개편)
+    if (rlv('relic_tactical_matrix') > 0) {
+      const rm = rlv('relic_tactical_matrix');
+      projPierceAdd += rm;
+      projSpeedMult += rm * 0.20;
+      summonCountAdd += rm;
+      summonCdMult = Math.max(0.45, summonCdMult / (1 + rm * 0.15));
     }
-    if (rlv('relic_pas_slot') > 0) {
-      passiveSlots += rlv('relic_pas_slot');
+    if (rlv('relic_phase_drive') > 0) {
+      const rp = rlv('relic_phase_drive');
+      moveSpeedMult += rp * 0.18;
+      grazeRadiusMult += rp * 0.45;
+      grazeCdrBonus += rp * 0.10;
+      grazeDmgBonus += rp * 0.22;
+      grazeShieldRatio += rp * 0.06;
     }
     if (rlv('relic_boss_slayer') > 0) {
       bossDmgMult += rlv('relic_boss_slayer') * 0.38;
@@ -878,16 +890,27 @@ window.CombatSystem = (() => {
       evoCdrMult = Math.max(0.70, 1 - 0.10 * rlv('relic_evo_catalyst'));
     }
     if (rlv('relic_vamp_heart') > 0) {
-      maxHp += rlv('relic_vamp_heart') * 8;
-      vampBonus += rlv('relic_vamp_heart') * 0.06;
+      const rv = rlv('relic_vamp_heart');
+      maxHp += rv * 25;
+      vampBonus += rv * 0.06;
+      lowHpDr += rv * 0.12;
+    }
+    if (rlv('relic_reroll') > 0) {
+      const rr = rlv('relic_reroll');
+      xpMult += rr * 0.18;
+      luck += rr * 0.35;
+      critChance += rr * 0.08;
     }
     if (rlv('relic_overdrive') > 0) {
       areaMult += rlv('relic_overdrive') * 0.26;
       reactionDmgMult += rlv('relic_overdrive') * 0.32;
     }
     if (rlv('relic_overclock') > 0) {
-      skillCdMult -= rlv('relic_overclock') * 0.24;
-      feverGainMult += rlv('relic_overclock') * 0.45;
+      const ro = rlv('relic_overclock');
+      skillCdMult -= ro * 0.24;
+      skillPowerMult += ro * 0.25;
+      feverGainMult += ro * 0.45;
+      feverDuration += ro * 1.0;
     }
     if (rlv('relic_chrono_edge') > 0) {
       cdrAdd += rlv('relic_chrono_edge') * 0.14;
@@ -978,6 +1001,9 @@ window.CombatSystem = (() => {
       grazeRadiusMult,
       grazeSpeedBonus,
       grazeCdrBonus,
+      grazeDmgBonus,
+      grazeShieldRatio,
+      lowHpDr,
       executeDmgBonus,
       executeThreshold,
       executeCdRefund,

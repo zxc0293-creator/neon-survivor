@@ -28,8 +28,8 @@ window.GAME_DATA = (() => {
     DPS_WINDOW_SEC: 12,
     GLOBAL_DMG_MULT: 1.00,      // v6.81 노-메타 표준 전역 피해 기준치 (1.00)
 
-    WEAPON_SLOTS_BASE: 5,
-    PASSIVE_SLOTS_BASE: 5,
+    WEAPON_SLOTS_BASE: 6,
+    PASSIVE_SLOTS_BASE: 6,
     ACTIVE_SKILL_SLOTS: 1,
     BASE_REROLLS: 5,
     BASE_BANISHES: 5,
@@ -894,10 +894,10 @@ window.GAME_DATA = (() => {
   ];
 
   const RELICS = [
-    { id: 'relic_wpn_slot', name: '무기 확장 모듈', icon: '⚔️', maxStack: 1,
-      desc: '무기 슬롯 +1 확장 (5→6)' },
-    { id: 'relic_pas_slot', name: '패시브 확장 모듈', icon: '🧩', maxStack: 1,
-      desc: '패시브 슬롯 +1 확장 (5→6)' },
+    { id: 'relic_tactical_matrix', name: '전술 매트릭스', icon: '🛰️', maxStack: 1,
+      desc: '투사체 관통 +1 · 투사체 속도 +20% · 소환 개체수 +1 · 소환 공속 +15%' },
+    { id: 'relic_phase_drive', name: '위상 드라이브', icon: '💨', maxStack: 1,
+      desc: '이동 속도 +18% · 그레이즈 범위 +45% · 그레이즈 시 3.5초간 공격력 +22% & 쿨타임 -10% + 임시 방벽' },
     { id: 'relic_evo_catalyst', name: '진화 증폭기', icon: '✨', maxStack: 1,
       desc: '진화 무기 피해 +25% · 진화 무기 쿨타임 -10%' },
     { id: 'relic_boss_slayer', name: '거신 학살자', icon: '👑', maxStack: 1,
@@ -905,11 +905,11 @@ window.GAME_DATA = (() => {
     { id: 'relic_overdrive', name: '네온 오버드라이브', icon: '🌟', maxStack: 1,
       desc: '공격 범위 +26% · 원소 반응 피해 +32%' },
     { id: 'relic_vamp_heart', name: '진홍 심장', icon: '❤️‍🔥', maxStack: 1,
-      desc: '최대 체력 +8 (즉시 회복) · 처치 흡혈 +6%' },
+      desc: '최대 체력 +25 (즉시 회복) · 처치 흡혈 +6% · HP 50% 이하 시 받는 피해 -12%' },
     { id: 'relic_reroll', name: '운명의 주사위', icon: '🎲', maxStack: 1,
-      desc: '리롤 +5 · 제외 +3 즉시 충전' },
+      desc: '리롤 +4 · 제외 +2 즉시 충전 · 경험치 +18% · 행운 +35% · 치명타 +8%' },
     { id: 'relic_overclock', name: '오버클럭 코어', icon: '⚡', maxStack: 1,
-      desc: '액티브 쿨감 -24% · 피버 충전 +45%' },
+      desc: '액티브 쿨감 -24% · 스킬 위력 +25% · 피버 충전 +45% · 피버 지속 +1.0초' },
     { id: 'relic_resonance', name: '공명 매트릭스', icon: '🧬', maxStack: 1,
       desc: '최다 보유 무기 태그 1개당 해당 태그 피해 +8%' },
     { id: 'relic_chrono_edge', name: '크로노 엣지', icon: '⏱️', maxStack: 1,

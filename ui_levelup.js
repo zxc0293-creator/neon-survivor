@@ -762,8 +762,8 @@
       } else {
         App.state.relics[r.id] = (App.state.relics[r.id] || 0) + 1;
         if (r.id === 'relic_reroll') {
-          App.state.rerolls += 5;
-          App.state.banishes += 3;
+          App.state.rerolls += 4;
+          App.state.banishes += 2;
         }
         if (r.id === 'relic_aegis_core') {
           pl.revives = (pl.revives || 0) + 1;
@@ -1296,8 +1296,8 @@
     } else {
       App.state.relics[r.id] = (App.state.relics[r.id] || 0) + 1;
       if (r.id === 'relic_reroll') {
-        App.state.rerolls += 5;
-        App.state.banishes += 3;
+        App.state.rerolls += 4;
+        App.state.banishes += 2;
       }
       if (r.id === 'relic_aegis_core') {
         if (App.state.player) {

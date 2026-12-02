@@ -443,6 +443,10 @@
     if ((state.player.xpOverchargeTimer || 0) > 0 && (stats.xpOverchargeDmg || 0) > 0) {
       dmg *= (1 + stats.xpOverchargeDmg);
     }
+    // 💨 위상 드라이브(relic_phase_drive): 그레이즈 후 3.5초간 공격력 증가
+    if ((state.player.grazeBoostTimer || 0) > 0 && (stats.grazeDmgBonus || 0) > 0) {
+      dmg *= (1 + stats.grazeDmgBonus);
+    }
     // 💀 처형 모듈(execute_module): 체력 35% 이하 적에게 추가 피해
     if ((stats.executeDmgBonus || 0) > 0 && enemy.hp <= (enemy.maxHp || 1) * 0.35) {
       dmg *= (1 + stats.executeDmgBonus);
@@ -1231,8 +1235,9 @@
     const localCtx = isLocalContext(state);
     const bashGuardDr = (p.bashGuardTimer || 0) > 0 ? 0.10 : 0;
     const beaconDr = (p.tacticalBeaconTimer || 0) > 0 ? 0.20 : 0;
+    const vampLowHpDr = ((state.stats.lowHpDr || 0) > 0 && p.hp <= (p.maxHp || 100) * 0.50) ? state.stats.lowHpDr : 0;
     const behemothShare = (state.evolutions && state.evolutions.evo_blood_behemoth && state.bats && state.bats.length > 0) ? 0.25 : 0;
-    const totalDr = Math.min(0.65, (state.stats.armorDr || 0) + bashGuardDr + beaconDr);
+    const totalDr = Math.min(0.65, (state.stats.armorDr || 0) + bashGuardDr + beaconDr + vampLowHpDr);
     let dmg = Math.max(1, Math.round(rawDmg * (1 - totalDr) * (1 - behemothShare)));
     // 임시 방벽(스칼렛 드레인 오버실드 / 가디언 드론 방벽) 선흡수
     if ((p.tempShield || 0) > 0) {
