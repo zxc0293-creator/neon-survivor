@@ -499,23 +499,23 @@
       id: 'evo_crimson_eclipse', weapon: 'blood_scythe', branch: 'A', weaponReq: 5,
       name: '크림슨 이클립스', icon: '🌑', roleTag: '근접 광역',
       compare: '근접 광역 vs 투척·처형',
-      summary: '360° 혈월 이중 참격 + 4방향 흡혈 검기 · 잃은 체력 +75% · ⚡ 감전',
-      desc: '360° 혈월 이중 낫 참격과 4방향 흡혈 검기를 날리며 잃은 체력 비례 최대 +75% 폭딜과 ⚡ 감전을 가합니다.'
+      summary: '360° 혈월 이중 참격 + 4방향 흡혈 검기 · 잃은 체력 +75%',
+      desc: '360° 혈월 이중 낫 참격과 4방향 흡혈 검기를 날리며 잃은 체력 비례 최대 +75% 폭딜을 가합니다.'
     },
     {
       id: 'evo_soul_harvester', weapon: 'blood_scythe', branch: 'B', weaponReq: 5,
       name: '소울 하베스터', icon: '🪓', roleTag: '투척·처형',
       compare: '근접 광역 vs 투척·처형',
-      summary: '거대 낫 투척·회전 복귀 · HP 20% 이하 즉결 처형(보스 +45%) · ⚡ 감전',
-      desc: '거대 낫을 전방에 투척해 회전 복귀시키며 HP 20% 이하 일반 적(엘리트 10%) 즉결 처형 · 보스 +45% 피해 · ⚡ 감전 + 회복.'
+      summary: '거대 낫 투척·회전 복귀 · HP 20% 이하 즉결 처형(보스 +45%)',
+      desc: '거대 낫을 전방에 투척해 회전 복귀시키며 HP 20% 이하 일반 적(엘리트 10%) 즉결 처형 · 보스 +45% 피해 + 회복.'
     },
 
     {
       id: 'evo_vampire_swarm', weapon: 'crimson_bat', branch: 'A', weaponReq: 5,
       name: '뱀파이어 로드 편대', icon: '🧛', roleTag: '물량 흡혈',
       compare: '물량 흡혈 vs 탱커 소환',
-      summary: '정예 흡혈 박쥐 6기 · 관통 물어뜯기 · 맹독 2중첩 · 흡혈',
-      desc: '정예 흡혈 박쥐 6기 편대가 적을 관통 물어뜯으며 ☠️ 맹독 2중첩과 상시 흡혈을 제공합니다.'
+      summary: '정예 흡혈 박쥐 6기 · 관통 물어뜯기 · 저체력 적 +35% · 상시 흡혈',
+      desc: '정예 흡혈 박쥐 6기 편대가 적을 관통 물어뜯으며 저체력 적에게 +35% 추가 피해와 상시 흡혈을 제공합니다.'
     },
     {
       id: 'evo_blood_behemoth', weapon: 'crimson_bat', branch: 'B', weaponReq: 5,
@@ -551,8 +551,8 @@
       id: 'evo_blood_aura', weapon: 'blood_nova', branch: 'B', weaponReq: 5,
       name: '혈류 공명 오라', icon: '🩸', roleTag: '지속 오라',
       compare: '자해 폭파 vs 지속 오라',
-      summary: 'HP 소모 삭제 · 상시 핏빛 오라(🔥 화상+흡혈) · 저체력 공·이속 +25%',
-      desc: 'HP 소모 삭제 · 상시 핏빛 오라로 주변 적에게 지속 화염 피해(🔥 화상)와 흡혈을 가하며, 잃은 체력 비례 공속·이속 최대 +25%!'
+      summary: 'HP 소모 삭제 · 상시 핏빛 오라(지속 피해+흡혈) · 저체력 공·이속 +25%',
+      desc: 'HP 소모 삭제 · 상시 핏빛 오라로 주변 적에게 지속 피해와 흡혈을 가하며, 잃은 체력 비례 공속·이속 최대 +25%!'
     },
 
     {
@@ -566,8 +566,8 @@
       id: 'evo_crimson_stalker', weapon: 'blood_spike', branch: 'B', weaponReq: 5,
       name: '피의 추적 가시', icon: '🥀', roleTag: '추적 극딜',
       compare: '지역 장악 vs 추적 극딜',
-      summary: '맹독·고체력 적 3초 추적 대형 혈창 5연속 분출 · 🔥 화상 · ☠️ 맹독',
-      desc: '맹독·고체력 적을 3초간 추적하며 발밑에 대형 혈창을 5연속 분출(🔥 화상·☠️ 맹독)하고, 처치 시 잔여 횟수가 인접 적으로 전이!'
+      summary: '고체력·우선 적 3초 추적 대형 혈창 5연속 분출 · 처치 시 인접 전이',
+      desc: '고체력 적을 3초간 추적하며 발밑에 대형 혈창을 5연속 분출하고, 처치 시 잔여 횟수가 인접 적으로 전이됩니다!'
     }
   ];
 

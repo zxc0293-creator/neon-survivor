@@ -20,7 +20,7 @@
   const triggerBossPhaseTransition = (...args) => C.triggerBossPhaseTransition(...args);
 
   // =========================================================
-  // 2. 상태이상 6종 & 원소 연쇄 반응 8종
+  // 2. 상태이상 6종 & 원소 연쇄 반응 9종
   // =========================================================
   function triggerElementalReaction(state, enemy, reactId, chainDepth = 0, opts = {}) {
     if (!enemy || enemy.dead) return;
@@ -275,6 +275,7 @@
 
   function applyStatus(state, enemy, type, duration, extra = {}, chainDepth = 0) {
     if (!enemy || enemy.dead) return;
+    if (extra && extra.source && ELEMENTAL_STATUS_SET.has(type) && !canSourceApplyElemental(extra.source)) return;
     if (!enemy.status) enemy.status = {};
 
     // 실드 보유 적은 기절 면역
@@ -348,7 +349,7 @@
       enemy.status.slowMult = Math.max(minFloor, Math.min(enemy.status.slowMult || 1, rawMult - slowBonus));
     }
 
-    // 원소 연쇄 반응 8종 체크 (최대 연쇄 깊이 2로 무한 루프 방지)
+    // 원소 연쇄 반응 9종 체크 (최대 연쇄 깊이 2로 무한 루프 방지)
     if (!state || chainDepth > 2) return;
     const s = enemy.status;
     const hasBurn = !!(s.burn && s.burn.time > 0);
@@ -399,11 +400,32 @@
   }
 
   const ELEMENTAL_STATUS_SET = new Set(['burn', 'slow', 'shock', 'poison']);
+  // v7.21 이원화 원소 정책(A안): Lv.1~4 기본 무기는 원소 부여 금지, 핵심 원소 컨셉 Lv.5 진화만 예외 허용
+  const ELEMENTAL_EVO_WHITELIST = new Set([
+    // 🔥 화염 핵심 진화
+    'evo_inferno_breath', 'evo_flashover', 'evo_ignis_nova', 'evo_meteor_hell', 'evo_solar_flare_orb',
+    'evo_ignition_trail', 'evo_phoenix_wake', 'evo_solar_javelin', 'evo_crimson_cataclysm', 'evo_hellfire',
+    // ⚡ 전격 핵심 진화
+    'evo_tesla_tempest', 'evo_storm_cloud', 'evo_mjolnir', 'evo_chain_overdrive',
+    'evo_fortress', 'evo_thunder_anvil',
+    // ❄️ 냉기 핵심 진화
+    'evo_absolute_zero', 'evo_permafrost_field', 'evo_glacier_barrage',
+    'evo_frost_monolith', 'evo_blizzard_wisp', 'evo_aurora_wisp',
+    // ☠️ 맹독 핵심 진화
+    'evo_blight_cloud', 'evo_venom_hive', 'evo_crimson_chains', 'evo_hemorrhage_domain'
+  ]);
+
   function isWeaponOrEvoSource(srcId) {
     if (!srcId) return false;
     if (EVO_MAP[srcId]) return true;
     const u = UPGRADE_MAP[srcId];
     return !!(u && u.slotType === 'weapon');
+  }
+
+  function canSourceApplyElemental(srcId) {
+    if (!srcId) return true;
+    if (!isWeaponOrEvoSource(srcId)) return true; // 원소 코어, 각성, 액티브 스킬, 반응, 바이옴 기믹 허용
+    return ELEMENTAL_EVO_WHITELIST.has(srcId);
   }
 
   function tryApplyCoreStatuses(state, enemy) {
@@ -585,7 +607,7 @@
           if (isCrit && (stats.critMark || 0) > 0 && !enemy.dead) {
             applyStatus(state, enemy, 'mark', 3.0, { bonus: 0.30 });
           }
-          if (opts.forceStatus && opts.forceStatus !== 'stun' && !(ELEMENTAL_STATUS_SET.has(opts.forceStatus) && isWeaponOrEvoSource(opts.source))) {
+          if (opts.forceStatus && opts.forceStatus !== 'stun' && (!ELEMENTAL_STATUS_SET.has(opts.forceStatus) || canSourceApplyElemental(opts.source))) {
             applyStatus(state, enemy, opts.forceStatus, opts.statusDur, opts.statusExtra);
           }
         }
@@ -647,7 +669,7 @@
       }
     }
 
-    if (opts.forceStatus && !(ELEMENTAL_STATUS_SET.has(opts.forceStatus) && isWeaponOrEvoSource(opts.source))) {
+    if (opts.forceStatus && (!ELEMENTAL_STATUS_SET.has(opts.forceStatus) || canSourceApplyElemental(opts.source))) {
       applyStatus(state, enemy, opts.forceStatus, opts.statusDur, opts.statusExtra);
     }
 
@@ -1425,6 +1447,7 @@
     if (p.hp <= 0) {
       if ((p.revives || 0) > 0) {
         p.revives--;
+        p.revivesUsed = (p.revivesUsed || 0) + 1;
         p.hp = Math.round(p.maxHp * 0.50);
         p.invuln = 2.6;
         if (localCtx) {

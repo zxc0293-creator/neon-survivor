@@ -348,7 +348,7 @@
                     forceStatus: 'poison', statusDur: 4.5, statusExtra: { dps: rv.poisonDps }
                   });
                   if (!e.dead) {
-                    applyStatus(state, e, 'burn', 3.8, { dps: rv.poisonDps });
+                    applyStatus(state, e, 'burn', 3.8, { source: 'evo_crimson_stalker', dps: rv.poisonDps });
                   }
                 }
               });
@@ -710,15 +710,16 @@
             bitCount++;
             let bDmg = isBehemoth ? 88 : (isVampSwarm ? 30 : (17 + batLv * 7)); // v7.2: 뱀파이어 편대 물기 피해 42 -> 30
             if ((isVampSwarm || isBehemoth) && hitEnemy.hp <= (hitEnemy.maxHp || 1) * 0.40) bDmg *= 1.35;
+            const batSrc = isBehemoth ? 'evo_blood_behemoth' : (isVampSwarm ? 'evo_vampire_swarm' : 'crimson_bat');
             damageEnemy(state, hitEnemy, bDmg, {
-              source: isBehemoth ? 'evo_blood_behemoth' : (isVampSwarm ? 'evo_vampire_swarm' : 'crimson_bat'),
+              source: batSrc,
               color: (isBehemoth || isVampSwarm) ? '#ff2a85' : '#fb7185',
               knockback: isBehemoth ? 24 : 0
             });
             if (!hitEnemy.dead) {
-              applyStatus(state, hitEnemy, 'poison', 4.5, { dps: ((isBehemoth || isVampSwarm) ? 18 : 10) * state.stats.dmgMult });
+              applyStatus(state, hitEnemy, 'poison', 4.5, { source: batSrc, dps: ((isBehemoth || isVampSwarm) ? 18 : 10) * state.stats.dmgMult });
               if (isVampSwarm || isBehemoth) {
-                applyStatus(state, hitEnemy, 'poison', 4.5, { dps: 18 * state.stats.dmgMult }, 1);
+                applyStatus(state, hitEnemy, 'poison', 4.5, { source: batSrc, dps: 18 * state.stats.dmgMult }, 1);
               }
             }
           });
@@ -841,7 +842,7 @@
           for (const py of state.pylons) {
             forEachEnemyNear(state, py.x, py.y, slowR, (e) => {
               if (!e.isBoss && distSq(py.x, py.y, e.x, e.y) <= slowR2) {
-                applyStatus(state, e, 'slow', 0.65, { slowMult: 0.62 });
+                applyStatus(state, e, 'slow', 0.65, { source: 'evo_fortress', slowMult: 0.62 });
               }
             });
           }
@@ -1173,8 +1174,8 @@
                 forceStatus: 'poison', statusDur: 4.5, statusExtra: { dps: z.burnDps || 18 * state.stats.dmgMult }
               });
               if (!e.dead) {
-                applyStatus(state, e, 'poison', 4.5, { dps: z.burnDps || 18 * state.stats.dmgMult });
-                applyStatus(state, e, 'burn', 3.8, { dps: z.burnDps || 18 * state.stats.dmgMult });
+                applyStatus(state, e, 'poison', 4.5, { source: 'evo_hemorrhage_domain', dps: z.burnDps || 18 * state.stats.dmgMult });
+                applyStatus(state, e, 'burn', 3.8, { source: 'evo_hemorrhage_domain', dps: z.burnDps || 18 * state.stats.dmgMult });
               }
             }
           });
@@ -1232,7 +1233,7 @@
                 source: 'evo_thunder_anvil', color: '#fde047',
                 forceStatus: 'shock', statusExtra: { dmg: 22 * state.stats.dmgMult }
               });
-              if (!e.dead) applyStatus(state, e, 'slow', 1.2, { slowMult: 0.55 });
+              if (!e.dead) applyStatus(state, e, 'slow', 1.2, { source: 'evo_thunder_anvil', slowMult: 0.55 });
               return;
             }
             if (z.type === 'permafrost') {
@@ -1268,10 +1269,10 @@
               statusExtra: { dps: burnDps }
             });
             if (isBloodPool && !e.dead) {
-              applyStatus(state, e, 'burn', 3.2, { dps: burnDps });
+              applyStatus(state, e, 'burn', 3.2, { source: z.source, dps: burnDps });
             }
             if (z.type === 'hellfire' && !e.dead) {
-              applyStatus(state, e, 'poison', 4.0, { dps: 10 * state.stats.dmgMult });
+              applyStatus(state, e, 'poison', 4.0, { source: z.source, dps: 10 * state.stats.dmgMult });
             }
             if (z.type === 'napalm' && !e.dead) {
               e.napalmSlow = 0.65;
@@ -1543,7 +1544,7 @@
                 source: b.source, color: canExec ? '#ff2a85' : b.color, skipDmgMult: canExec, noCrit: canExec, isExecute: canExec
               });
               if (!e.dead) {
-                applyStatus(state, e, 'shock', 3.2, { dmg: 22 * state.stats.dmgMult });
+                applyStatus(state, e, 'shock', 3.2, { source: b.source, dmg: 22 * state.stats.dmgMult });
               }
               if (canExec && died) {
                 addFloatText(state, e.x, e.y - 24, 'EXECUTE!', '#ff2a85', 14, true);
@@ -1570,7 +1571,7 @@
               source: b.source, color: b.color, knockback: 10
             });
             if (!e.dead) {
-              applyStatus(state, e, 'shock', 3.2, { dmg: 22 * state.stats.dmgMult });
+              applyStatus(state, e, 'shock', 3.2, { source: b.source, dmg: 22 * state.stats.dmgMult });
             }
             if ((state.player._scytheHealCd || 0) <= 0 && state.player.hp < state.player.maxHp) {
               state.player._scytheHealCd = 0.45;
@@ -1759,7 +1760,7 @@
                 applyStatus(state, e, 'poison', 5.0, { dps: 13 * stScale * state.stats.dmgMult }, ps);
               }
             } else if (b.kind === 'lance') {
-              if (!e.dead) applyStatus(state, e, 'poison', 4.5, { dps: (b.isEvo ? 18 : 11) * state.stats.dmgMult });
+              if (!e.dead) applyStatus(state, e, 'poison', 4.5, { source: b.source, dps: (b.isEvo ? 18 : 11) * state.stats.dmgMult });
               // 스칼렛 드레인(B): 타격 흡혈 + 초과 회복 시 임시 혈액 방벽 전환
               if (b.isScarletDrain && (state.player._scarletDrainCd || 0) <= 0) {
                 state.player._scarletDrainCd = 0.25;
@@ -1773,7 +1774,7 @@
                 }
               }
             } else if (b.kind === 'solar_javelin') {
-              if (!e.dead) applyStatus(state, e, 'burn', 3.5, { dps: 28 * state.stats.dmgMult });
+              if (!e.dead) applyStatus(state, e, 'burn', 3.5, { source: b.source, dps: 28 * state.stats.dmgMult });
               b.pierceCount = (b.pierceCount || 0) + 1;
               b.dmg = Math.min(900, Math.round(b.dmg * 1.15));
               b.r = Math.min(34, b.r * 1.15);
@@ -1855,9 +1856,9 @@
             if (ga.factor < bSlow) bSlow = ga.factor;
           }
         }
-        // 🧊 빙하 장막(aw_slow_glacier): 냉기 각성 시 적 탄환 속도 추가 감속 (-25%)
-        if (state.evolutions && state.evolutions.aw_slow_glacier) {
-          bSlow *= 0.75;
+        // 🧊 빙하 장막(aw_slow_glacier): v7.21 냉기에 걸린 적이 발사한 탄환만 속도 감속 (-30%)
+        if (eb.fromSlowed && state.evolutions && state.evolutions.aw_slow_glacier) {
+          bSlow *= 0.70;
         }
         eb.x += eb.vx * dt * bSlow;
         eb.y += eb.vy * dt * bSlow;

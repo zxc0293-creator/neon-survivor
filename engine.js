@@ -7,10 +7,11 @@
 (() => {
   const {
     CONFIG, DIFFICULTIES, getTimeScaling, getXpForNextLevel,
-    CHARACTERS, CHAR_MAP, SKINS, SKIN_MAP, ACTIVE_SKILLS, SKILL_MAP,
+    CHARACTERS, CHAR_MAP, PILOT_CHALLENGES, SKINS, SKIN_MAP, ACTIVE_SKILLS, SKILL_MAP,
     getBiomeForStage, CATEGORY_META, TAG_META,
     UPGRADES, UPGRADE_MAP, REACTIONS,
     EVOLUTIONS, EVO_MAP, WEAPON_EVO_BRANCHES, TAG_SET_BONUSES,
+    ELEMENT_AWAKENINGS, ELEMENT_AWAKENING_MAP,
     getWeaponEvoBranches, getActiveWeaponEvo, hasWeaponEvolved,
     CURSES, CURSE_MAP,
     RELICS, RELIC_MAP, GOLDEN_SUPPLY_RELIC,
@@ -117,6 +118,7 @@
     skillDetailCard: document.getElementById('skillDetailCard'),
     btnDiffNormal: document.getElementById('btnDiffNormal'),
     btnDiffHard: document.getElementById('btnDiffHard'),
+    btnFreeWeaponPool: document.getElementById('btnFreeWeaponPool'),
     charGrid: document.getElementById('charGrid'),
     skinGrid: document.getElementById('skinGrid'),
     selectedSkinPill: document.getElementById('selectedSkinPill'),
@@ -188,6 +190,7 @@
     levelupSub: document.getElementById('levelupSub'),
     levelupSlotInfo: document.getElementById('levelupSlotInfo'),
     levelupEquippedBar: document.getElementById('levelupEquippedBar'),
+    levelupEquippedDetail: document.getElementById('levelupEquippedDetail'),
     coopLevelupStatus: document.getElementById('coopLevelupStatus'),
     cardContainer: document.getElementById('cardContainer'),
     btnReroll: document.getElementById('btnReroll'),
@@ -242,6 +245,7 @@
     victorySub: document.getElementById('victorySub'),
     victoryUnlockNote: document.getElementById('victoryUnlockNote'),
     victoryScoreBox: document.getElementById('victoryScoreBox'),
+    victorySynergyTip: document.getElementById('victorySynergyTip'),
     victoryStats: document.getElementById('victoryStats'),
     victoryCoopMvp: document.getElementById('victoryCoopMvp'),
     victoryCoopMvpList: document.getElementById('victoryCoopMvpList'),
@@ -253,6 +257,7 @@
 
     gameoverOverlay: document.getElementById('gameoverOverlay'),
     gameoverScoreBox: document.getElementById('gameoverScoreBox'),
+    gameoverSynergyTip: document.getElementById('gameoverSynergyTip'),
     gameoverStats: document.getElementById('gameoverStats'),
     gameoverCoopMvp: document.getElementById('gameoverCoopMvp'),
     gameoverCoopMvpList: document.getElementById('gameoverCoopMvpList'),
@@ -268,8 +273,10 @@
     codexTabs: document.getElementById('codexTabs'),
     codexFilterBar: document.getElementById('codexFilterBar'),
     codexEvoSection: document.getElementById('codexEvoSection'),
+    codexAwakeningSection: document.getElementById('codexAwakeningSection'),
     codexReactionSection: document.getElementById('codexReactionSection'),
     codexEvoGrid: document.getElementById('codexEvoGrid'),
+    codexAwakeningGrid: document.getElementById('codexAwakeningGrid'),
     codexReactionGrid: document.getElementById('codexReactionGrid'),
     btnCodexClose: document.getElementById('btnCodexClose'),
     btnCodexCloseTop: document.getElementById('btnCodexCloseTop')
@@ -300,7 +307,9 @@
     return {
       unlockedChars: createDefaultUnlockedChars(),
       clearedChars: {},
+      pilotChallenges: {},
       hardUnlocked: false,
+      freeWeaponPool: false,
       discoveredEvos: {},
       unlockedUpgrades: createDefaultUnlockedUpgrades(),
       bestRecord: null,
@@ -344,7 +353,9 @@
         for (const [eid, known] of Object.entries(parsed.discoveredEvos)) {
           if (!known) continue;
           const mappedEid = EVO_MIGRATION_MAP[eid] || eid;
-          if (EVO_MAP[mappedEid]) cleanEvos[mappedEid] = true;
+          if (EVO_MAP[mappedEid] || (ELEMENT_AWAKENING_MAP && ELEMENT_AWAKENING_MAP[mappedEid])) {
+            cleanEvos[mappedEid] = true;
+          }
         }
       }
 
@@ -373,7 +384,9 @@
         ...base,
         unlockedChars: mergedChars,
         clearedChars: parsed.clearedChars || {},
+        pilotChallenges: (parsed.pilotChallenges && typeof parsed.pilotChallenges === 'object') ? parsed.pilotChallenges : {},
         hardUnlocked: !!parsed.hardUnlocked,
+        freeWeaponPool: !!(parsed.hardUnlocked && parsed.freeWeaponPool),
         discoveredEvos: cleanEvos,
         unlockedUpgrades: mergedUnlocked,
         bestRecord: bestRec,
@@ -683,6 +696,7 @@
     tapMove,
     autoAi,
     FREE_WEAPON_POOL_MODE,
+    isFreeWeaponPoolEnabled: () => !!(saveData.hardUnlocked && saveData.freeWeaponPool),
     get state() { return state; },
     set state(v) { state = v; },
     get lobbyStep() { return lobbyStep; },
@@ -1586,6 +1600,28 @@
     if (isHiddenEnding) {
       saveData.clearedChars[charId].hidden80 = true;
     }
+
+    // v7.21 파일럿별 특수 도전 도장 판정
+    if (!saveData.pilotChallenges || typeof saveData.pilotChallenges !== 'object') saveData.pilotChallenges = {};
+    const chDef = PILOT_CHALLENGES && PILOT_CHALLENGES[charId];
+    let newlyClearedChallenge = null;
+    if (chDef && !saveData.pilotChallenges[chDef.id]) {
+      const ts = (localP && localP.stats && localP.stats.tagSets) || (Combat.calcWeaponTagSets ? Combat.calcWeaponTagSets(state.upgrades || {}) : null);
+      const rc = (ts && ts.roleCounts) || {};
+      const awCount = Object.keys(state.evolutions || {}).filter(id => ELEMENT_AWAKENING_MAP && ELEMENT_AWAKENING_MAP[id]).length;
+      let cleared = false;
+      if (chDef.id === 'ch_runner_proj4') cleared = (rc.projectile || 0) >= 4;
+      else if (chDef.id === 'ch_aegis_melee4') cleared = (rc.melee || 0) >= 4;
+      else if (chDef.id === 'ch_arcmage_aw2') cleared = awCount >= 2;
+      else if (chDef.id === 'ch_operator_sum4') cleared = (rc.summon || 0) >= 4;
+      else if (chDef.id === 'ch_deadeye_norev') cleared = ((localP && localP.revivesUsed) || 0) === 0;
+      else if (chDef.id === 'ch_crimson_curse3') cleared = curseCnt >= 3;
+      if (cleared) {
+        saveData.pilotChallenges[chDef.id] = true;
+        newlyClearedChallenge = chDef;
+      }
+    }
+
     clearRunCheckpoint();
     recordRunHistory(state, rec.score, true);
     persistSave();
@@ -1607,8 +1643,11 @@
       if (ui.victoryKicker) ui.victoryKicker.textContent = '★ MISSION COMPLETE // 60 STAGE CLEAR ★';
       if (ui.victoryTitle) ui.victoryTitle.textContent = 'ECLIPSE CORE DESTROYED!';
       ui.victorySub.textContent = `${charDef.icon} ${charDef.name} (${DIFFICULTIES[state.diffId].name})로 60스테이지를 돌파했습니다!`;
-      if (newlyUnlockedHard) {
-        ui.victoryUnlockNote.textContent = '🔥 하드 모드(HARD MODE) 해금 완료!';
+      const unlockMsgs = [];
+      if (newlyUnlockedHard) unlockMsgs.push('🔥 하드 모드 & 🔓 자유 무기고 해금 완료!');
+      if (newlyClearedChallenge) unlockMsgs.push(`🏅 파일럿 도전 달성: ${newlyClearedChallenge.icon} ${newlyClearedChallenge.name}!`);
+      if (unlockMsgs.length > 0) {
+        ui.victoryUnlockNote.textContent = unlockMsgs.join(' · ');
         ui.victoryUnlockNote.classList.remove('hidden');
       } else {
         ui.victoryUnlockNote.classList.add('hidden');
@@ -1626,6 +1665,7 @@
         : `🏆 최종 점수: <strong>${rec.score.toLocaleString()}</strong> (최고 ${bestSc.toLocaleString()})`;
     }
     Combat.bindPlayerContext(state, localP);
+    if (App.renderSynergyTip) App.renderSynergyTip(ui.victorySynergyTip, state);
     renderBuildSummary(ui.victoryStats, ui.victoryBuild, ui.victoryDetailBox);
     renderCoopMvpBoard(ui.victoryCoopMvp, ui.victoryCoopMvpList);
     renderDamageMeter(ui.victoryDamageMeter);
@@ -1683,6 +1723,7 @@
         : `🏆 최종 점수: <strong>${rec.score.toLocaleString()}</strong> (최고 ${bestSc.toLocaleString()})`;
     }
     Combat.bindPlayerContext(state, getLocalPlayer(state));
+    if (App.renderSynergyTip) App.renderSynergyTip(ui.gameoverSynergyTip, state);
     renderBuildSummary(ui.gameoverStats, ui.gameoverBuild, ui.gameoverDetailBox);
     renderCoopMvpBoard(ui.gameoverCoopMvp, ui.gameoverCoopMvpList);
     renderDamageMeter(ui.gameoverDamageMeter);
@@ -2425,7 +2466,8 @@
                   e.shootCd = e.isDecoy ? 1.8 : 2.3;
                   state.eBullets.push({
                     x: e.x, y: e.y, vx: ux * 240, vy: uy * 240,
-                    r: 4.8, dmg: e.dmg, life: 3.0, color: e.isDecoy ? '#c084fc' : '#ff3b6b'
+                    r: 4.8, dmg: e.dmg, life: 3.0, color: e.isDecoy ? '#c084fc' : '#ff3b6b',
+                    fromSlowed: !!(e.status && e.status.slow > 0)
                   });
                 }
               } else {
@@ -2884,6 +2926,18 @@
     renderLobby();
     playUiSfx('pickup');
   });
+  if (ui.btnFreeWeaponPool) {
+    ui.btnFreeWeaponPool.addEventListener('click', () => {
+      if (!saveData.hardUnlocked) {
+        playUiSfx('hit');
+        return;
+      }
+      saveData.freeWeaponPool = !saveData.freeWeaponPool;
+      persistSave();
+      renderLobby();
+      playUiSfx('pickup');
+    });
+  }
 
   if (ui.charGrid) {
     ui.charGrid.addEventListener('click', (e) => {
@@ -3004,7 +3058,8 @@
     ui.codexTabs.addEventListener('click', (e) => {
       const btn = e.target.closest('.codex-tab-btn[data-codex-tab]');
       if (!btn) return;
-      codexTab = btn.dataset.codexTab === 'reaction' ? 'reaction' : 'evo';
+      const tabVal = btn.dataset.codexTab;
+      codexTab = (tabVal === 'reaction' || tabVal === 'awakening') ? tabVal : 'evo';
       const body = ui.codexOverlay && ui.codexOverlay.querySelector('.modal-scroll-body');
       if (body) body.scrollTop = 0;
       playUiSfx('pickup');

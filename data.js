@@ -12,7 +12,7 @@ window.GAME_DATA = (() => {
     FINAL_STAGE: 60,            // 60스테이지 최종 보스 격파 시 엔딩
     HIDDEN_BOSS_STAGE: 80,      // 무한모드 80스테이지 히든 최종 보스 (3페이즈)
     BIOME_STAGES: 12,           // 12스테이지마다 바이옴 전환 (총 5개)
-    BIOME_HP_STEP_MULT: 1.28,   // v7.17 새 바이옴 진입 시 잡몹 체력 +28% 완화 (ST.13 생존 절벽 완화)
+    BIOME_HP_STEP_MULT: 1.21,   // v7.21 새 바이옴 진입 시 잡몹 체력 +21% (후반 DPS 압사 완화)
     WAVE_EVENT_INTERVAL: 32,    // v7.16: 38 -> 32초마다 웨이브 이벤트 (전투 밀도 강화)
     FIELD_OBJECT_INTERVAL: 42,  // 42초마다 보급 포드 / 붉은 제단 출현
     BOSS_TARGET_FIGHT_SEC: 30,  // v7.17 평균 DPS 연동 보스 체력 기준(초)
@@ -21,7 +21,7 @@ window.GAME_DATA = (() => {
     BOSS_ARMOR_BASE: 0.20,      // v3.0: 10스테이지 보스 기본 피해 경감 (20%)
     BOSS_ARMOR_PER_10ST: 0.045, // 10스테이지마다 보스 장갑 +4.5%
     BOSS_ARMOR_CAP: 0.48,       // 보스 기본 피해 경감 상한 (48%)
-    BOSS_BURST_CAP_RATIO: 0.075,   // 1초당 최대체력 7.5% 초과 폭딜 시 소프트 감쇠
+    BOSS_BURST_CAP_RATIO: 0.14,    // v7.21 1초당 최대체력 14% 초과 폭딜 시 소프트 감쇠 (극딜 빌드 손맛 강화)
     BOSS_BURST_OVERFLOW_MULT: 0.30,// 초과 폭딜 효율 30%
     BOSS_SHIELD_REGEN_RATIO: 0.20, // 보스 실드 재생 회복 비율 (20%)
     BOSS_SHIELD_REGEN_MAX: 2,      // 보스 실드 재생 전투당 최대 발동 횟수
@@ -125,8 +125,8 @@ window.GAME_DATA = (() => {
     const min = Math.max(0, elapsedSec / 60);
     const biomeIdx = getBiomeIndexForStage(stage);
     const biomeHpMult = Math.pow(CONFIG.BIOME_HP_STEP_MULT, biomeIdx);
-    // v3.0 밸런스: ST.1~15 속도감 유지, ST.20 이후 스테이지당 잡몹 HP 증가율 상향
-    const lateStageHpMult = stage > 20 ? (1 + (stage - 20) * 0.035) : 1.0;
+    // v7.21 밸런스: ST.20 이후 스테이지당 잡몹 HP 증가폭 완만화 (0.035 -> 0.024)
+    const lateStageHpMult = stage > 20 ? (1 + (stage - 20) * 0.024) : 1.0;
     // v7.16 밸런스: 4분(20스테이지) 이후 적 대미지 성장률을 대폭 완화해 후반 억까 원샷 방지
     const dmgMin = min <= 4 ? min : (min <= 8 ? 4 + (min - 4) * 0.48 : 5.92 + (min - 8) * 0.28);
     return {
@@ -233,7 +233,7 @@ window.GAME_DATA = (() => {
       role: '광전사 · 흡혈',
       icon: '🩸',
       color: '#f43f5e',
-      startWeaponLabel: '크림슨 랜스 Lv.2 (보스 우선 · HP 소모 관통 혈창 · 처치 회복 · ☠️ 맹독)',
+      startWeaponLabel: '크림슨 랜스 Lv.2 (보스 우선 · HP 소모 관통 혈창 · 처치 회복)',
       startUpgrades: { lance: 2 },
       traitText: '이속 +6% · 처치 흡혈 +5% · 보스·엘리트·중독 타격 흡혈 · 잃은 체력 비례 광폭화 (공격력 최대 +45% · 쿨타임 -18%)',
       stats: {
@@ -777,7 +777,7 @@ window.GAME_DATA = (() => {
   ];
 
   // =========================================================
-  // 5. 상태이상 6종 & 원소 연쇄 반응 8종
+  // 5. 상태이상 6종 & 원소 연쇄 반응 9종
   // =========================================================
   const STATUS_META = {
     burn:   { name: '화상', color: '#ff6b35', duration: 3.5, icon: '🔥' },
@@ -1185,6 +1185,16 @@ window.GAME_DATA = (() => {
     }
   };
 
+  // v7.21 파일럿별 특수 도전 도장 (노-메타 장기 동기 부여)
+  const PILOT_CHALLENGES = {
+    runner:   { id: 'ch_runner_proj4',   charId: 'runner',   icon: '🎯', name: '탄막 질주',   desc: '투사체 4세트 60F 클리어' },
+    aegis:    { id: 'ch_aegis_melee4',   charId: 'aegis',    icon: '⚔️', name: '강철 선봉',   desc: '근접 4세트 60F 클리어' },
+    arcmage:  { id: 'ch_arcmage_aw2',    charId: 'arcmage',  icon: '✦',  name: '이중 각성',   desc: '원소 각성 2종 달성 60F 클리어' },
+    operator: { id: 'ch_operator_sum4',  charId: 'operator', icon: '🤖', name: '기갑 군단',   desc: '소환 4세트 60F 클리어' },
+    deadeye:  { id: 'ch_deadeye_norev',  charId: 'deadeye',  icon: '💀', name: '완벽한 저격', desc: '노부활 60F 클리어' },
+    crimson:  { id: 'ch_crimson_curse3', charId: 'crimson',  icon: '☠️', name: '혈맹 계약자', desc: '저주 3개 이상 60F 클리어' }
+  };
+
   return {
     CONFIG,
     DIFFICULTIES,
@@ -1194,6 +1204,7 @@ window.GAME_DATA = (() => {
     CHARACTERS,
     CHAR_MAP,
     CHAR_REC_BUILDS,
+    PILOT_CHALLENGES,
     SKINS,
     SKIN_MAP,
     ACTIVE_SKILLS,

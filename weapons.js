@@ -402,7 +402,7 @@
         });
         if (!e.dead) {
           applyStatus(state, e, 'stun', isEvo ? 1.15 : 0.85);
-          applyStatus(state, e, 'shock', 3.4, { dmg: (isEvo ? 30 : 18) * state.stats.dmgMult });
+          applyStatus(state, e, 'shock', 3.4, { source: src, dmg: (isEvo ? 30 : 18) * state.stats.dmgMult });
         }
       }
     }
@@ -422,7 +422,7 @@
         });
         if (!e.dead) {
           applyStatus(state, e, 'stun', isEvo ? 0.95 : 0.65);
-          applyStatus(state, e, 'shock', 3.0, { dmg: (isEvo ? 28 : 16) * state.stats.dmgMult });
+          applyStatus(state, e, 'shock', 3.0, { source: src, dmg: (isEvo ? 28 : 16) * state.stats.dmgMult });
         }
       }
     }
@@ -560,7 +560,7 @@
         });
         if (!e.dead && isEvo && lowHp) {
           for (let ps = 0; ps < 3; ps++) {
-            applyStatus(state, e, 'poison', 4.5, { dps: poisonDps });
+            applyStatus(state, e, 'poison', 4.5, { source: src, dps: poisonDps });
           }
         }
       }
@@ -2386,7 +2386,7 @@
                 forceStatus: 'poison', statusDur: 4.5, statusExtra: { dps: poisonDps }
               });
               if (!targetE.dead) {
-                applyStatus(state, targetE, 'slow', 3.5, { slowMult: 0.40 });
+                applyStatus(state, targetE, 'slow', 3.5, { source: 'evo_blood_binder', slowMult: 0.40 });
                 if (!targetE.isBoss) applyStatus(state, targetE, 'stun', 1.0);
               }
             }
@@ -2437,7 +2437,7 @@
                   forceStatus: 'poison', statusDur: 4.5, statusExtra: { dps: poisonDps }
                 });
                 if (isEvoA && !e.dead) {
-                  applyStatus(state, e, 'poison', 4.5, { dps: poisonDps });
+                  applyStatus(state, e, 'poison', 4.5, { source: src, dps: poisonDps });
                 }
                 if (died) killedAny = true;
               }

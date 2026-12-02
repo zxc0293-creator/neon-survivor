@@ -86,7 +86,8 @@
   // v7.0 전용(무기 23 + 패시브 6)/공용(무기 13 + 패시브 26) + 원소 4코어 풀 단일 필터 함수
   function isUpgradeAvailableInPool(u, st = App.state) {
     if (!u) return false;
-    if (FREE_WEAPON_POOL_MODE && u.slotType === 'weapon') return true;
+    const freePool = App.isFreeWeaponPoolEnabled ? App.isFreeWeaponPoolEnabled() : FREE_WEAPON_POOL_MODE;
+    if (freePool && u.slotType === 'weapon') return true;
     if (!u.owner) return true;
     const curCharId = st && ((st.player && st.player.charId) || st.charId);
     return u.owner === curCharId;
@@ -352,19 +353,6 @@
           Net.sendEvent({ t: 'lu_act', id: App.state.localPlayerId, act: 'pick', idx: ctx.cardIdx, evoId: chosen.id });
           disableLocalModalWaiting(ui.cardContainer);
         }
-      } else if (ctx.kind === 'relic') {
-        if (App.state.isHost) {
-          handleHostCoopRelicPick(App.state.localPlayerId, ctx.relicIdx, ctx.picks);
-        } else if (Net) {
-          App.state.relics.relic_evo_catalyst = (App.state.relics.relic_evo_catalyst || 0) + 1;
-          for (const [, evoId] of Object.entries(ctx.picks)) {
-            App.state.evolutions[evoId] = true;
-            saveData.discoveredEvos[evoId] = true;
-          }
-          persistSave();
-          Net.sendEvent({ t: 'rel_pick', id: App.state.localPlayerId, idx: ctx.relicIdx, evoPicks: ctx.picks });
-          disableLocalModalWaiting(ui.relicContainer);
-        }
       }
       return;
     }
@@ -543,28 +531,92 @@
       if (lv <= 0) continue;
       const u = UPGRADE_MAP[id];
       if (!u) continue;
+      const cat = CATEGORY_META[u.category];
+      const ownerCh = u.owner && CHAR_MAP[u.owner] ? CHAR_MAP[u.owner] : null;
+      const exclBadge = ownerCh ? ` · ★ ${ownerCh.shortName || ownerCh.name} 전용` : '';
       const evo = u.slotType === 'weapon'
         ? getActiveWeaponEvo(st.evolutions, id)
         : (u.slotType === 'element' && window.GAME_DATA.getActiveAwakening ? window.GAME_DATA.getActiveAwakening(st.evolutions, id) : null);
-      const chip = { icon: evo ? evo.icon : u.icon, lv: evo ? (u.slotType === 'element' ? '✦' : '★') : lv, isEvo: !!evo, name: evo ? evo.name : u.name };
+      const detailItem = evo ? {
+        key: `lu_${id}`,
+        icon: evo.icon,
+        title: `${evo.name} (${u.slotType === 'element' ? '각성 완료' : '진화 완료'})`,
+        tag: u.slotType === 'element' ? `✦ 원소 각성 (${evo.branch || 'A'})` : `★ 무기 진화 (${evo.branch || 'A'})`,
+        tags: (u.slotType === 'weapon' && u.tags) ? u.tags : [],
+        canPierce: !!(u.slotType === 'weapon' && u.canPierce),
+        desc: evo.desc,
+        hint: `기반: ${u.icon} ${u.name}`
+      } : {
+        key: `lu_${id}`,
+        icon: u.icon,
+        title: `${u.name} (Lv.${lv}/${u.maxLv})`,
+        tag: `${cat ? cat.label : '모듈'}${exclBadge}`,
+        tags: (u.slotType === 'weapon' && u.tags) ? u.tags : [],
+        canPierce: !!(u.slotType === 'weapon' && u.canPierce),
+        desc: u.desc,
+        hint: getEvolutionHint(u.id, saveData.discoveredEvos, st.upgrades, s.evoPassiveDiscount || 0, st.evolutions)
+      };
+      const chip = {
+        key: detailItem.key,
+        icon: evo ? evo.icon : u.icon,
+        lv: evo ? (u.slotType === 'element' ? '✦' : '★') : lv,
+        isEvo: !!evo,
+        name: evo ? evo.name : u.name,
+        detail: detailItem
+      };
       if (u.slotType === 'weapon') wList.push(chip);
       else if (u.slotType === 'element') eList.push(chip);
       else pList.push(chip);
     }
-    const buildGroup = (list, max, cls) => {
-      let h = `<div class="lu-eq-group ${cls}">`;
+
+    const detailEl = ui.levelupEquippedDetail;
+    if (detailEl && App.renderModuleDetail) App.renderModuleDetail(detailEl, null);
+    let selectedKey = null;
+
+    ui.levelupEquippedBar.innerHTML = '';
+    const buildGroupEl = (list, max, cls) => {
+      const grp = document.createElement('div');
+      grp.className = `lu-eq-group ${cls}`;
       for (let i = 0; i < max; i++) {
         const it = list[i];
-        if (it) h += `<span class="lu-eq-slot filled${it.isEvo ? ' evo' : ''}" title="${it.name}">${it.icon}<em>${it.lv}</em></span>`;
-        else h += '<span class="lu-eq-slot empty">·</span>';
+        if (it) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `lu-eq-slot filled${it.isEvo ? ' evo' : ''}`;
+          btn.title = `${it.name} (탭하여 상세 보기)`;
+          btn.setAttribute('aria-pressed', 'false');
+          btn.innerHTML = `${it.icon}<em>${it.lv}</em>`;
+          btn.addEventListener('click', () => {
+            ui.levelupEquippedBar.querySelectorAll('.lu-eq-slot.filled').forEach(el => {
+              el.classList.remove('selected');
+              el.setAttribute('aria-pressed', 'false');
+            });
+            if (selectedKey === it.key) {
+              selectedKey = null;
+              if (detailEl && App.renderModuleDetail) App.renderModuleDetail(detailEl, null);
+            } else {
+              selectedKey = it.key;
+              btn.classList.add('selected');
+              btn.setAttribute('aria-pressed', 'true');
+              if (detailEl && App.renderModuleDetail) App.renderModuleDetail(detailEl, it.detail);
+              if (App.playUiSfx) App.playUiSfx('pickup');
+            }
+          });
+          grp.appendChild(btn);
+        } else {
+          const empty = document.createElement('span');
+          empty.className = 'lu-eq-slot empty';
+          empty.textContent = '·';
+          grp.appendChild(empty);
+        }
       }
-      return h + '</div>';
+      return grp;
     };
+
     const eSlots = s.elementSlots || CONFIG.ELEMENT_SLOTS_BASE || 2;
-    ui.levelupEquippedBar.innerHTML =
-      buildGroup(wList, s.weaponSlots || 6, 'grp-w') +
-      buildGroup(pList, s.passiveSlots || 5, 'grp-p') +
-      buildGroup(eList, eSlots, 'grp-e');
+    ui.levelupEquippedBar.appendChild(buildGroupEl(wList, s.weaponSlots || 6, 'grp-w'));
+    ui.levelupEquippedBar.appendChild(buildGroupEl(pList, s.passiveSlots || 5, 'grp-p'));
+    ui.levelupEquippedBar.appendChild(buildGroupEl(eList, eSlots, 'grp-e'));
   }
 
   function renderElementSynergyHtml(coreId, upgradesObj) {

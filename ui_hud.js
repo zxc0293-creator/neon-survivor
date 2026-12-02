@@ -6,10 +6,11 @@
 (() => {
   const {
     CONFIG, DIFFICULTIES, getTimeScaling, getXpForNextLevel,
-    CHARACTERS, CHAR_MAP, SKINS, SKIN_MAP, ACTIVE_SKILLS, SKILL_MAP,
+    CHARACTERS, CHAR_MAP, PILOT_CHALLENGES, SKINS, SKIN_MAP, ACTIVE_SKILLS, SKILL_MAP,
     getBiomeForStage, CATEGORY_META, TAG_META,
     UPGRADES, UPGRADE_MAP, REACTIONS,
     EVOLUTIONS, EVO_MAP, WEAPON_EVO_BRANCHES, TAG_SET_BONUSES,
+    ELEMENT_AWAKENINGS, ELEMENT_AWAKENING_MAP,
     getWeaponEvoBranches, getActiveWeaponEvo, hasWeaponEvolved,
     CURSES, CURSE_MAP,
     RELICS, RELIC_MAP, GOLDEN_SUPPLY_RELIC,
@@ -169,6 +170,11 @@
         .join('');
 
       const shortWeapon = extractShortWeaponName(c.startWeaponLabel);
+      const chDef = PILOT_CHALLENGES && PILOT_CHALLENGES[c.id];
+      const chDone = !!(chDef && saveData.pilotChallenges && saveData.pilotChallenges[chDef.id]);
+      const challengeHtml = chDef
+        ? `<div class="pilot-challenge-row${chDone ? ' done' : ''}"><span>${chDone ? '🏅' : '🎯'} ${chDef.icon} ${chDef.name}</span><em>${chDone ? '달성 완료' : chDef.desc}</em></div>`
+        : '';
       ui.pilotDetailCard.style.setProperty('--detail-accent', c.color || '#00f0ff');
       ui.pilotDetailCard.innerHTML = `
         <div class="detail-avatar-box">
@@ -182,6 +188,7 @@
           </div>
           <div class="detail-weapon-line">⚔️ 기본 무기: <strong>${shortWeapon}</strong> · 스킨: <span>${curSkinDef.name}</span></div>
           <div class="detail-stat-pills">${traitPills}</div>
+          ${challengeHtml}
         </div>
       `;
     }
@@ -315,9 +322,12 @@
     }
     const stamps = CHARACTERS.map(ch => {
       const clr = saveData.clearedChars[ch.id] || {};
-      if (!clr.normal && !clr.hard) return '';
+      const chDef = PILOT_CHALLENGES && PILOT_CHALLENGES[ch.id];
+      const chDone = !!(chDef && saveData.pilotChallenges && saveData.pilotChallenges[chDef.id]);
+      if (!clr.normal && !clr.hard && !chDone) return '';
       const curseTxt = (clr.maxCurses || 0) > 0 ? ` · ☠${clr.maxCurses}` : '';
-      return `<span class="pilot-stamp${clr.hard ? ' hard' : ''}">${ch.icon} ${ch.shortName || ch.name} ${clr.hard ? '👑' : '★'}${curseTxt}</span>`;
+      const chTxt = chDone ? ` · 🏅${chDef.name}` : '';
+      return `<span class="pilot-stamp${clr.hard ? ' hard' : ''}">${ch.icon} ${ch.shortName || ch.name} ${clr.hard ? '👑' : (clr.normal ? '★' : '')}${curseTxt}${chTxt}</span>`;
     }).filter(Boolean);
     if (stamps.length > 0) {
       html += `<div class="help-stamp-row"><div class="help-sub-title">🏅 파일럿 클리어 도장</div><div class="help-stamps">${stamps.join('')}</div></div>`;
@@ -357,6 +367,17 @@
       ui.btnDiffHard.textContent = hardOn ? '🔥 HARD (+75%)' : '🔒 HARD';
       ui.btnDiffHard.title = hardOn ? '적 강화 · 유물 2택 · 점수 +75%' : 'NORMAL 60스테이지 클리어 시 해금';
     }
+    if (ui.btnFreeWeaponPool) {
+      const freeOn = !!(hardOn && saveData.freeWeaponPool);
+      ui.btnFreeWeaponPool.classList.toggle('locked', !hardOn);
+      ui.btnFreeWeaponPool.classList.toggle('active', freeOn);
+      ui.btnFreeWeaponPool.textContent = !hardOn
+        ? '🔒 자유 무기고 (NORMAL 60F 클리어 해금)'
+        : (freeOn ? '🔓 자유 무기고 ON · 36무기 전체 개방' : '🔓 자유 무기고 OFF (파일럿 전용 풀)');
+      ui.btnFreeWeaponPool.title = hardOn
+        ? 'ON 시 파일럿 제한 없이 36종 무기가 모두 등장합니다'
+        : 'NORMAL 60스테이지 클리어 시 해금';
+    }
 
     if (!CHAR_MAP[saveData.selectedChar]) {
       saveData.selectedChar = 'runner';
@@ -390,26 +411,47 @@
   }
 
   function renderCodex() {
-    const discCount = EVOLUTIONS.filter(e => saveData.discoveredEvos[e.id]).length;
-    const pct = EVOLUTIONS.length > 0 ? Math.round((discCount / EVOLUTIONS.length) * 100) : 0;
-    ui.codexProgress.textContent = `진화 ${discCount} / ${EVOLUTIONS.length}`;
-    if (ui.codexProgressFill) ui.codexProgressFill.style.width = `${pct}%`;
+    const awakenings = Array.isArray(ELEMENT_AWAKENINGS) ? ELEMENT_AWAKENINGS : [];
+    const discEvoCount = EVOLUTIONS.filter(e => saveData.discoveredEvos[e.id]).length;
+    const discAwCount = awakenings.filter(a => saveData.discoveredEvos[a.id]).length;
+    const isAwTab = App.codexTab === 'awakening';
+    const isEvoTab = App.codexTab === 'evo';
+
+    if (isAwTab) {
+      const pct = awakenings.length > 0 ? Math.round((discAwCount / awakenings.length) * 100) : 0;
+      ui.codexProgress.textContent = `각성 ${discAwCount} / ${awakenings.length}`;
+      if (ui.codexProgressFill) ui.codexProgressFill.style.width = `${pct}%`;
+    } else {
+      const totalDisc = discEvoCount + discAwCount;
+      const totalAll = EVOLUTIONS.length + awakenings.length;
+      const pct = totalAll > 0 ? Math.round((totalDisc / totalAll) * 100) : 0;
+      ui.codexProgress.textContent = `진화 ${discEvoCount}/${EVOLUTIONS.length} · 각성 ${discAwCount}/${awakenings.length}`;
+      if (ui.codexProgressFill) ui.codexProgressFill.style.width = `${pct}%`;
+    }
 
     if (ui.codexTabs) {
       ui.codexTabs.querySelectorAll('.codex-tab-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.codexTab === App.codexTab);
         if (btn.dataset.codexTab === 'evo') btn.textContent = `★ 무기 진화 (${EVOLUTIONS.length})`;
+        if (btn.dataset.codexTab === 'awakening') btn.textContent = `✦ 원소 각성 (${awakenings.length})`;
+        if (btn.dataset.codexTab === 'reaction') btn.textContent = `⚗️ 원소 반응 (${REACTIONS.length})`;
       });
     }
     const evoHeading = ui.codexEvoSection && ui.codexEvoSection.querySelector('h3');
     if (evoHeading) evoHeading.textContent = `★ 무기 진화 ${EVOLUTIONS.length}종`;
+    const awHeading = ui.codexAwakeningSection && ui.codexAwakeningSection.querySelector('h3');
+    if (awHeading) awHeading.textContent = `✦ 원소 각성 ${awakenings.length}종`;
+    const reactHeading = ui.codexReactionSection && ui.codexReactionSection.querySelector('h3');
+    if (reactHeading) reactHeading.textContent = `⚗️ 원소 연쇄 반응 ${REACTIONS.length}종`;
+
     if (ui.codexFilterBar) {
-      ui.codexFilterBar.classList.toggle('hidden', App.codexTab !== 'evo');
+      ui.codexFilterBar.classList.toggle('hidden', !isEvoTab && !isAwTab);
       ui.codexFilterBar.querySelectorAll('.filter-chip').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.codexFilter === App.codexFilter);
       });
     }
-    if (ui.codexEvoSection) ui.codexEvoSection.classList.toggle('hidden', App.codexTab !== 'evo');
+    if (ui.codexEvoSection) ui.codexEvoSection.classList.toggle('hidden', !isEvoTab);
+    if (ui.codexAwakeningSection) ui.codexAwakeningSection.classList.toggle('hidden', !isAwTab);
     if (ui.codexReactionSection) ui.codexReactionSection.classList.toggle('hidden', App.codexTab !== 'reaction');
 
     ui.codexEvoGrid.innerHTML = '';
@@ -426,6 +468,7 @@
       for (const e of filteredEvos) {
         const known = !!saveData.discoveredEvos[e.id];
         const w = UPGRADE_MAP[e.weapon];
+        const wLabel = w ? `${w.icon} ${w.name}` : e.weapon;
         const card = document.createElement('div');
         card.className = `codex-card ${known ? '' : 'unknown'}`;
         const ownerCh = w && w.owner ? CHAR_MAP[w.owner] : null;
@@ -436,11 +479,41 @@
         const routeBadge = `<span class="codex-route-badge${routeCls}">루트 ${e.branch || 'A'}</span>`;
         const roleTagBadge = e.roleTag ? `<span class="tag-pill">${e.roleTag}</span>` : '';
         card.innerHTML = `
-          <div class="codex-head">${routeBadge}${known ? `${e.icon} ${e.name}` : '❓ ???'} ${roleTagBadge} ${ownerBadge}</div>
-          <div class="codex-formula">${w ? `${w.icon} ${w.name}` : e.weapon} Lv.${e.weaponReq || 5} 도달 시 A/B 2택 진화</div>
-          <div class="codex-desc">${known ? e.desc : '해당 무기를 Lv.5(촉매 시 Lv.4)까지 강화해 루트를 선택하면 도감에 해금됩니다.'}</div>
+          <div class="codex-head">${routeBadge}${known ? `${e.icon} ${e.name}` : '🔒 미해금 진화'} ${roleTagBadge} ${ownerBadge}</div>
+          <div class="codex-formula">${wLabel} Lv.${e.weaponReq || 5} 도달 시 A/B 2택 진화</div>
+          <div class="codex-desc">${known ? e.desc : `💡 해금 힌트: ${wLabel} Lv.${e.weaponReq || 5} 진화 시 루트 ${e.branch || 'A'} 선택으로 해금`}</div>
         `;
         ui.codexEvoGrid.appendChild(card);
+      }
+    }
+
+    if (ui.codexAwakeningGrid) {
+      ui.codexAwakeningGrid.innerHTML = '';
+      const filteredAw = awakenings.filter(a => {
+        const known = !!saveData.discoveredEvos[a.id];
+        if (App.codexFilter === 'known') return known;
+        if (App.codexFilter === 'unknown') return !known;
+        return true;
+      });
+      if (!filteredAw.length) {
+        ui.codexAwakeningGrid.innerHTML = '<div class="codex-empty-note">해당 조건에 맞는 원소 각성 항목이 없습니다.</div>';
+      } else {
+        for (const a of filteredAw) {
+          const known = !!saveData.discoveredEvos[a.id];
+          const core = UPGRADE_MAP[a.weapon];
+          const coreLabel = core ? `${core.icon} ${core.name}` : a.weapon;
+          const card = document.createElement('div');
+          card.className = `codex-card ${known ? 'reaction' : 'unknown'}`;
+          const routeCls = a.branch === 'B' ? ' route-b' : '';
+          const routeBadge = `<span class="codex-route-badge${routeCls}">각성 ${a.branch || 'A'}</span>`;
+          const roleTagBadge = a.roleTag ? `<span class="tag-pill">${a.roleTag}</span>` : '';
+          card.innerHTML = `
+            <div class="codex-head">${routeBadge}${known ? `${a.icon} ${a.name}` : '🔒 미해금 각성'} ${roleTagBadge}</div>
+            <div class="codex-formula">${coreLabel} Lv.${a.weaponReq || 5} 도달 시 A/B 2택 원소 각성</div>
+            <div class="codex-desc">${known ? a.desc : `💡 해금 힌트: ${coreLabel} Lv.${a.weaponReq || 5} 각성 시 루트 ${a.branch || 'A'} 선택으로 해금`}</div>
+          `;
+          ui.codexAwakeningGrid.appendChild(card);
+        }
       }
     }
 
@@ -1199,6 +1272,55 @@
   }
 
 
+  function renderSynergyTip(tipEl, st) {
+    if (!tipEl || !st) return;
+    const upg = st.upgrades || {};
+    const dmgLog = st.damageLog || {};
+    const coreToStatus = { st_burn: 'burn', st_slow: 'slow', st_shock: 'shock', st_poison: 'poison' };
+    const statusIcon = { burn: '🔥화상', slow: '❄️냉기', shock: '⚡감전', poison: '☠️맹독', mark: '🎯표식', stun: '💫기절' };
+    const ownedElemKeys = Object.entries(coreToStatus)
+      .filter(([cid]) => (upg[cid] || 0) > 0)
+      .map(([, stKey]) => stKey);
+
+    let tip = '';
+    // 1) 원소 코어 1개만 보유했거나, 보유 원소와 시너지가 나는 미발동 반응 추천
+    if (ownedElemKeys.length === 1 && Array.isArray(REACTIONS)) {
+      const mySt = ownedElemKeys[0];
+      const cand = REACTIONS.find(r => r.pair && r.pair.includes(mySt) && !(dmgLog[r.id] > 0));
+      if (cand) {
+        const other = cand.pair.find(k => k !== mySt) || '';
+        tip = `💡 다음 판 시너지 팁: ${statusIcon[mySt] || mySt} + ${statusIcon[other] || other} 조합으로 <strong>${cand.icon} ${cand.name}</strong>을 노려보세요!`;
+      }
+    }
+    // 2) 아쉽게 1개 모자랐던 태그 세트(1개 or 3개 보유 역할 태그) 추천
+    if (!tip && Combat.calcWeaponTagSets && TAG_SET_BONUSES && TAG_SET_BONUSES.roles) {
+      const ts = Combat.calcWeaponTagSets(upg);
+      const rc = (ts && ts.roleCounts) || {};
+      let bestNear = null;
+      for (const [rid, rDef] of Object.entries(TAG_SET_BONUSES.roles)) {
+        const cnt = rc[rid] || 0;
+        if (cnt === 3) { bestNear = { rDef, target: 4 }; break; }
+        if (cnt === 1 && !bestNear) bestNear = { rDef, target: 2 };
+      }
+      if (bestNear) {
+        const tier = bestNear.rDef.tiers.find(t => t.count === bestNear.target);
+        tip = `💡 다음 판 시너지 팁: <strong>${bestNear.rDef.icon} ${bestNear.rDef.name} ${bestNear.target}세트</strong>를 맞추면 (${tier ? tier.label : '세트 보너스'}) 화력이 크게 뜁니다!`;
+      }
+    }
+    // 3) 기본 추천: 원소 코어 2종 조합
+    if (!tip && Array.isArray(REACTIONS) && REACTIONS.length > 0) {
+      const pick = REACTIONS[Math.floor(Math.random() * REACTIONS.length)];
+      tip = `💡 다음 판 시너지 팁: 원소 코어 2종을 맞춰 <strong>${pick.icon} ${pick.name}</strong> (${pick.formula}) 연쇄 폭발을 터뜨려 보세요!`;
+    }
+
+    if (tip) {
+      tipEl.innerHTML = tip;
+      tipEl.classList.remove('hidden');
+    } else {
+      tipEl.classList.add('hidden');
+    }
+  }
+
   Object.assign(App, {
     playUiSfx,
     syncLobbyStepper,
@@ -1215,6 +1337,7 @@
     renderPauseDetailStats,
     renderBuildSummary,
     renderDamageMeter,
+    renderSynergyTip,
     updateHud
   });
 })();

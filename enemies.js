@@ -65,7 +65,8 @@
             const ba = a + k * 0.19;
             state.eBullets.push({
               x: e.x, y: e.y, vx: Math.cos(ba) * 235, vy: Math.sin(ba) * 235,
-              r: 4.8, dmg: e.dmg, life: 3.3, color: '#f472b6'
+              r: 4.8, dmg: e.dmg, life: 3.3, color: '#f472b6',
+              fromSlowed: !!(e.status && e.status.slow > 0)
             });
           }
         } else {
@@ -73,7 +74,8 @@
             const ba = a + (Math.PI * 2 * k) / 8;
             state.eBullets.push({
               x: e.x, y: e.y, vx: Math.cos(ba) * 195, vy: Math.sin(ba) * 195,
-              r: 4.8, dmg: e.dmg, life: 3.4, color: '#fb7185'
+              r: 4.8, dmg: e.dmg, life: 3.4, color: '#fb7185',
+              fromSlowed: !!(e.status && e.status.slow > 0)
             });
           }
         }
@@ -152,7 +154,8 @@
               if (Math.abs(d1) < gapHalf || Math.abs(d2) < gapHalf) continue;
               state.eBullets.push({
                 x: hz.x, y: hz.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-                r: 5.5, dmg: hz.dmg, life: 4.0, color: w === 0 ? '#ff2a85' : '#ffd166'
+                r: 5.5, dmg: hz.dmg, life: 4.0, color: w === 0 ? '#ff2a85' : '#ffd166',
+                fromSlowed: !!(hz.owner && hz.owner.status && hz.owner.status.slow > 0)
               });
             }
           }
@@ -376,7 +379,8 @@
         const a = offset + (Math.PI * 2 * i) / count;
         state.eBullets.push({
           x: boss.x, y: boss.y, vx: Math.cos(a) * 220, vy: Math.sin(a) * 220,
-          r: 5.5, dmg: bDmg, life: 4.0, color: boss.color === '#38bdf8' ? '#ff4d8d' : boss.color
+          r: 5.5, dmg: bDmg, life: 4.0, color: boss.color === '#38bdf8' ? '#ff4d8d' : boss.color,
+          fromSlowed: !!(boss.status && boss.status.slow > 0)
         });
       }
     } else if (pattern === 'spiral') {
@@ -390,7 +394,8 @@
           const spd = 190 + k * 58;
           state.eBullets.push({
             x: boss.x, y: boss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-            r: 5.2, dmg: bDmg, life: 4.2, color: '#f97316'
+            r: 5.2, dmg: bDmg, life: 4.2, color: '#f97316',
+            fromSlowed: !!(boss.status && boss.status.slow > 0)
           });
         }
       }
@@ -401,7 +406,8 @@
         const a = baseA + i * 0.16;
         state.eBullets.push({
           x: boss.x, y: boss.y, vx: Math.cos(a) * 305, vy: Math.sin(a) * 305,
-          r: 5.5, dmg: bDmg, life: 3.5, color: '#ff2a85'
+          r: 5.5, dmg: bDmg, life: 3.5, color: '#ff2a85',
+          fromSlowed: !!(boss.status && boss.status.slow > 0)
         });
       }
     } else if (pattern === 'telegraph_dash') {
@@ -430,7 +436,8 @@
           const a = baseA + (i - (count - 1) / 2) * 0.24 + (w === 1 ? 0.12 : 0);
           state.eBullets.push({
             x: boss.x, y: boss.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-            r: 5.2, dmg: bDmg, life: 4.0, color: col
+            r: 5.2, dmg: bDmg, life: 4.0, color: col,
+            fromSlowed: !!(boss.status && boss.status.slow > 0)
           });
         }
       }

@@ -449,20 +449,39 @@
 
       const batch = Math.min(7, 2 + Math.floor(App.state.stage / 7));
       const st = App.state.stage;
-      // 스테이지 해금 적 기반 가중치 풀 (초반 특정 몹 80~90% 독점 버그 해결)
+      // 스테이지 해금 적 기반 가중치 풀 (v7.21: ST.37+ 일반 드론 비중 축소 + 특수 편대 조합 강화)
       const weights = [
-        ['basic', st < 4 ? 42 : (st < 9 ? 22 : 12)],
-        ...(st >= 2 ? [['runner', st < 5 ? 26 : 14]] : []),
+        ['basic', st < 4 ? 42 : (st < 9 ? 22 : (st >= 37 ? 5 : 12))],
+        ...(st >= 2 ? [['runner', st < 5 ? 26 : (st >= 37 ? 11 : 14)]] : []),
         ...(st >= 3 ? [['tank', 13]] : []),
         ...(st >= 4 ? [['shooter', 13]] : []),
-        ...(st >= 5 ? [['charger', 12]] : []),
+        ...(st >= 5 ? [['charger', st >= 37 ? 16 : 12]] : []),
         ...(st >= 6 ? [['splitter', 11]] : []),
-        ...(st >= 7 ? [['shielder', 12]] : []),
-        ...(st >= 9 ? [['barrage', 11]] : []),
-        ...(st >= 11 ? [['hydra', 11]] : [])
+        ...(st >= 7 ? [['shielder', st >= 37 ? 16 : 12]] : []),
+        ...(st >= 9 ? [['barrage', st >= 37 ? 16 : 11]] : []),
+        ...(st >= 11 ? [['hydra', st >= 37 ? 14 : 11]] : [])
       ];
       let totalW = 0;
       for (let wi = 0; wi < weights.length; wi++) totalW += weights[wi][1];
+
+      // v7.21 후반 전술 편대 스폰 (ST.37+): 실드가디언+탄막포격기 호위 편대 또는 돌진기 다수 동시 출현
+      if (st >= 37 && Math.random() < 0.28) {
+        const sqPos = pickSpawnPos(560, 740);
+        if (Math.random() < 0.55) {
+          spawnEnemy('shielder', { x: sqPos.x, y: sqPos.y });
+          spawnEnemy('barrage', { x: clamp(sqPos.x + 36, 40, CONFIG.WORLD_SIZE - 40), y: clamp(sqPos.y - 24, 40, CONFIG.WORLD_SIZE - 40) });
+          spawnEnemy('barrage', { x: clamp(sqPos.x - 36, 40, CONFIG.WORLD_SIZE - 40), y: clamp(sqPos.y + 24, 40, CONFIG.WORLD_SIZE - 40) });
+        } else {
+          for (let ci = 0; ci < 3; ci++) {
+            const ca = (Math.PI * 2 * ci) / 3;
+            spawnEnemy('charger', {
+              x: clamp(sqPos.x + Math.cos(ca) * 44, 40, CONFIG.WORLD_SIZE - 40),
+              y: clamp(sqPos.y + Math.sin(ca) * 44, 40, CONFIG.WORLD_SIZE - 40)
+            });
+          }
+        }
+      }
+
       for (let i = 0; i < batch; i++) {
         let r = Math.random() * totalW;
         let type = 'basic';
@@ -531,7 +550,7 @@
     const bossArmor = isHidden
       ? (CONFIG.BOSS_ARMOR_CAP ?? 0.48)
       : Math.min(CONFIG.BOSS_ARMOR_CAP ?? 0.48, rawBossArmor);
-    const burstCapRatio = isHidden ? 0.060 : (def.isFinal ? 0.065 : (CONFIG.BOSS_BURST_CAP_RATIO ?? 0.075));
+    const burstCapRatio = isHidden ? 0.12 : (def.isFinal ? 0.13 : (CONFIG.BOSS_BURST_CAP_RATIO ?? 0.14));
 
     const boss = {
       eid: (App.state.nextEntityId = (App.state.nextEntityId || 1) + 1),

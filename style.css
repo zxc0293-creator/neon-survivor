@@ -1522,13 +1522,12 @@ html, body {
 
 .skin-sprite-thumb {
   display: inline-block;
-  width: 42px;
-  height: 42px;
+  width: 48px;
+  height: 48px;
   background-size: 400% 400%;
   background-position: 0% 0%;
   background-repeat: no-repeat;
   image-rendering: pixelated;
-  image-rendering: crisp-edges;
 }
 
 .skin-card.selected .skin-sprite-thumb {
@@ -1579,14 +1578,13 @@ html, body {
 
 .skin-mini-thumb {
   display: inline-block;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   vertical-align: middle;
   background-size: 400% 400%;
   background-position: 0% 0%;
   background-repeat: no-repeat;
   image-rendering: pixelated;
-  image-rendering: crisp-edges;
   margin-right: 3px;
 }
 
@@ -2523,12 +2521,13 @@ html, body {
 
 .codex-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
   margin-bottom: 8px;
 }
 .codex-tab-btn {
-  padding: 8px 6px;
+  padding: 7px 4px;
+  font-size: 11.5px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(15, 23, 48, 0.72);
@@ -3751,20 +3750,19 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  transform: translateY(-6px);
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 12px color-mix(in srgb, var(--stage-accent) 48%, transparent));
+  animation: stageFloat 2.8s ease-in-out infinite;
 }
 
 .skin-stage-sprite {
   display: inline-block;
-  width: clamp(104px, 28vw, 132px);
-  height: clamp(104px, 28vw, 132px);
+  width: 128px;
+  height: 128px;
   background-size: 400% 400%;
   background-position: 0% 0%;
   background-repeat: no-repeat;
   image-rendering: pixelated;
-  image-rendering: crisp-edges;
-  filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 14px color-mix(in srgb, var(--stage-accent) 55%, transparent));
-  animation: skinPreviewWalk 0.72s steps(1) infinite, stageFloat 2.8s ease-in-out infinite;
+  animation: skinPreviewWalk 0.72s steps(1) infinite;
 }
 
 .stage-mecha-emblem {
@@ -4012,13 +4010,12 @@ html, body {
 
 .skin-detail-sprite {
   display: inline-block;
-  width: 58px;
-  height: 58px;
+  width: 64px;
+  height: 64px;
   background-size: 400% 400%;
   background-position: 0% 0%;
   background-repeat: no-repeat;
   image-rendering: pixelated;
-  image-rendering: crisp-edges;
   animation: skinPreviewWalk 0.7s steps(1) infinite;
 }
 
@@ -4445,6 +4442,8 @@ html, body {
   .stage-holo-ring.ring-inner { width: 100px; height: 100px; }
   .lobby-stage { gap: 5px; }
   .lobby-start-btn { padding: 12px 12px; font-size: 15px; }
+  .free-pool-toggle { padding: 5px 8px; font-size: 10.5px; }
+  .levelup-eq-detail { max-height: 112px; overflow-y: auto; }
   .lobby-bottom-nav { padding: 5px 10px calc(6px + var(--safe-bottom)); }
 }
 
@@ -4864,13 +4863,16 @@ html, body {
 
 .lu-eq-slot {
   position: relative;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
   border-radius: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 13px;
+  font-family: inherit;
   background: rgba(30, 41, 59, 0.7);
   color: #64748b;
 }
@@ -4879,11 +4881,117 @@ html, body {
   background: rgba(0, 240, 255, 0.14);
   border: 1px solid rgba(0, 240, 255, 0.35);
   color: #f8fafc;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.lu-eq-slot.filled:hover {
+  transform: translateY(-1px);
+  border-color: rgba(0, 240, 255, 0.75);
+}
+
+.lu-eq-slot.filled.selected {
+  border-color: #00f0ff;
+  background: rgba(0, 240, 255, 0.28);
+  box-shadow: 0 0 0 2px rgba(0, 240, 255, 0.28);
+  transform: translateY(-1px);
 }
 
 .lu-eq-slot.filled.evo {
   background: rgba(250, 204, 21, 0.18);
   border-color: rgba(250, 204, 21, 0.65);
+}
+
+.lu-eq-slot.filled.evo.selected {
+  border-color: #ffd166;
+  background: rgba(250, 204, 21, 0.32);
+  box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.32);
+}
+
+.levelup-eq-detail {
+  margin-top: 6px;
+  text-align: left;
+  padding: 8px 10px;
+  font-size: 11.5px;
+}
+
+/* v7.21 자유 무기고 토글 · 시너지 팁 · 파일럿 특수 도전 도장 */
+.free-pool-toggle {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.72);
+  color: #94a3b8;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.free-pool-toggle.locked {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.free-pool-toggle:not(.locked):hover {
+  border-color: rgba(0, 240, 255, 0.55);
+  color: #e2e8f0;
+}
+
+.free-pool-toggle.active {
+  border-color: rgba(250, 204, 21, 0.75);
+  background: rgba(250, 204, 21, 0.16);
+  color: #fde68a;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.18);
+}
+
+.synergy-tip-bar {
+  margin-top: 8px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.10), rgba(168, 85, 247, 0.12));
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  color: #e0f2fe;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.synergy-tip-bar strong {
+  color: #ffd166;
+}
+
+.pilot-challenge-row {
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px dashed rgba(148, 163, 184, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.pilot-challenge-row em {
+  font-style: normal;
+  color: #94a3b8;
+  font-size: 10.5px;
+}
+
+.pilot-challenge-row.done {
+  border-style: solid;
+  border-color: rgba(250, 204, 21, 0.62);
+  background: rgba(250, 204, 21, 0.12);
+  color: #fef08a;
+}
+
+.pilot-challenge-row.done em {
+  color: #fde047;
+  font-weight: 700;
 }
 
 .lu-eq-slot em {
