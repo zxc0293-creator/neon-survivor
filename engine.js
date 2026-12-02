@@ -2903,15 +2903,22 @@
     requestAnimationFrame(loop);
   }
 
+  let appBooted = false;
   function bootGameApp() {
+    if (appBooted) return;
+    if (typeof App.renderLobby !== 'function' || typeof App.render !== 'function') return;
+    appBooted = true;
     syncSettingsUi();
     renderLobby();
     lastTime = performance.now();
     requestAnimationFrame(loop);
   }
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bootGameApp, { once: true });
-  } else {
+  // defer 스크립트 실행 시 document.readyState는 이미 'interactive'이며,
+  // 후속 defer 모듈(spawner/renderer/ui_hud/ui_levelup/coop_ui) 로드 완료 후 DOMContentLoaded가 발생함
+  if (document.readyState === 'complete' && typeof App.renderLobby === 'function' && typeof App.render === 'function') {
     queueMicrotask(bootGameApp);
+  } else {
+    document.addEventListener('DOMContentLoaded', bootGameApp, { once: true });
+    window.addEventListener('load', bootGameApp, { once: true });
   }
 })();
