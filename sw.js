@@ -2,26 +2,26 @@
    NEON CORE SURVIVOR v7.2 - Service Worker (sw.js)
    네트워크 우선(최신 업데이트 즉시 반영) + 오프라인 캐시 폴백
    ========================================================= */
-const CACHE_NAME = 'neon-survivor-v7.18';
+const CACHE_NAME = 'neon-survivor-v7.19';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './style.css?v=7.18',
-  './data.js?v=7.18',
-  './evolutions.js?v=7.18',
-  './audio.js?v=7.18',
-  './net.js?v=7.18',
-  './combat.js?v=7.18',
-  './reactions.js?v=7.18',
-  './weapons.js?v=7.18',
-  './entities.js?v=7.18',
-  './enemies.js?v=7.18',
-  './engine.js?v=7.18',
-  './spawner.js?v=7.18',
-  './renderer.js?v=7.18',
-  './ui_hud.js?v=7.18',
-  './ui_levelup.js?v=7.18',
-  './coop_ui.js?v=7.18',
+  './style.css?v=7.19',
+  './data.js?v=7.19',
+  './evolutions.js?v=7.19',
+  './audio.js?v=7.19',
+  './net.js?v=7.19',
+  './combat.js?v=7.19',
+  './reactions.js?v=7.19',
+  './weapons.js?v=7.19',
+  './entities.js?v=7.19',
+  './enemies.js?v=7.19',
+  './engine.js?v=7.19',
+  './spawner.js?v=7.19',
+  './renderer.js?v=7.19',
+  './ui_hud.js?v=7.19',
+  './ui_levelup.js?v=7.19',
+  './coop_ui.js?v=7.19',
   './manifest.json',
   './assets/icons/favicon-32.png',
   './assets/icons/apple-touch-icon.png',
@@ -68,8 +68,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // 버전 쿼리(?v=)가 포함된 정적 스크립트·CSS 및 아이콘/스킨 이미지는 Cache-First로 고속 로드
-  const isImmutableAsset = url.searchParams.has('v') || url.pathname.includes('/assets/');
+  // 아이콘/스킨 이미지(/assets/)는 Cache-First로 고속 로드 (HTML·CSS·JS는 아래 Network-First로 항상 최신 동기화)
+  const isImmutableAsset = url.pathname.includes('/assets/');
   if (isImmutableAsset) {
     event.respondWith(
       caches.match(event.request).then((cached) => {
