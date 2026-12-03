@@ -314,6 +314,16 @@
 
     if ((boss.restTimer || 0) > 0) {
       boss.restTimer -= dt;
+      // v7.26: 휴식 중에도 제자리 고정이 아닌 완만한 압박 이동 (0.35배속)
+      const rdx = p.x - boss.x;
+      const rdy = p.y - boss.y;
+      const rDist = Math.hypot(rdx, rdy) || 1;
+      if (rDist > boss.r + 36) {
+        const slowM = (boss.status && boss.status.slow > 0) ? 0.65 : 1.0;
+        const rSpd = (boss.spd || 92) * 0.35 * slowM;
+        boss.x = clamp(boss.x + (rdx / rDist) * rSpd * dt, 44, CONFIG.WORLD_SIZE - 44);
+        boss.y = clamp(boss.y + (rdy / rDist) * rSpd * dt, 44, CONFIG.WORLD_SIZE - 44);
+      }
       return true;
     }
 
@@ -357,7 +367,20 @@
     }
 
     boss.patternCd = (boss.patternCd ?? 2.0) - dt;
-    if (boss.patternCd > 0) return false;
+    if (boss.patternCd > 0) {
+      // v7.26: 패턴 쿨타임 중 플레이어를 향해 기본 추격 이동(걷기)
+      const cdx = p.x - boss.x;
+      const cdy = p.y - boss.y;
+      const cDist = Math.hypot(cdx, cdy) || 1;
+      if (cDist > boss.r + 28) {
+        const slowM = (boss.status && boss.status.slow > 0) ? 0.65 : 1.0;
+        const chaseMult = cDist > 260 ? 1.28 : 1.05;
+        const cSpd = (boss.spd || 92) * chaseMult * slowM;
+        boss.x = clamp(boss.x + (cdx / cDist) * cSpd * dt, 44, CONFIG.WORLD_SIZE - 44);
+        boss.y = clamp(boss.y + (cdy / cDist) * cSpd * dt, 44, CONFIG.WORLD_SIZE - 44);
+      }
+      return true;
+    }
 
     const pIdx = boss.patternIdx || 0;
     let pattern = boss.patterns[pIdx % boss.patterns.length];

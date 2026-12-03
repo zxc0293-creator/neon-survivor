@@ -217,10 +217,26 @@ window.CombatSystem = (() => {
   }
 
   function addFloatText(state, x, y, text, color = '#ffffff', size = 13, isCrit = false, meta = null) {
-    if (state.floatTexts.length > 85) state.floatTexts.shift();
     const ownerId = meta && meta.ownerId !== undefined
       ? meta.ownerId
       : (state._boundPlayer ? state._boundPlayer.id : (state.localPlayerId || 0));
+    // v7.26: 동일 적 단시간(0.22초) 내 다단 히트 데미지 숫자 합산 표기
+    if (meta && meta.enemyId && meta.dmgAmount > 0) {
+      const fts = state.floatTexts;
+      for (let i = fts.length - 1; i >= Math.max(0, fts.length - 18); i--) {
+        const ft = fts[i];
+        if (ft && ft.enemyId === meta.enemyId && ft.isCrit === isCrit && ft.ownerId === ownerId && (ft.maxLife - ft.life) <= 0.22) {
+          ft._dmgSum = (ft._dmgSum || 0) + meta.dmgAmount;
+          ft.text = isCrit ? `${ft._dmgSum}!` : `${ft._dmgSum}`;
+          ft.x = x;
+          ft.y = Math.min(ft.y, y - 10);
+          ft.life = ft.maxLife;
+          ft.size = Math.min(isCrit ? 19 : 15, Math.max(ft.size, size) + 0.5);
+          return;
+        }
+      }
+    }
+    if (state.floatTexts.length > 85) state.floatTexts.shift();
     state.floatTexts.push({
       x: x + (Math.random() - 0.5) * 16,
       y: y - 10,
@@ -229,6 +245,8 @@ window.CombatSystem = (() => {
       size,
       isCrit,
       ownerId,
+      enemyId: meta && meta.enemyId ? meta.enemyId : 0,
+      _dmgSum: meta && meta.dmgAmount > 0 ? meta.dmgAmount : 0,
       isNormalDmg: !!(meta && meta.isNormalDmg),
       life: isCrit ? 0.76 : 0.60,
       maxLife: isCrit ? 0.76 : 0.60
@@ -551,14 +569,14 @@ window.CombatSystem = (() => {
     if (state._boundPlayer && state._boundPlayer.damageLog) {
       state._boundPlayer.damageLog[key] = (state._boundPlayer.damageLog[key] || 0) + amount;
     }
-    // 0.25초 버킷 합산으로 dpsEvents 배열 폭증 방지 (최대 ~52개 유지)
+    // 0.25초 버킷 합산으로 dpsEvents 배열 폭증 방지 (30초 창 = 최대 ~120개 유지)
     const bucketT = Math.floor((state.elapsed || 0) * 4) * 0.25;
     const evs = state.dpsEvents;
     if (evs.length > 0 && evs[evs.length - 1].t === bucketT) {
       evs[evs.length - 1].dmg += amount;
     } else {
       evs.push({ t: bucketT, dmg: amount });
-      if (evs.length > 64) {
+      if (evs.length > 140) {
         const cutoff = (state.elapsed || 0) - CONFIG.DPS_WINDOW_SEC;
         let drop = 0;
         while (drop < evs.length && evs[drop].t < cutoff) drop++;

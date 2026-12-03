@@ -424,20 +424,26 @@
 
       const selChar = (parsed.selectedChar && CHAR_MAP[parsed.selectedChar]) ? parsed.selectedChar : 'runner';
 
+      const clearedChars = (parsed.clearedChars && typeof parsed.clearedChars === 'object') ? parsed.clearedChars : {};
+      const runHistory = Array.isArray(parsed.runHistory) ? parsed.runHistory.slice(0, 10) : [];
+      const hasAnyClear = Object.values(clearedChars).some(c => c && (c.normal || c.hard))
+        || runHistory.some(r => r && (r.victory || (Number(r.stage) || 0) >= CONFIG.FINAL_STAGE));
+      const hardUnlocked = !!(parsed.hardUnlocked || hasAnyClear);
+
       const nextSave = {
         ...base,
         unlockedChars: mergedChars,
-        clearedChars: parsed.clearedChars || {},
+        clearedChars,
         pilotChallenges: (parsed.pilotChallenges && typeof parsed.pilotChallenges === 'object') ? parsed.pilotChallenges : {},
-        hardUnlocked: !!parsed.hardUnlocked,
-        freeWeaponPool: !!(parsed.hardUnlocked && parsed.freeWeaponPool),
+        hardUnlocked,
+        freeWeaponPool: !!(hardUnlocked && parsed.freeWeaponPool),
         discoveredEvos: cleanEvos,
         unlockedUpgrades: mergedUnlocked,
         bestRecord: bestRec,
-        runHistory: Array.isArray(parsed.runHistory) ? parsed.runHistory.slice(0, 10) : [],
+        runHistory,
         selectedChar: selChar,
         selectedSkin: (parsed.selectedSkin && SKIN_MAP && SKIN_MAP[parsed.selectedSkin]) ? parsed.selectedSkin : 'default',
-        selectedDiff: parsed.selectedDiff === 'hard' && parsed.hardUnlocked ? 'hard' : 'normal',
+        selectedDiff: parsed.selectedDiff === 'hard' && hardUnlocked ? 'hard' : 'normal',
         equippedSkills: eq.slice(0, CONFIG.ACTIVE_SKILL_SLOTS),
         ambientEnabled: parsed.ambientEnabled !== false,
         autoMoveEnabled: !!parsed.autoMoveEnabled,
@@ -1582,6 +1588,14 @@
       state.victoryAchieved = true;
       state.victoryPendingTimer = 1.45;
       for (const pl of activePlayers) pl.invuln = Math.max(pl.invuln || 0, 2.5);
+      // v7.26: 60F 최종 보스 격파 즉시 HARD·자유 무기고 해금 플래그 선저장 (모달 전 이탈/새로고침 유실 방지)
+      const localP0 = getLocalPlayer(state);
+      const clearCharId = (localP0 && localP0.charId) || state.charId;
+      state._newlyUnlockedHard = !saveData.hardUnlocked;
+      saveData.hardUnlocked = true;
+      if (!saveData.clearedChars[clearCharId]) saveData.clearedChars[clearCharId] = {};
+      saveData.clearedChars[clearCharId][state.diffId] = true;
+      persistSave();
       updateBestRecord(state);
       showBanner('🏆 ECLIPSE CORE 격파! 미션 완료!', 'evo');
       if (state.isCoop && state.isHost) {
@@ -1708,7 +1722,8 @@
     const localP = getLocalPlayer(state);
     const charId = (localP && localP.charId) || state.charId;
     const charDef = CHAR_MAP[charId];
-    const newlyUnlockedHard = !saveData.hardUnlocked;
+    const newlyUnlockedHard = !!(state._newlyUnlockedHard || !saveData.hardUnlocked);
+    state._newlyUnlockedHard = false;
     saveData.hardUnlocked = true;
     if (!saveData.clearedChars[charId]) saveData.clearedChars[charId] = {};
     saveData.clearedChars[charId][state.diffId] = true;
@@ -1866,6 +1881,31 @@
     return { dx, dy, d: Math.hypot(dx, dy) };
   }
 
+  // v7.26: 장착 무기 최장 유효 사거리 계산 (AUTO 교전 거리 보정용)
+  function getMaxEquippedWeaponRange(st, pl) {
+    const upg = (pl && pl.upgrades) || (st && st.upgrades) || {};
+    const areaM = ((pl && pl.stats && pl.stats.areaMult) || (st && st.stats && st.stats.areaMult) || 1);
+    let maxR = 0;
+    const rangeTable = {
+      orbital: 115, katana: 155, hammer: 175, flamer: 185, coil: 165,
+      aegis_bash: 155, blood_whip: 175, blood_scythe: 165, blood_nova: 170,
+      lance: 360, frost: 240, trail: 150, hazard: 280, blood_spike: 280,
+      drone: 360, turret: 380, clone: 400, wisp: 380, pylon: 300, over_sentinel: 420, crimson_bat: 320,
+      pulse: 460, homing: 500, shrapnel: 320, ricochet_disc: 420, icicle: 440,
+      arc_boomerang: 360, rail_sniper: 560, photon_crossbow: 520, mark_revolver: 480,
+      chain: 380, laser: 440, thunder: 440, blackhole: 360, meteor_strike: 420, ion_cannon: 480
+    };
+    for (const [id, lv] of Object.entries(upg)) {
+      if (!lv || lv <= 0) continue;
+      const baseR = rangeTable[id];
+      if (baseR) {
+        const scaled = baseR <= 200 ? Math.round(baseR * Math.min(1.35, areaM)) : baseR;
+        if (scaled > maxR) maxR = scaled;
+      }
+    }
+    return maxR > 0 ? maxR : 320;
+  }
+
   function computeAutoMoveVector(st, pl) {
     if (!st || !pl || pl.downed || pl.eliminated) return { dx: 0, dy: 0 };
 
@@ -1875,11 +1915,17 @@
     const px = pl.x;
     const py = pl.y;
     const pr = pl.r || 10;
+    const effRange = getMaxEquippedWeaponRange(st, pl);
+    const rangeCapNorm = clamp(effRange * 0.72, 95, 210);
+    const rangeCapElite = clamp(effRange * 0.80, 115, 245);
+    const rangeCapBoss = clamp(effRange * 0.88, 135, 295);
 
-    // 1) 적 회피 (보스/엘리트 가중 + 근접 선회)
+    // 1) 적 회피 (보스/엘리트 가중 + 근접 선회 + 장착 무기 사거리 비율 보정)
     let nearestEnemyDist = Infinity;
     let nearEnemyDx = 0;
     let nearEnemyDy = 0;
+    let engageTarget = null;
+    let engageDist2 = Infinity;
     const enemies = st.enemies || [];
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
@@ -1887,7 +1933,11 @@
       const dx = px - e.x;
       const dy = py - e.y;
       const d2 = dx * dx + dy * dy;
-      const avoidR = (e.isBoss ? 310 : (e.isElite ? 245 : 210)) + (e.r || 14);
+      if (d2 < engageDist2) {
+        engageDist2 = d2;
+        engageTarget = e;
+      }
+      const avoidR = (e.isBoss ? rangeCapBoss : (e.isElite ? rangeCapElite : rangeCapNorm)) + (e.r || 14);
       if (d2 >= avoidR * avoidR) continue;
       const d = Math.sqrt(d2) || 1;
       const t = 1 - d / avoidR;
@@ -1903,12 +1953,23 @@
         nearEnemyDy = ny;
       }
     }
-    if (nearestEnemyDist < 190) {
+    const strafeRange = Math.min(190, rangeCapNorm + 15);
+    if (nearestEnemyDist < strafeRange) {
       // 직진 후퇴로 구석에 몰리지 않도록 접선 선회 성분 혼합
       const strafeDir = ((Math.floor(st.elapsed * 0.45) % 2) === 0) ? 1 : -1;
-      const strafeW = (1 - nearestEnemyDist / 190) * 0.95;
+      const strafeW = (1 - nearestEnemyDist / strafeRange) * 0.95;
       fx += -nearEnemyDy * strafeDir * strafeW;
       fy += nearEnemyDx * strafeDir * strafeW;
+    }
+    // 위험도가 낮고 최단 적이 최장 무기 사거리 밖에 있으면 교전 거리까지 접근
+    if (engageTarget && dangerLevel < 0.65) {
+      const ed = Math.sqrt(engageDist2) || 1;
+      const desiredDist = Math.max(90, effRange * 0.78);
+      if (ed > desiredDist && ed < 720) {
+        const pullW = clamp((ed - desiredDist) / 220, 0.25, 1.15);
+        fx += ((engageTarget.x - px) / ed) * pullW;
+        fy += ((engageTarget.y - py) / ed) * pullW;
+      }
     }
 
     // 2) 적 탄막 회피 (측면 직교 회피 우선)
@@ -2722,7 +2783,7 @@
           Combat.addFloatText(state, nearest.x, nearest.y - 20, `HP +${amt}`, '#4ade80', 14);
         } else if (pk.type === 'magnet') {
           for (const g of state.gems) g.magnetized = true;
-          Combat.addFloatText(state, nearest.x, nearest.y - 20, 'MAGNET!', '#38bdf8', 15, true);
+          Combat.addFloatText(state, nearest.x, nearest.y + (nearest.r || 10) + 24, 'MAGNET!', '#38bdf8', 14, true);
         }
         state.pickups.splice(i, 1);
       }
@@ -2942,7 +3003,7 @@
     const margin = 18;
     return {
       x: clamp(cam.x + (sx - canvas.width * 0.5) / zoom, margin, CONFIG.WORLD_SIZE - margin),
-      y: clamp(cam.y + (sy - canvas.height * 0.5) / zoom, margin, CONFIG.WORLD_SIZE - margin)
+      y: clamp(cam.y + (sy - (canvas.height * 0.5 + (cam.offsetY || 0))) / zoom, margin, CONFIG.WORLD_SIZE - margin)
     };
   }
 

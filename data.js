@@ -7,7 +7,7 @@
 window.GAME_DATA = (() => {
   const CONFIG = {
     WORLD_SIZE: 3000,
-    STAGE_DURATION: 12,         // 12초마다 스테이지 상승 (11분 48초에 60스테이지 도달)
+    STAGE_DURATION: 12,         // 12초마다 스테이지 상승 (보스전 타이머 정지 포함 60스테이지 약 15~25분 완주)
     BOSS_INTERVAL: 10,          // 10스테이지마다 보스 출현
     FINAL_STAGE: 60,            // 60스테이지 최종 보스 격파 시 엔딩
     HIDDEN_BOSS_STAGE: 80,      // 무한모드 80스테이지 히든 최종 보스 (3페이즈)
@@ -16,8 +16,8 @@ window.GAME_DATA = (() => {
     WAVE_EVENT_INTERVAL: 32,    // v7.16: 38 -> 32초마다 웨이브 이벤트 (전투 밀도 강화)
     FIELD_OBJECT_INTERVAL: 42,  // 42초마다 보급 포드 / 붉은 제단 출현
     BOSS_TARGET_FIGHT_SEC: 30,  // v7.17 평균 DPS 연동 보스 체력 기준(초)
-    BOSS_DPS_WEIGHT: 0.42,      // v7.17 광역 평균 DPS -> 1:1 보스 환산 계수 완화
-    BOSS_HP_CAP_MULT: 3.8,      // v7.17 보스 최대 체력 상한 배수 (baseHp 기준 · ST.30 체력 절벽 해소)
+    BOSS_DPS_WEIGHT: 0.30,      // v7.26 광역 평균 DPS -> 1:1 보스 환산 계수 완화 (0.42 -> 0.30)
+    BOSS_HP_CAP_MULT: 2.1,      // v7.26 보스 최대 체력 상한 배수 (3.8 -> 2.1, 잡몹 스폰 상향 역효과 방지)
     BOSS_ARMOR_BASE: 0.20,      // v3.0: 10스테이지 보스 기본 피해 경감 (20%)
     BOSS_ARMOR_PER_10ST: 0.045, // 10스테이지마다 보스 장갑 +4.5%
     BOSS_ARMOR_CAP: 0.48,       // 보스 기본 피해 경감 상한 (48%)
@@ -25,7 +25,7 @@ window.GAME_DATA = (() => {
     BOSS_BURST_OVERFLOW_MULT: 0.30,// 초과 폭딜 효율 30%
     BOSS_SHIELD_REGEN_RATIO: 0.20, // 보스 실드 재생 회복 비율 (20%)
     BOSS_SHIELD_REGEN_MAX: 2,      // 보스 실드 재생 전투당 최대 발동 횟수
-    DPS_WINDOW_SEC: 12,
+    DPS_WINDOW_SEC: 30,
     GLOBAL_DMG_MULT: 1.00,      // v6.81 노-메타 표준 전역 피해 기준치 (1.00)
 
     WEAPON_SLOTS_BASE: 6,
@@ -140,8 +140,8 @@ window.GAME_DATA = (() => {
 
   function getXpForNextLevel(level) {
     const lv = Math.max(1, level);
-    if (lv <= 1) return 28;
-    return Math.round(28 + lv * 22 + Math.pow(lv, 1.88) * 4.5);
+    if (lv <= 1) return 30;
+    return Math.round(30 + lv * 24 + Math.pow(lv, 1.90) * 4.8);
   }
 
   // =========================================================
@@ -558,8 +558,8 @@ window.GAME_DATA = (() => {
       tier: 0, unlockCost: 0, owner: 'aegis', primaryRole: 'melee', tags: ['melee'],
       desc: '근접 고속 회전 칼날 · 적 밀치기' },
     { id: 'katana', name: '네온 카타나', icon: '⚔️', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: 'aegis', primaryRole: 'melee', tags: ['melee'], canPierce: true,
-      desc: '자동 조준 근접 베기(직격 1.22배) + 짧은 관통 검기 파동 · 🎯 표식' },
+      tier: 0, unlockCost: 0, owner: 'aegis', primaryRole: 'melee', tags: ['melee'], canPierce: false, innateInfinitePierce: true,
+      desc: '자동 조준 근접 베기(직격 1.22배) + 짧은 무한 관통 검기 파동 · 🎯 표식' },
     { id: 'hammer', name: '썬더 해머', icon: '🔨', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, owner: 'aegis', primaryRole: 'melee', tags: ['melee', 'aoe'],
       desc: '전방 직선 지진 균열 + 끝점 충격파 폭발 · 💫 기절' },
@@ -613,10 +613,10 @@ window.GAME_DATA = (() => {
       tier: 0, unlockCost: 0, owner: null, primaryRole: 'projectile', tags: ['projectile', 'aoe'],
       desc: '자동 추적 광역 폭발 유도 미사일 발사' },
     { id: 'shrapnel', name: '분열탄', icon: '🎇', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: null, primaryRole: 'projectile', tags: ['projectile'], canPierce: true,
-      desc: '적 처치 · 보스 8타마다 관통 파편 비산' },
+      tier: 0, unlockCost: 0, owner: null, primaryRole: 'projectile', tags: ['projectile'], canPierce: false,
+      desc: '적 처치 · 보스 8타마다 비관통 파편 비산' },
     { id: 'ricochet_disc', name: '리코셰 디스크', icon: '💿', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: 'runner', primaryRole: 'projectile', tags: ['projectile'], canPierce: true,
+      tier: 0, unlockCost: 0, owner: 'runner', primaryRole: 'projectile', tags: ['projectile'], canPierce: false,
       desc: '적 사이를 3~5회 고속 도탄하는 네온 원반 · 도탄마다 피해 +8% 증폭' },
     { id: 'lance', name: '크림슨 랜스', icon: '🩸', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, owner: 'crimson', primaryRole: 'melee', tags: ['melee'], canPierce: true,
@@ -625,7 +625,7 @@ window.GAME_DATA = (() => {
       tier: 0, unlockCost: 0, owner: null, primaryRole: 'projectile', tags: ['projectile'], canPierce: true,
       desc: '관통 빙창 발사 (냉기 적 +35% 추가 피해)' },
     { id: 'arc_boomerang', name: '아크 부메랑', icon: '🪃', category: 'attack', slotType: 'weapon', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: 'runner', primaryRole: 'projectile', tags: ['projectile', 'aoe'],
+      tier: 0, unlockCost: 0, owner: 'runner', primaryRole: 'projectile', tags: ['projectile', 'aoe'], canPierce: false, innateInfinitePierce: true,
       desc: '적을 무한 관통해 날아갔다 돌아오는 왕복 부메랑 (기본 무한 관통)' },
     { id: 'rail_sniper', name: '레일 저격총', icon: '🎯', category: 'attack', slotType: 'weapon', maxLv: 5,
       tier: 0, unlockCost: 0, owner: 'deadeye', primaryRole: 'projectile', tags: ['projectile'], canPierce: true,
@@ -714,7 +714,7 @@ window.GAME_DATA = (() => {
     { id: 'tag_summon_over', name: '소환 과부하 코어', icon: '🔋', category: 'utility', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0, owner: 'operator', tags: ['summon'],
       desc: '소환 개체수 증가 · 소환 공속 +8% · 소환 무기 공격력 +10%' },
-    { id: 'tag_elemental', name: '원소 촉매', icon: '⚗️', category: 'status', slotType: 'passive', maxLv: 5,
+    { id: 'tag_elemental', name: '원소 촉매', icon: '⚗️', category: 'utility', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0, owner: null, tags: ['fire', 'volt', 'ice', 'poison'],
       desc: '원소 연쇄 반응 피해 +18%' },
 
@@ -762,18 +762,18 @@ window.GAME_DATA = (() => {
     { id: 'st_poison', name: '중독 코어', icon: '☠️', category: 'status', slotType: 'element', maxLv: 5,
       tier: 0, unlockCost: 0, owner: null, tags: ['poison'],
       desc: '모든 무기 타격 시 ☠️ 맹독 부여 (최대 5중첩) · Lv.5 도달 시 A/B 원소 각성' },
-    { id: 'st_mark', name: '표식 코어', icon: '🎯', category: 'status', slotType: 'passive', maxLv: 5,
+    { id: 'st_mark', name: '표식 모듈', icon: '🎯', category: 'utility', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0, owner: null,
       desc: '타격 시 🎯 약점 표식 (받는 피해 +18~30%)' },
-    { id: 'st_stun', name: '기절 코어', icon: '💫', category: 'status', slotType: 'passive', maxLv: 5,
+    { id: 'st_stun', name: '기절 모듈', icon: '💫', category: 'utility', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0, owner: null,
       desc: '타격 시 💫 기절 부여 (냉기와 빙결 파쇄)' },
     { id: 'st_slow', name: '냉기 코어', icon: '❄️', category: 'status', slotType: 'element', maxLv: 5,
       tier: 0, unlockCost: 0, owner: null, tags: ['ice'],
       desc: '모든 무기 타격 시 ❄️ 냉기(감속) 부여 · Lv.5 도달 시 A/B 원소 각성' },
-    { id: 'chain_reactor', name: '연쇄 반응기', icon: '⚗️', category: 'status', slotType: 'passive', maxLv: 5,
-      tier: 0, unlockCost: 0, owner: 'arcmage', tags: ['fire', 'volt', 'ice', 'poison'],
-      desc: '원소 반응 시 주변 1~3기에게 55% 연쇄 폭발 전파 (레벨당 전파 수 ↑)' }
+    { id: 'chain_reactor', name: '연쇄 반응기', icon: '⚗️', category: 'utility', slotType: 'passive', maxLv: 5,
+      tier: 0, unlockCost: 0, owner: null, tags: ['fire', 'volt', 'ice', 'poison'],
+      desc: '원소 반응 시 주변 1~3기에게 42% 연쇄 폭발 전파 (레벨당 전파 수 ↑)' }
   ];
 
   // =========================================================

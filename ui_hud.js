@@ -572,6 +572,8 @@
     }
     if (item.canPierce) {
       detailPills.push('<span class="tag-pill tag-pierce">🏹 관통 가능</span>');
+    } else if (item.innateInfinitePierce) {
+      detailPills.push('<span class="tag-pill tag-pierce">∞ 기본 무한관통</span>');
     }
     detailEl.innerHTML = `
       <div class="detail-head">
@@ -809,6 +811,7 @@
         tag: ocTag ? `★ 진화 · ${ocTag}` : '★ 무기 진화',
         tags: (w && w.tags) ? w.tags : [],
         canPierce: !!(w && w.canPierce),
+        innateInfinitePierce: !!(w && w.innateInfinitePierce),
         desc: e.desc,
         hint: `기반 무기: ${w ? `${w.icon} ${w.name}` : e.weapon}${ocTag ? ` · 오버클럭: ${ocTag}` : ''}`
       });
@@ -896,6 +899,7 @@
         tag: `${cat ? cat.label : '모듈'}${exclBadge}`,
         tags: (u.slotType === 'weapon' && u.tags) ? u.tags : [],
         canPierce: !!(u.slotType === 'weapon' && u.canPierce),
+        innateInfinitePierce: !!(u.slotType === 'weapon' && u.innateInfinitePierce),
         desc: u.desc,
         hint: getEvolutionHint(u.id, saveData.discoveredEvos, st.upgrades, s.evoPassiveDiscount || 0, st.evolutions)
       };
@@ -1072,6 +1076,7 @@
           tag: `${cat ? cat.label : '모듈'}${exclBadge}`,
           tags: (u.slotType === 'weapon' && u.tags) ? u.tags : [],
           canPierce: !!(u.slotType === 'weapon' && u.canPierce),
+        innateInfinitePierce: !!(u.slotType === 'weapon' && u.innateInfinitePierce),
           desc: u.desc,
           hint: getEvolutionHint(u.id, saveData.discoveredEvos, st.upgrades, s.evoPassiveDiscount || 0, st.evolutions)
         };

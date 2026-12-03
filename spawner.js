@@ -115,7 +115,7 @@
       r: def.r, hp, maxHp: hp, shield, maxShield: shield,
       spd: def.spd * scale.spdMult * worldMods.enemySpdMult,
       dmg: Math.round(def.dmg * scale.dmgMult * worldMods.enemyDmgMult),
-      xp: Math.round(def.xp * 1.05) + Math.floor(App.state.stage * 0.45),
+      xp: Math.round(def.xp * 0.90) + Math.floor(App.state.stage * 0.38),
       color: def.color, shape: def.shape, ai: def.ai || null,
       isElite: !!def.isElite,
       shootCd: def.shootCd ? def.shootCd * (0.65 + Math.random() * 0.6) : 0,
@@ -444,10 +444,11 @@
     if (App.state.spawnTimer <= 0) {
       const coopSc = getCoopScale(App.state);
       const worldMods = App.state.teamWorldMods || App.state.stats;
-      const baseInterval = Math.max(0.18, 0.72 - App.state.stage * 0.014);
+      const earlyBoost = App.state.stage <= 35 ? 0.72 : 0.85;
+      const baseInterval = Math.max(0.16, (0.64 - App.state.stage * 0.013) * earlyBoost);
       App.state.spawnTimer = baseInterval / (worldMods.spawnMult * coopSc.spawnRate);
 
-      const batch = Math.min(7, 2 + Math.floor(App.state.stage / 7));
+      const batch = Math.min(9, 3 + Math.floor(App.state.stage / 6));
       const st = App.state.stage;
       // 스테이지 해금 적 기반 가중치 풀 (v7.21: ST.37+ 일반 드론 비중 축소 + 특수 편대 조합 강화)
       const weights = [
@@ -538,7 +539,9 @@
         ? CONFIG.BOSS_TARGET_FIGHT_SEC * 0.78
         : CONFIG.BOSS_TARGET_FIGHT_SEC);
     const dpsHp = Math.round(avgDps * CONFIG.BOSS_DPS_WEIGHT * dpsTargetSec * (App.state.diffId === 'hard' ? 1.25 : 1.0));
-    const maxHpCap = Math.round(baseHp * CONFIG.BOSS_HP_CAP_MULT);
+    // v7.26: ST.10·20 보스는 고정 HP에 가깝게 유지 (최대 baseHp × 1.18), 이후는 2.1배 상한 캡 적용
+    const capMult = stageNum <= 20 ? 1.18 : CONFIG.BOSS_HP_CAP_MULT;
+    const maxHpCap = Math.round(baseHp * capMult);
     const rawFinalHp = clamp(Math.max(baseHp, dpsHp), baseHp, maxHpCap);
     const initShieldRatio = Array.isArray(def.phaseShieldRatios) ? (def.phaseShieldRatios[0] || 0) : (def.shieldRatio || 0);
     const finalHp = initShieldRatio > 0 ? Math.round(rawFinalHp / (1 + initShieldRatio * 0.55)) : rawFinalHp;

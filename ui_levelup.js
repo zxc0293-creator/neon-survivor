@@ -487,7 +487,7 @@
     return choices;
   }
 
-  function renderTagPillsHtml(tags, ownerCharId = null, canPierce = false) {
+  function renderTagPillsHtml(tags, ownerCharId = null, canPierce = false, innateInfinitePierce = false) {
     const pills = [];
     if (tags && tags.length) {
       for (const t of tags) {
@@ -497,6 +497,8 @@
     }
     if (canPierce) {
       pills.push('<span class="tag-pill tag-pierce">🏹 관통 가능</span>');
+    } else if (innateInfinitePierce) {
+      pills.push('<span class="tag-pill tag-pierce">∞ 기본 무한관통</span>');
     }
     if (ownerCharId && CHAR_MAP[ownerCharId]) {
       const ch = CHAR_MAP[ownerCharId];
@@ -544,6 +546,7 @@
         tag: u.slotType === 'element' ? `✦ 원소 각성 (${evo.branch || 'A'})` : `★ 무기 진화 (${evo.branch || 'A'})`,
         tags: (u.slotType === 'weapon' && u.tags) ? u.tags : [],
         canPierce: !!(u.slotType === 'weapon' && u.canPierce),
+        innateInfinitePierce: !!(u.slotType === 'weapon' && u.innateInfinitePierce),
         desc: evo.desc,
         hint: `기반: ${u.icon} ${u.name}`
       } : {
@@ -553,6 +556,7 @@
         tag: `${cat ? cat.label : '모듈'}${exclBadge}`,
         tags: (u.slotType === 'weapon' && u.tags) ? u.tags : [],
         canPierce: !!(u.slotType === 'weapon' && u.canPierce),
+        innateInfinitePierce: !!(u.slotType === 'weapon' && u.innateInfinitePierce),
         desc: u.desc,
         hint: getEvolutionHint(u.id, saveData.discoveredEvos, st.upgrades, s.evoPassiveDiscount || 0, st.evolutions)
       };
@@ -659,6 +663,7 @@
     syncAutoLevelUpButtons();
 
     ui.cardContainer.classList.toggle('banish-mode', !!App.state.banishMode);
+    ui.cardContainer.classList.toggle('compact-grid', App.currentCards.length >= 5);
     const levelupModal = ui.levelupOverlay && ui.levelupOverlay.querySelector('.levelup-modal');
     if (levelupModal) levelupModal.classList.toggle('is-banish', !!App.state.banishMode);
 
@@ -736,7 +741,7 @@
           pipsHtml = renderLevelPipsHtml(cur, (isWeapon || isElement) ? reqLv : item.data.maxLv);
         }
         const baseTags = isWeapon ? (item.data.tags || []).slice(0, 3) : [];
-        tagsHtml = renderTagPillsHtml(baseTags, item.data.owner || null, !!(isWeapon && item.data.canPierce));
+        tagsHtml = renderTagPillsHtml(baseTags, item.data.owner || null, !!(isWeapon && item.data.canPierce), !!(isWeapon && item.data.innateInfinitePierce));
         if (isWeapon) {
           const progHtml = renderTagSetProgressHtml(item.data.id, App.state.upgrades);
           if (progHtml) tagsHtml += progHtml;
@@ -816,11 +821,20 @@
     App.modalUnlockAt = performance.now() + 350;
     App.state.mode = 'levelup';
     App.state.banishMode = false;
+    const beforePending = Math.max(1, App.state.pendingLevelUps || 1);
+    if (!App.state._levelUpQueueTotal || beforePending > App.state._levelUpQueueTotal) {
+      App.state._levelUpQueueTotal = beforePending;
+    }
     App.state.pendingLevelUps = Math.max(0, App.state.pendingLevelUps - 1);
+    const queueTotal = App.state._levelUpQueueTotal || 1;
+    const queueStep = Math.min(queueTotal, queueTotal - App.state.pendingLevelUps);
+    if (App.state.pendingLevelUps <= 0) App.state._levelUpQueueTotal = 0;
     App.currentCards = buildCardChoices();
 
     Sound.play('levelup');
-    ui.levelupTitle.textContent = `LEVEL UP! (LV.${App.state.level})`;
+    ui.levelupTitle.textContent = queueTotal > 1
+      ? `LEVEL UP! LV.${App.state.level} (대기 ${queueStep}/${queueTotal})`
+      : `LEVEL UP! (LV.${App.state.level})`;
     if (ui.coopLevelupStatus) ui.coopLevelupStatus.classList.add('hidden');
     renderLevelUpCards();
     ui.levelupOverlay.classList.remove('hidden');

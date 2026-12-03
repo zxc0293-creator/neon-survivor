@@ -1185,8 +1185,7 @@
             const baseA = Math.atan2(target.y - p.y, target.x - p.x);
             const spd = (isEvoA ? 640 : 540) * pSpeed;
             const ocArea = getOcAreaMult(state, 'ricochet_disc');
-            const ocPierce = getOcPierceAdd(state, 'ricochet_disc');
-            const bounces = (isEvoA ? 7 : (2 + discLv)) + pierceLv + ocPierce;
+            const bounces = (isEvoA ? 7 : (2 + discLv));
             for (let i = 0; i < count; i++) {
               if (state.bullets.length >= 260) break;
               const a = baseA + (i - (count - 1) / 2) * 0.22;
@@ -2012,7 +2011,7 @@
               r: (isEvoA ? 8.5 : (isEvoB ? 7.5 : 6.0)) * lnOcArea,
               dmg: lanceDmg,
               pierce: (isEvoA ? 12 : (isEvoB ? 9 : 6)) + pierceLv + lnOcPierce,
-              life: 0.58,
+              life: 0.78,
               color: isEvoB ? '#fb7185' : (isEvoA ? '#ff2a85' : '#e11d48'),
               hitSet: new Set()
             });
@@ -2495,7 +2494,7 @@
           }
           playLocalSfx(state, 'slash');
         } else {
-          const range = (isEvoA ? 142 : (102 + scytheLv * 9)) * scyScale;
+          const range = (isEvoA ? 164 : (120 + scytheLv * 10)) * scyScale;
           const dmg = Math.round((isEvoA ? 92 : (38 + scytheLv * 14)) * bloodScale);
           const halfArc = isEvoA ? Math.PI : (Math.PI / 3); // v3.0: 기본 120° 장사거리 / 진화 A 원형 확장
           const src = isEvoA ? 'evo_crimson_eclipse' : 'blood_scythe';
@@ -2520,7 +2519,8 @@
             while (diff > Math.PI) diff -= Math.PI * 2;
             while (diff < -Math.PI) diff += Math.PI * 2;
             if (Math.abs(diff) <= halfArc) {
-              const died = damageEnemy(state, e, dmg, {
+              const scytheHitDmg = e.isBoss ? Math.round(dmg * 1.25) : dmg;
+              const died = damageEnemy(state, e, scytheHitDmg, {
                 source: src, color: '#fb7185', knockback: isEvoA ? 20 : 14,
                 forceStatus: 'shock', statusDur: 3.2, statusExtra: { dmg: shockDmg }
               });

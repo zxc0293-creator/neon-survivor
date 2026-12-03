@@ -2658,15 +2658,40 @@ html, body {
    반응형 보정 (초소형 스마트폰 · 가로모드 · 태블릿/PC · 호버)
    ========================================================= */
 @media (max-width: 480px) {
-  .xp-float-text { font-size: 8px; right: 8px; }
-  .hud-left { top: calc(13px + var(--safe-top)); max-width: calc(100vw - 98px); }
-  .hud-center { top: calc(14px + var(--safe-top)); max-width: calc(100vw - 118px); }
-  .hud-right { top: calc(17px + var(--safe-top)); }
+  .xp-float-text { font-size: 8.5px; right: 8px; top: calc(3px + var(--safe-top)); }
+  .hud-center { top: calc(10px + var(--safe-top)); max-width: calc(100vw - 112px); }
+  .hud-left { top: calc(42px + var(--safe-top)); max-width: calc(100vw - 88px); }
+  .hud-left .core-inline { display: none; }
+  .hud-right { top: calc(10px + var(--safe-top)); }
   .pause-fab { width: 32px; height: 28px; font-size: 12px; }
-  #minimapCanvas { width: 66px; height: 66px; }
-  .boss-hud { top: calc(124px + var(--safe-top)); width: calc(100vw - 20px); }
-  #hud.has-boss .alert-banner { top: calc(176px + var(--safe-top)); }
+  #minimapCanvas { width: 62px; height: 62px; }
+  .boss-hud { top: calc(96px + var(--safe-top)); width: calc(100vw - 20px); }
+  #hud.has-boss .alert-banner { top: calc(150px + var(--safe-top)); }
   .sound-toggle-btn { font-size: 10.5px; padding: 7px 4px; }
+  .card-container.compact-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .card-container.compact-grid .upgrade-card {
+    padding: 7px 8px;
+    gap: 4px;
+  }
+  .card-container.compact-grid .card-title {
+    font-size: 12.5px;
+    line-height: 1.2;
+  }
+  .card-container.compact-grid .card-desc {
+    font-size: 10.5px;
+    line-height: 1.28;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .card-container.compact-grid .card-hint,
+  .card-container.compact-grid .card-tags {
+    font-size: 9.5px;
+  }
 }
 
 @media (max-width: 380px) {

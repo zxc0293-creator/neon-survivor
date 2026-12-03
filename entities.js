@@ -532,7 +532,7 @@
               vy: Math.sin(a) * (470 * (1 + pierceLv * 0.08)),
               speed: 410, r: isMissileSalvo ? 5.2 : 3.7,
               dmg: isMissileSalvo ? 36 : (isSwarm ? 22 : (isGuardian ? 26 : (11 + droneLv * 4))),
-              blastR: isMissileSalvo ? 52 * area : 34, pierce: pierceLv,
+              blastR: isMissileSalvo ? 52 * area : 34, pierce: isMissileSalvo ? 0 : pierceLv,
               life: isMissileSalvo ? 2.0 : 1.25, color: isGuardian ? '#38bdf8' : (isSwarm ? '#ffd166' : '#c084fc'), hitSet: new Set()
             });
           }
@@ -1438,6 +1438,7 @@
       }
 
       const bOwnerId = b.ownerId ?? (owner ? owner.id : 0);
+      if (!b.hitSet) b.hitSet = new Set();
       let bulletDone = false;
       forEachEnemyNear(state, b.x, b.y, b.r + 12, (e) => {
         if (bulletDone || (e.invulnTimer || 0) > 0) return;
@@ -1738,6 +1739,10 @@
           } else {
             b.hitSet.add(e);
             let hitDmg = b.dmg;
+            // v7.26 크림슨 랜스 보스·엘리트 특화 피해 보강 (+28%)
+            if (b.kind === 'lance' && (e.isBoss || e.isElite)) {
+              hitDmg = Math.round(hitDmg * 1.28);
+            }
             // 트리플 리피터(B): 동일 대상 연속 명중 2발 +30%, 3발 +70% + 실드 관통
             if (b.isTripleRepeater) {
               const nowT = state.elapsed || 0;
@@ -1916,7 +1921,6 @@
                 if (state.evolutions && state.evolutions.evo_cyber_ricochet && (p._grazeRicochetCd || 0) <= 0) {
                   p._grazeRicochetCd = 0.40;
                   const ocArea = getOcAreaMult(state, 'ricochet_disc');
-                  const ocPierce = getOcPierceAdd(state, 'ricochet_disc');
                   const baseAng = Math.atan2(eb.y - p.y, eb.x - p.x);
                   for (let ri = 0; ri < 4; ri++) {
                     if (state.bullets.length >= 260) break;
@@ -1931,7 +1935,7 @@
                       speed: 620,
                       r: 6.5 * ocArea,
                       dmg: 54,
-                      bouncesLeft: 4 + ocPierce,
+                      bouncesLeft: 4,
                       bounceAmp: 0.12,
                       pierce: 0,
                       life: 1.35,

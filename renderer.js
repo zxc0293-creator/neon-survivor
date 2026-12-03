@@ -418,22 +418,29 @@
     const blink = p.invuln > 0 && Math.floor(t * 22) % 2 === 0;
     const hitFlashRed = (p.invuln || 0) > 0;
 
-    // 1-2) 탄막 회피용 플레이어 발밑 히트박스 가이드 링 (모든 기체·스킨 공통 · 피격 시 붉은 점멸)
+    // 1-2) 탄막 회피용 플레이어 발밑 히트박스 가이드 링 (고대비 외곽선 강조 · 피격 시 붉은 점멸)
     ctx.save();
     if (hitFlashRed) {
       const redPulse = 0.55 + 0.45 * Math.sin(t * 26);
       ctx.fillStyle = `rgba(255, 59, 92, ${0.14 + redPulse * 0.14})`;
       ctx.strokeStyle = `rgba(255, 59, 92, ${0.72 + redPulse * 0.28})`;
-      ctx.lineWidth = 2.0;
+      ctx.lineWidth = 2.4;
     } else {
-      ctx.fillStyle = feverOn ? 'rgba(255, 209, 102, 0.08)' : `${pCol}12`;
-      ctx.strokeStyle = feverOn ? 'rgba(255, 209, 102, 0.52)' : `${pCol}55`;
-      ctx.lineWidth = 1.3;
+      ctx.fillStyle = feverOn ? 'rgba(255, 209, 102, 0.12)' : `${pCol}1a`;
+      ctx.strokeStyle = feverOn ? '#ffd166' : '#ffffff';
+      ctx.lineWidth = 2.0;
     }
     ctx.beginPath();
-    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, p.r + 1.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    if (!hitFlashRed) {
+      ctx.strokeStyle = 'rgba(5, 8, 20, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r + 3.4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
 
     if (!blink) {
@@ -1035,9 +1042,13 @@
     const biome = App.state.biome;
     const shakeX = cam.shake > 0 ? (Math.random() - 0.5) * cam.shake : 0;
     const shakeY = cam.shake > 0 ? (Math.random() - 0.5) * cam.shake : 0;
+    // v7.26: 보스전 중 보스가 최상단 HUD 뒤로 가리지 않도록 카메라 상단 패딩 적용
+    const hasBossActive = !!(App.state.enemies && App.state.enemies.some(e => e.isBoss && !e.dead));
+    const targetOffsetY = hasBossActive ? (w <= 480 ? 48 : 34) : 0;
+    cam.offsetY = (cam.offsetY || 0) + (targetOffsetY - (cam.offsetY || 0)) * 0.12;
 
     ctx.save();
-    ctx.translate(w / 2 + shakeX, h / 2 + shakeY);
+    ctx.translate(w / 2 + shakeX, h / 2 + cam.offsetY + shakeY);
     ctx.scale(cam.zoom, cam.zoom);
     ctx.translate(-cam.x, -cam.y);
 
@@ -1096,9 +1107,10 @@
       if (Math.abs(hz.x - cam.x) > halfW + (hz.r || 120) || Math.abs(hz.y - cam.y) > halfH + (hz.r || 120)) continue;
       if (hz.type === 'volt_strike') {
         const prog = 1 - clamp(hz.telegraph / hz.maxTelegraph, 0, 1);
+        const pulse = 0.5 + 0.5 * Math.sin((App.state.elapsed || 0) * 18);
         ctx.fillStyle = 'rgba(250, 204, 21, 0.14)';
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = pulse > 0.5 ? '#ffffff' : '#fef08a';
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
         ctx.arc(hz.x, hz.y, hz.r, 0, Math.PI * 2);
         ctx.fill();
@@ -1295,12 +1307,19 @@
       if (hz.type !== 'sniper' && (Math.abs(hz.x - cam.x) > halfW + (hz.r || hz.len || 180) || Math.abs(hz.y - cam.y) > halfH + (hz.r || hz.len || 180))) continue;
       if (hz.type === 'meteor') {
         const prog = 1 - clamp(hz.telegraph / hz.maxTelegraph, 0, 1);
-        ctx.fillStyle = 'rgba(255, 42, 133, 0.14)';
-        ctx.strokeStyle = 'rgba(255, 42, 133, 0.85)';
-        ctx.lineWidth = 2;
+        const pulse = 0.5 + 0.5 * Math.sin((App.state.elapsed || 0) * 18);
+        ctx.fillStyle = 'rgba(255, 42, 133, 0.16)';
+        ctx.strokeStyle = 'rgba(255, 42, 133, 0.90)';
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.arc(hz.x, hz.y, hz.r, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
+        // v7.26: 고대비 흰색/노란색 펄스 외곽선으로 후반 이펙트 속에서도 경고 원 시인성 확보
+        ctx.strokeStyle = pulse > 0.5 ? 'rgba(255, 255, 255, 0.92)' : 'rgba(254, 240, 138, 0.92)';
+        ctx.lineWidth = 1.8 + pulse * 1.2;
+        ctx.beginPath();
+        ctx.arc(hz.x, hz.y, hz.r + 2.5, 0, Math.PI * 2);
         ctx.stroke();
         ctx.fillStyle = 'rgba(255, 42, 133, 0.34)';
         ctx.beginPath();
@@ -1499,22 +1518,22 @@
               Math.max(a.y, b.y) < cam.y - halfH - 40 || Math.min(a.y, b.y) > cam.y + halfH + 40) continue;
           const maxR = Math.max(a.linkR || 260, b.linkR || 260);
           if (distSq(a.x, a.y, b.x, b.y) <= maxR * maxR) {
-            ctx.strokeStyle = isFortress ? 'rgba(56, 189, 248, 0.85)' : 'rgba(250, 204, 21, 0.78)';
-            ctx.lineWidth = isFortress ? 7.0 : 3.2;
+            ctx.strokeStyle = isFortress ? 'rgba(56, 189, 248, 0.50)' : 'rgba(250, 204, 21, 0.44)';
+            ctx.lineWidth = isFortress ? 4.8 : 2.4;
             ctx.beginPath();
             ctx.moveTo(a.x, a.y);
             const segs = 5;
             for (let s = 1; s < segs; s++) {
               const frac = s / segs;
               ctx.lineTo(
-                a.x + (b.x - a.x) * frac + (Math.random() - 0.5) * (isFortress ? 14 : 10),
-                a.y + (b.y - a.y) * frac + (Math.random() - 0.5) * (isFortress ? 14 : 10)
+                a.x + (b.x - a.x) * frac + (Math.random() - 0.5) * (isFortress ? 12 : 8),
+                a.y + (b.y - a.y) * frac + (Math.random() - 0.5) * (isFortress ? 12 : 8)
               );
             }
             ctx.lineTo(b.x, b.y);
             ctx.stroke();
-            ctx.strokeStyle = isFortress ? '#fef08a' : '#ffffff';
-            ctx.lineWidth = isFortress ? 2.4 : 1.2;
+            ctx.strokeStyle = isFortress ? 'rgba(254, 240, 138, 0.55)' : 'rgba(255, 255, 255, 0.48)';
+            ctx.lineWidth = isFortress ? 1.6 : 1.0;
             ctx.stroke();
           }
         }
@@ -1525,14 +1544,15 @@
             !(Math.max(pl.x, py.x) < cam.x - halfW - 20 || Math.min(pl.x, py.x) > cam.x + halfW + 20 ||
               Math.max(pl.y, py.y) < cam.y - halfH - 20 || Math.min(pl.y, py.y) > cam.y + halfH + 20)) {
           ctx.strokeStyle = '#67e8f9';
-          ctx.lineWidth = 4.5;
-          ctx.globalAlpha = 0.72 * pAlpha;
+          ctx.lineWidth = 3.0;
+          ctx.globalAlpha = 0.40 * pAlpha;
           ctx.beginPath();
           ctx.moveTo(pl.x, pl.y);
           ctx.lineTo(py.x, py.y);
           ctx.stroke();
           ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 1.8;
+          ctx.lineWidth = 1.2;
+          ctx.globalAlpha = 0.34 * pAlpha;
           ctx.stroke();
           ctx.globalAlpha = pAlpha;
         }
