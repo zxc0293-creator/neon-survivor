@@ -1,27 +1,27 @@
 /* =========================================================
-   NEON CORE SURVIVOR v7.26 - Service Worker (sw.js)
+   NEON CORE SURVIVOR v7.3 - Service Worker (sw.js)
    네트워크 우선(HTTP 캐시 우회 재검증) + 오프라인 캐시 폴백
    ========================================================= */
-const CACHE_NAME = 'neon-survivor-v7.26';
+const CACHE_NAME = 'neon-survivor-v7.3';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './style.css?v=7.26',
-  './data.js?v=7.26',
-  './evolutions.js?v=7.26',
-  './audio.js?v=7.26',
-  './net.js?v=7.26',
-  './combat.js?v=7.26',
-  './reactions.js?v=7.26',
-  './weapons.js?v=7.26',
-  './entities.js?v=7.26',
-  './enemies.js?v=7.26',
-  './engine.js?v=7.26',
-  './spawner.js?v=7.26',
-  './renderer.js?v=7.26',
-  './ui_hud.js?v=7.26',
-  './ui_levelup.js?v=7.26',
-  './coop_ui.js?v=7.26',
+  './style.css?v=7.3',
+  './data.js?v=7.3',
+  './evolutions.js?v=7.3',
+  './audio.js?v=7.3',
+  './net.js?v=7.3',
+  './combat.js?v=7.3',
+  './reactions.js?v=7.3',
+  './weapons.js?v=7.3',
+  './entities.js?v=7.3',
+  './enemies.js?v=7.3',
+  './engine.js?v=7.3',
+  './spawner.js?v=7.3',
+  './renderer.js?v=7.3',
+  './ui_hud.js?v=7.3',
+  './ui_levelup.js?v=7.3',
+  './coop_ui.js?v=7.3',
   './manifest.json',
   './assets/icons/favicon-32.png',
   './assets/icons/apple-touch-icon.png',
