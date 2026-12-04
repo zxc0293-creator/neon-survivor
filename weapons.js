@@ -676,13 +676,13 @@
           // v7.0 오버차지 아크(B): 연쇄 4회 · 고체력·소수 적 왕복 튕김(+35%/타) + 막타 폭발 · 처치 시 잔여 전이
           const first = findPriorityTarget(state, p.x, p.y, 500);
           if (first) {
-            t.chain = 0.88 * cdr * voltCdr;
+            t.chain = 0.98 * cdr * voltCdr;
             const pts = [{ x: p.x, y: p.y }];
             let curr = first;
             let lastHit = null;
             for (let j = 0; j < 4 && curr; j++) {
               pts.push({ x: curr.x, y: curr.y });
-              const hitDmg = Math.round(74 * Math.pow(1.35, j));
+              const hitDmg = Math.round(58 * Math.pow(1.30, j));
               const isFinal = j === 3;
               damageEnemy(state, curr, hitDmg, {
                 source: 'evo_overcharge_arc',
@@ -781,7 +781,7 @@
           // v7.0 스웜 락온 포드(B): 고체력 적 집중 락온 12연사 · 연속 명중당 +10% · 처치 시 잔탄 전이
           const priTarget = findPriorityTarget(state, p.x, p.y, 700);
           if (priTarget) {
-            t.homing = 1.45 * cdr;
+            t.homing = 1.60 * cdr;
             if (!state.pendingRevolvers) state.pendingRevolvers = [];
             const swarmShots = 12 + multiLv * 2;
             for (let si = 0; si < swarmShots; si++) {
@@ -790,7 +790,7 @@
                 delay: si * 0.055,
                 isLockonSwarm: true,
                 targetRef: priTarget,
-                dmg: 48
+                dmg: 38
               });
             }
           }
@@ -828,10 +828,10 @@
         // v7.0 혈류 공명 오라(B): HP 소모 삭제 · 상시 핏빛 오라(지속 출혈+흡혈) · 잃은 체력 비례 공·이속 최대 +25%
         t.blood_nova = (t.blood_nova || 0) - dt;
         if (t.blood_nova <= 0) {
-          t.blood_nova = Math.max(0.18, 0.32 * cdr);
-          const auraR = 132 * meleeScale;
+          t.blood_nova = Math.max(0.15, 0.25 * cdr);
+          const auraR = 168 * meleeScale;
           const missingNorm = clamp(Math.max(0, (p.maxHp || CONFIG.PLAYER_BASE_HP) - p.hp) / Math.max(1, p.maxHp || CONFIG.PLAYER_BASE_HP) / 0.70, 0, 1);
-          const auraDmg = Math.round(36 * (1 + missingNorm * 0.45));
+          const auraDmg = Math.round(68 * (1 + missingNorm * 0.65));
           addEffect(state, { type: 'ring', x: p.x, y: p.y, r: 24, maxR: auraR, color: '#ff2a85', life: 0.24, maxLife: 0.24 });
           let hitAny = false;
           forEachEnemyNear(state, p.x, p.y, auraR, (e) => {
@@ -1504,7 +1504,7 @@
           // v7.0 잔월 일섬(B): 고체력·표식 적 관통 십자 3연참 · 표식 확정 치명 · 처치 쿨 35% 반환(회당 1회·하한 35%) + 잔여 전이
           const priTarget = findPriorityTarget(state, p.x, p.y, 460);
           if (priTarget) {
-            const baseCd = 0.92 * cdr;
+            const baseCd = 1.05 * cdr;
             t.katana = baseCd;
             t._katanaBaseCd = baseCd;
             t._iaidoRefunded = false;
@@ -1515,7 +1515,7 @@
                 delay: si * 0.08,
                 isIaidoSlash: true,
                 targetRef: priTarget,
-                dmg: 118
+                dmg: 94
               });
             }
           }
@@ -1691,7 +1691,7 @@
       if (t.flamer <= 0) {
         const tickInterval = Math.max(0.065, 0.10 * cdr * getOcCdrMult(state, 'flamer'));
         t.flamer = tickInterval;
-        const dmg = isEvoB ? 27 : (isEvoA ? 24 : (8 + flLv * 3.4));
+        const dmg = isEvoB ? 21 : (isEvoA ? 24 : (8 + flLv * 3.4));
         const burnDps = ((isEvoA || isEvoB) ? 45 : (14 + flLv * 6)) * state.stats.dmgMult * (isEvoA ? 2.0 : 1.0);
 
         for (const dirA of dirs) {
@@ -1712,17 +1712,17 @@
                 statusDur: (isEvoA || isEvoB) ? 4.5 : 3.5,
                 statusExtra: { dps: burnDps }
               });
-              // v7.16 플래시 오버(B): 연속 틱에 맞춘 5중첩 적 스택 소모 대폭발 확산
+              // v7.16 플래시 오버(B): 연속 틱에 맞춘 6중첩 적 스택 소모 대폭발 확산
               if (isEvoB && !e.dead) {
                 e._burnStacks = (e._burnStacks || 0) + 1;
-                if (e._burnStacks >= 5) {
+                if (e._burnStacks >= 6) {
                   e._burnStacks = 0;
-                  const foR = 115 * area * aoeArea;
+                  const foR = 100 * area * aoeArea;
                   addEffect(state, { type: 'explosion', x: e.x, y: e.y, r: 12, maxR: foR, color: '#fb923c', life: 0.28, maxLife: 0.28 });
                   if (isLocalContext(state)) window.SoundEngine.play('explosion');
                   forEachEnemyNear(state, e.x, e.y, foR, (other) => {
                     if (distSq(e.x, e.y, other.x, other.y) <= (foR + other.r) * (foR + other.r)) {
-                      damageEnemy(state, other, 92, {
+                      damageEnemy(state, other, 68, {
                         source: 'evo_flash_over', color: '#fde047', knockback: 20,
                         forceStatus: 'burn', statusDur: 4.0, statusExtra: { dps: burnDps }
                       });
@@ -2211,7 +2211,7 @@
         const isEvoB = !!evo.evo_magnet_disc;
         const target = findNearestEnemy(state, p.x, p.y, 560);
         if (target || isEvoA || isEvoB) {
-          t.arc_boomerang = ((isEvoA || isEvoB) ? 1.35 : Math.max(1.25, 2.25 - boomLv * 0.20)) * cdr * getOcCdrMult(state, 'arc_boomerang'); // v7.2: 진화 쿨 1.50 -> 1.35
+          t.arc_boomerang = (isEvoB ? 1.15 : (isEvoA ? 1.35 : Math.max(1.25, 2.25 - boomLv * 0.20))) * cdr * getOcCdrMult(state, 'arc_boomerang');
           const baseA = target ? Math.atan2(target.y - p.y, target.x - p.x) : Math.atan2(p.facingY || 0, p.facingX || 1);
           const count = (isEvoA || isEvoB) ? (3 + multiLv) : (1 + Math.floor(boomLv / 3) + multiLv);
           const speed = ((isEvoA || isEvoB) ? 560 : 490) * pSpeed;
@@ -2233,7 +2233,7 @@
               phaseTimer: (isEvoA || isEvoB) ? 0.56 : 0.56,
               hoverTick: 0,
               r: (isEvoB ? 15 : (isEvoA ? 16 : (10 + boomLv * 1.1))) * area * pSize,
-              dmg: isEvoB ? 86 : (isEvoA ? 92 : (26 + boomLv * 12)), // v7.2: 진화 피해 58/54 -> 86/92 (Lv.4 74 미만 -> 상회)
+              dmg: isEvoB ? 130 : (isEvoA ? 92 : (26 + boomLv * 12)),
               pierce: 999,
               life: (isEvoA || isEvoB) ? 3.8 : 2.8,
               color: isEvoB ? '#34d399' : (isEvoA ? '#ffd166' : '#38bdf8'),
@@ -2277,7 +2277,7 @@
             for (const e of state.enemies) {
               if (e.dead || (e.invulnTimer || 0) > 0) continue;
               if (pointToSegDistSq(e.x, e.y, p.x, p.y, x2, y2) <= (halfW + e.r) * (halfW + e.r)) {
-                damageEnemy(state, e, 215, {
+                damageEnemy(state, e, 170, {
                   source: 'evo_rail_cannon', color: '#38bdf8', bonusCrit: 1.0,
                   forceStatus: 'shock', statusExtra: { dmg: 24 * state.stats.dmgMult }
                 });
@@ -2286,7 +2286,7 @@
             addEffect(state, { type: 'explosion', x: bestTarget.x, y: bestTarget.y, r: 12, maxR: 96 * area, color: '#38bdf8', life: 0.26, maxLife: 0.26 });
             for (const e of state.enemies) {
               if (!e.dead && distSq(bestTarget.x, bestTarget.y, e.x, e.y) <= (96 * area) * (96 * area)) {
-                damageEnemy(state, e, 95, { source: 'evo_rail_cannon', color: '#7dd3fc', bonusCrit: 1.0 });
+                damageEnemy(state, e, 70, { source: 'evo_rail_cannon', color: '#7dd3fc', bonusCrit: 0.65 });
               }
             }
           } else if (isEvoB) {

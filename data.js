@@ -186,8 +186,8 @@ window.GAME_DATA = (() => {
       color: '#c084fc',
       startWeaponLabel: '체인 라이트닝 Lv.2',
       startUpgrades: { chain: 2 },
-      traitText: '원소·반응 피해 +15% · 쿨타임 -4% · 범위 +8% · 피버 충전 +15%',
-      stats: { statusMult: 0.15, cdrAdd: 0.04, areaMult: 0.08, feverGainMult: 0.15 },
+      traitText: '원소·반응 피해 +26% · 쿨타임 -8% · 범위 +12% · 피버 충전 +15%',
+      stats: { statusMult: 0.26, cdrAdd: 0.08, areaMult: 0.12, feverGainMult: 0.15 },
       unlockedByDefault: true,
       unlockText: '기본 해금'
     },
@@ -214,8 +214,11 @@ window.GAME_DATA = (() => {
       color: '#34d399',
       startWeaponLabel: '레일 저격총 Lv.2 (보스·고체력 우선 고치명 관통)',
       startUpgrades: { rail_sniper: 2 },
-      traitText: '치명타 +12% · 치명 피해 +28% · 보스·실드 피해 +16% · 쿨타임 -10% · 치명 표식 · 치명 처치 쿨감',
+      traitText: '체력 +10 · 방어력 +5% · 이속 +8% · 치명타 +12% · 치명 피해 +28% · 보스·실드 피해 +16% · 쿨타임 -10% · 치명 표식 · 치명 처치 쿨감',
       stats: {
+        maxHpAdd: 10,
+        armorDrAdd: 0.05,
+        moveSpeedMult: 0.08,
         critAdd: 0.12,
         critDmgAdd: 0.28,
         bossDmgMultAdd: 0.16,

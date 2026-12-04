@@ -415,12 +415,12 @@
       state.orbitalAngle = (state.orbitalAngle || 0) + dt * (isEvoA ? 6.2 : (isEvoB ? 5.2 : 4.2 + orbLv * 0.45));
       if (isEvoB) {
         t.orbBurstTimer = (t.orbBurstTimer || 0) + dt;
-        if (t.orbBurstTimer >= 4.0) t.orbBurstTimer -= 4.0;
+        if (t.orbBurstTimer >= 3.0) t.orbBurstTimer -= 3.0;
       }
-      const isBurstExpanded = isEvoB && t.orbBurstTimer >= 2.75;
-      const burstFrac = isBurstExpanded ? Math.sin(((t.orbBurstTimer - 2.75) / 1.25) * Math.PI) : 0;
+      const isBurstExpanded = isEvoB && t.orbBurstTimer >= 1.80;
+      const burstFrac = isBurstExpanded ? Math.sin(((t.orbBurstTimer - 1.80) / 1.20) * Math.PI) : 0;
       const count = isEvoA ? 8 : (isEvoB ? 6 : (1 + orbLv));
-      const baseDmg = isEvoA ? 54 : (isEvoB ? (isBurstExpanded ? 74 : 46) : (23 + orbLv * 10));
+      const baseDmg = isEvoA ? 108 : (isEvoB ? (isBurstExpanded ? 135 : 84) : (23 + orbLv * 10));
       const orbScale = Math.min(1.35, 1 + Math.max(0, area - 1) * 0.5 + Math.max(0, meleeArea - 1));
       const nowT = state.elapsed || 0;
       const orbCdKey = `_orbCd${p.id}`;
@@ -429,11 +429,11 @@
       for (let i = 0; i < count; i++) {
         const ring = isEvoA && i >= 4 ? 1 : 0;
         const ang = state.orbitalAngle * (ring ? -1.18 : 1) + (Math.PI * 2 * (isEvoA ? (i % 4) : i)) / (isEvoA ? 4 : count);
-        const baseDist = ring ? 102 : (isEvoA ? 64 : (isEvoB ? 72 : (58 + orbLv * 4)));
+        const baseDist = ring ? 124 : (isEvoA ? 76 : (isEvoB ? 72 : (58 + orbLv * 4)));
         const dist = (baseDist + burstFrac * 155) * orbScale;
         const bx = p.x + Math.cos(ang) * dist;
         const by = p.y + Math.sin(ang) * dist;
-        const br = (isEvoA ? 11.0 : (isEvoB ? 11.5 : 9.0)) * orbScale;
+        const br = (isEvoA ? 14.5 : (isEvoB ? 12.5 : 9.0)) * orbScale;
 
         let orbObj = state.orbitals[i];
         if (!orbObj) {
@@ -445,11 +445,11 @@
 
         forEachEnemyNear(state, bx, by, br, (e) => {
           if ((e[orbCdKey] || 0) <= nowT && distSq(bx, by, e.x, e.y) <= (br + e.r) * (br + e.r)) {
-            e[orbCdKey] = nowT + (isEvoOrb ? 0.11 : 0.15);
+            e[orbCdKey] = nowT + (isEvoA ? 0.08 : (isEvoB ? 0.10 : 0.15));
             damageEnemy(state, e, baseDmg, {
               source: isEvoB ? 'evo_orbital_burst' : (isEvoA ? 'evo_sawstorm' : 'orbital'),
               color: isEvoB ? '#67e8f9' : (isEvoA ? '#ffd166' : '#00f0ff'),
-              bonusCrit: isBurstExpanded ? 0.30 : 0,
+              bonusCrit: isBurstExpanded ? 0.45 : 0,
               knockback: isEvoOrb ? 12 : 8
             });
           }
@@ -556,25 +556,25 @@
         w.y += (ty - w.y) * Math.min(1, dt * 6);
 
         if (isAurora) {
-          // v7.0 오로라 위습(B): 거대 위습 1기 공전 · 광범위 상시 냉기 오라(감속 55%) + 3중첩 시 자동 파쇄
+          // v7.0 오로라 위습(B): 거대 위습 1기 공전 · 광범위 상시 냉기 오라(감속 55%) + 2중첩 시 자동 파쇄
           w.auraTick = (w.auraTick || 0) - dt;
           if (w.auraTick <= 0) {
-            w.auraTick = Math.max(0.22, 0.38 * cdr * sumCd);
-            const auraR = 165 * area;
+            w.auraTick = Math.max(0.18, 0.28 * cdr * sumCd);
+            const auraR = 195 * area;
             addEffect(state, { type: 'frost', x: w.x, y: w.y, r: 22, maxR: auraR, color: '#a5f3fc', life: 0.28, maxLife: 0.28 });
             forEachEnemyNear(state, w.x, w.y, auraR, (e) => {
               if (distSq(w.x, w.y, e.x, e.y) <= (auraR + e.r) * (auraR + e.r)) {
-                damageEnemy(state, e, 36, {
+                damageEnemy(state, e, 76, {
                   source: 'evo_aurora_wisp', color: '#a5f3fc',
                   forceStatus: 'slow', statusDur: 3.5, statusExtra: { slowMult: 0.45 }
                 });
                 if (!e.dead) {
                   e._auroraChill = (e._auroraChill || 0) + 1;
-                  if (e._auroraChill >= 3) {
+                  if (e._auroraChill >= 2) {
                     e._auroraChill = 0;
                     const nowT = state.elapsed || 0;
                     if (!e.isBoss || (e._auroraShatterUntil || 0) <= nowT) {
-                      if (e.isBoss) e._auroraShatterUntil = nowT + 1.8;
+                      if (e.isBoss) e._auroraShatterUntil = nowT + 1.1;
                       triggerElementalReaction(state, e, 'react_shatter', 1);
                     }
                   }
@@ -1368,11 +1368,11 @@
           const dist = Math.hypot(dx, dy) || 1;
           if (dist <= 26) {
             if (b.isMagnetDisc && owner) {
-              const shockR = 95 * state.stats.areaMult;
+              const shockR = 135 * state.stats.areaMult;
               addEffect(state, { type: 'shockwave', x: owner.x, y: owner.y, r: 12, maxR: shockR, color: '#34d399', life: 0.26, maxLife: 0.26 });
               forEachEnemyNear(state, owner.x, owner.y, shockR, (e) => {
                 if (distSq(owner.x, owner.y, e.x, e.y) <= (shockR + e.r) * (shockR + e.r)) {
-                  damageEnemy(state, e, 64, { source: 'evo_magnet_disc', color: '#34d399', knockback: 26 });
+                  damageEnemy(state, e, 125, { source: 'evo_magnet_disc', color: '#34d399', knockback: 26 });
                 }
               });
               owner.magnetSpeedTimer = Math.max(owner.magnetSpeedTimer || 0, 2.0);
@@ -1384,17 +1384,24 @@
           b.vx = (dx / dist) * retSpd;
           b.vy = (dy / dist) * retSpd;
         }
-        // 마그넷 차크람(B): 비행·귀환 경로의 적과 경험치 젬 흡인
+        // 마그넷 차크람(B): 비행·귀환 경로의 적과 경험치 젬 흡인 + 자기장 펄스 틱 피해
         if (b.isMagnetDisc) {
           const pullR = 135;
           const pullR2 = pullR * pullR;
+          b._magPulseCd = (b._magPulseCd || 0) - dt;
+          const doMagPulse = b._magPulseCd <= 0;
+          if (doMagPulse) b._magPulseCd = 0.25;
           forEachEnemyNear(state, b.x, b.y, pullR, (e) => {
-            if (e.isBoss || (e.shield || 0) > 0) return;
             const d2 = distSq(b.x, b.y, e.x, e.y);
-            if (d2 <= pullR2 && d2 > 64) {
-              const d = Math.sqrt(d2) || 1;
-              e.x = clamp(e.x + ((b.x - e.x) / d) * 145 * dt, e.r + 8, CONFIG.WORLD_SIZE - e.r - 8);
-              e.y = clamp(e.y + ((b.y - e.y) / d) * 145 * dt, e.r + 8, CONFIG.WORLD_SIZE - e.r - 8);
+            if (d2 <= pullR2) {
+              if (doMagPulse) {
+                damageEnemy(state, e, 42, { source: 'evo_magnet_disc', color: '#34d399' });
+              }
+              if (!e.dead && !e.isBoss && (e.shield || 0) <= 0 && d2 > 64) {
+                const d = Math.sqrt(d2) || 1;
+                e.x = clamp(e.x + ((b.x - e.x) / d) * 145 * dt, e.r + 8, CONFIG.WORLD_SIZE - e.r - 8);
+                e.y = clamp(e.y + ((b.y - e.y) / d) * 145 * dt, e.r + 8, CONFIG.WORLD_SIZE - e.r - 8);
+              }
             }
           });
           for (let gi = 0; gi < state.gems.length; gi++) {

@@ -26,7 +26,7 @@
     if (!enemy || enemy.dead) return;
     if (!enemy.reactCd) enemy.reactCd = {};
     if ((enemy.reactCd[reactId] || 0) > 0) return;
-    const baseIcd = reactId === 'react_superconduct' ? 1.45 : 1.15;
+    const baseIcd = reactId === 'react_superconduct' ? 1.20 : 1.15;
     enemy.reactCd[reactId] = baseIcd * ((state && state.stats && state.stats.reactionIcdMult) || 1.0);
 
     const biomeGimmick = state.biome ? state.biome.gimmick : 'none';
@@ -39,7 +39,7 @@
 
     // 원소 반응 밸런스: 무기 60~70% : 반응 30~40% 비중 유지 + Lv.50 이후 소프트캡 + 치명타 제외
     const rMult = (state.stats.reactionDmgMult || 1) * biomeMult;
-    const rScale = rMult * 0.62;
+    const rScale = rMult * 0.72;
     const area = Math.min(1.45, state.stats.areaMult * (state.stats.reactionAreaMult || 1));
     const reactLv = Math.min(state.level || 1, 50) + Math.max(0, (state.level || 1) - 50) * 0.25;
     const nextDepth = chainDepth + 1;
@@ -115,9 +115,10 @@
         });
       }
     } else if (reactId === 'react_superconduct') {
-      // 4) ⚡ 감전 + 🎯 표식 -> 고압 연쇄 (3연쇄 · 거리 감쇠 + 감전 전이 제한)
-      const dmg = (28 + reactLv * 2.4) * rScale;
+      // 4) ⚡ 감전 + 🎯 표식 -> 고압 연쇄 (본체 70% + 3연쇄 · 거리 감쇠 + 감전 전이 제한)
+      const dmg = (44 + reactLv * 3.8) * rScale;
       baseReactDmg = dmg;
+      damageEnemy(state, enemy, Math.round(dmg * 0.70), { source: 'react_superconduct', isDot: true, skipDmgMult: true, noCrit: true, color: '#f472b6' });
       const visited = new Set([enemy]);
       const pts = [{ x: enemy.x, y: enemy.y }];
       let curr = enemy;
@@ -140,8 +141,8 @@
       }
     } else if (reactId === 'react_cryoshock') {
       // 5) ⚡ 감전 + ❄️ 냉기 -> 초전도 방전 (주변 표식 각인 -> 고압 연쇄 유도)
-      const blastR = 102 * area;
-      const dmg = (38 + reactLv * 3.4) * rScale;
+      const blastR = 114 * area;
+      const dmg = (50 + reactLv * 4.2) * rScale;
       baseReactDmg = dmg;
       addEffect(state, { type: 'frost', x: enemy.x, y: enemy.y, r: 14, maxR: blastR, color: '#93c5fd', life: 0.30, maxLife: 0.30 });
       addFloatText(state, enemy.x, enemy.y - enemy.r - 12, '초전도!', '#93c5fd', 14, true);
@@ -171,9 +172,9 @@
         applyStatus(state, enemy, 'stun', 0.65, {}, nextDepth);
       }
     } else if (reactId === 'react_blight') {
-      // 7) ☠️ 중독 + 🎯 표식 -> 신경 붕괴 (독소 폭발 + 주변 맹독 2중첩 확산)
+      // 7) ☠️ 중독 + 🎯 표식 -> 신경 붕괴 (독소 폭발 + 주변 맹독 1중첩 확산)
       const blastR = 98 * area;
-      const dmg = (48 + reactLv * 4.0) * rScale;
+      const dmg = (42 + reactLv * 3.5) * rScale;
       baseReactDmg = dmg;
       addEffect(state, { type: 'ring', x: enemy.x, y: enemy.y, r: 12, maxR: blastR, color: '#c084fc', life: 0.30, maxLife: 0.30 });
       addFloatText(state, enemy.x, enemy.y - enemy.r - 12, '신경 붕괴!', '#c084fc', 14, true);
@@ -184,14 +185,13 @@
           damageEnemy(state, other, dmg * 0.40, { source: 'react_blight', isDot: true, skipDmgMult: true, noCrit: true, color: '#c084fc' });
           if (!other.dead && nextDepth <= 2) {
             applyStatus(state, other, 'poison', 4.0, { dps: 10 * state.stats.dmgMult }, nextDepth);
-            applyStatus(state, other, 'poison', 4.0, { dps: 10 * state.stats.dmgMult }, nextDepth + 1);
           }
         }
       });
     } else if (reactId === 'react_toxin_volt') {
       // 8) ☠️ 중독 + ⚡ 감전 -> 부식 방전 (적 실드 대폭 붕괴 + 광역 부식 링)
       const blastR = 104 * area;
-      const dmg = (42 + reactLv * 3.8) * rScale;
+      const dmg = (52 + reactLv * 4.4) * rScale;
       baseReactDmg = dmg;
       addEffect(state, { type: 'ring', x: enemy.x, y: enemy.y, r: 12, maxR: blastR, color: '#34d399', life: 0.28, maxLife: 0.28 });
       addFloatText(state, enemy.x, enemy.y - enemy.r - 12, '⚡부식 방전!', '#34d399', 14, true);
