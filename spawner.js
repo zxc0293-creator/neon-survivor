@@ -444,11 +444,11 @@
     if (App.state.spawnTimer <= 0) {
       const coopSc = getCoopScale(App.state);
       const worldMods = App.state.teamWorldMods || App.state.stats;
-      const earlyBoost = App.state.stage <= 35 ? 0.72 : 0.85;
-      const baseInterval = Math.max(0.16, (0.64 - App.state.stage * 0.013) * earlyBoost);
+      const earlyBoost = App.state.stage <= 35 ? 0.72 : 0.82;
+      const baseInterval = Math.max(0.13, (0.56 - App.state.stage * 0.013) * earlyBoost);
       App.state.spawnTimer = baseInterval / (worldMods.spawnMult * coopSc.spawnRate);
 
-      const batch = Math.min(9, 3 + Math.floor(App.state.stage / 6));
+      const batch = Math.min(13, 4 + Math.floor(App.state.stage / 5));
       const st = App.state.stage;
       // 스테이지 해금 적 기반 가중치 풀 (v7.21: ST.37+ 일반 드론 비중 축소 + 특수 편대 조합 강화)
       const weights = [
@@ -496,8 +496,11 @@
 
     App.state.eliteTimer -= dt;
     if (App.state.eliteTimer <= 0) {
-      App.state.eliteTimer = Math.max(10, 19 - App.state.stage * 0.16);
+      App.state.eliteTimer = Math.max(7.5, 15 - App.state.stage * 0.16);
       spawnEnemy('elite');
+      if (App.state.stage >= 25 && Math.random() < Math.min(0.65, 0.25 + (App.state.stage - 25) * 0.01)) {
+        spawnEnemy('elite');
+      }
     }
 
     App.state.waveEventTimer -= dt;
@@ -553,7 +556,7 @@
     const bossArmor = isHidden
       ? (CONFIG.BOSS_ARMOR_CAP ?? 0.48)
       : Math.min(CONFIG.BOSS_ARMOR_CAP ?? 0.48, rawBossArmor);
-    const burstCapRatio = isHidden ? 0.12 : (def.isFinal ? 0.13 : (CONFIG.BOSS_BURST_CAP_RATIO ?? 0.14));
+    const burstCapRatio = isHidden ? 0.085 : (def.isFinal ? 0.09 : (CONFIG.BOSS_BURST_CAP_RATIO ?? 0.095));
 
     const boss = {
       eid: (App.state.nextEntityId = (App.state.nextEntityId || 1) + 1),

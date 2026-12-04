@@ -13,16 +13,16 @@ window.GAME_DATA = (() => {
     HIDDEN_BOSS_STAGE: 80,      // 무한모드 80스테이지 히든 최종 보스 (3페이즈)
     BIOME_STAGES: 12,           // 12스테이지마다 바이옴 전환 (총 5개)
     BIOME_HP_STEP_MULT: 1.21,   // v7.21 새 바이옴 진입 시 잡몹 체력 +21% (후반 DPS 압사 완화)
-    WAVE_EVENT_INTERVAL: 32,    // v7.16: 38 -> 32초마다 웨이브 이벤트 (전투 밀도 강화)
+    WAVE_EVENT_INTERVAL: 26,    // 26초마다 웨이브 이벤트 (전투 밀도 강화)
     FIELD_OBJECT_INTERVAL: 42,  // 42초마다 보급 포드 / 붉은 제단 출현
-    BOSS_TARGET_FIGHT_SEC: 30,  // v7.17 평균 DPS 연동 보스 체력 기준(초)
-    BOSS_DPS_WEIGHT: 0.30,      // v7.26 광역 평균 DPS -> 1:1 보스 환산 계수 완화 (0.42 -> 0.30)
-    BOSS_HP_CAP_MULT: 2.1,      // v7.26 보스 최대 체력 상한 배수 (3.8 -> 2.1, 잡몹 스폰 상향 역효과 방지)
-    BOSS_ARMOR_BASE: 0.20,      // v3.0: 10스테이지 보스 기본 피해 경감 (20%)
+    BOSS_TARGET_FIGHT_SEC: 30,  // 평균 DPS 연동 보스 체력 기준(초)
+    BOSS_DPS_WEIGHT: 0.38,      // 광역 평균 DPS -> 1:1 보스 환산 계수 보강
+    BOSS_HP_CAP_MULT: 3.0,      // 보스 최대 체력 상한 배수 (고화력 빌드 순삭 방지)
+    BOSS_ARMOR_BASE: 0.20,      // 10스테이지 보스 기본 피해 경감 (20%)
     BOSS_ARMOR_PER_10ST: 0.045, // 10스테이지마다 보스 장갑 +4.5%
     BOSS_ARMOR_CAP: 0.48,       // 보스 기본 피해 경감 상한 (48%)
-    BOSS_BURST_CAP_RATIO: 0.14,    // v7.21 1초당 최대체력 14% 초과 폭딜 시 소프트 감쇠 (극딜 빌드 손맛 강화)
-    BOSS_BURST_OVERFLOW_MULT: 0.30,// 초과 폭딜 효율 30%
+    BOSS_BURST_CAP_RATIO: 0.095,   // 1초당 최대체력 9.5% 초과 폭딜 시 소프트 감쇠
+    BOSS_BURST_OVERFLOW_MULT: 0.22,// 초과 폭딜 효율 22%
     BOSS_SHIELD_REGEN_RATIO: 0.20, // 보스 실드 재생 회복 비율 (20%)
     BOSS_SHIELD_REGEN_MAX: 2,      // 보스 실드 재생 전투당 최대 발동 횟수
     DPS_WINDOW_SEC: 30,
@@ -68,7 +68,7 @@ window.GAME_DATA = (() => {
     PLAYER_BASE_ARMOR: 0.08,
     PLAYER_BASE_SPEED: 236,
     PLAYER_PICKUP_RADIUS: 88,
-    MAX_ENEMIES: 260,
+    MAX_ENEMIES: 340,
     CURSE_APPEAR_CHANCE: 0.38,
 
     // v6.0~6.61 3인 협동 멀티플레이 설정
@@ -125,12 +125,13 @@ window.GAME_DATA = (() => {
     const min = Math.max(0, elapsedSec / 60);
     const biomeIdx = getBiomeIndexForStage(stage);
     const biomeHpMult = Math.pow(CONFIG.BIOME_HP_STEP_MULT, biomeIdx);
-    // v7.21 밸런스: ST.20 이후 스테이지당 잡몹 HP 증가폭 완만화 (0.035 -> 0.024)
-    const lateStageHpMult = stage > 20 ? (1 + (stage - 20) * 0.024) : 1.0;
+    // ST.20 이후 잡몹 HP 성장 + ST.50+ 후반/엔드리스 구간 추가 내구도 보강
+    const lateStageHpMult = stage > 20 ? (1 + (stage - 20) * 0.036) : 1.0;
+    const endlessHpMult = stage > 50 ? (1 + (stage - 50) * 0.028) : 1.0;
     // v7.16 밸런스: 4분(20스테이지) 이후 적 대미지 성장률을 대폭 완화해 후반 억까 원샷 방지
     const dmgMin = min <= 4 ? min : (min <= 8 ? 4 + (min - 4) * 0.48 : 5.92 + (min - 8) * 0.28);
     return {
-      hpMult:     Math.pow(1 + min * 0.58, 1.49) * biomeHpMult * lateStageHpMult * diff.enemyHpMult,
+      hpMult:     Math.pow(1 + min * 0.58, 1.49) * biomeHpMult * lateStageHpMult * endlessHpMult * diff.enemyHpMult,
       bossHpMult: Math.pow(1 + min * 0.65, 1.48) * diff.enemyHpMult,
       biomeHpMult,
       dmgMult:    Math.pow(1 + dmgMin * 0.25, 1.12) * diff.enemyDmgMult,
@@ -185,8 +186,8 @@ window.GAME_DATA = (() => {
       color: '#c084fc',
       startWeaponLabel: '체인 라이트닝 Lv.2',
       startUpgrades: { chain: 2 },
-      traitText: '원소·반응 피해 +30% · 쿨타임 -6% · 범위 +15% · 피버 충전 +15%',
-      stats: { statusMult: 0.30, cdrAdd: 0.06, areaMult: 0.15, feverGainMult: 0.15 },
+      traitText: '원소·반응 피해 +15% · 쿨타임 -4% · 범위 +8% · 피버 충전 +15%',
+      stats: { statusMult: 0.15, cdrAdd: 0.04, areaMult: 0.08, feverGainMult: 0.15 },
       unlockedByDefault: true,
       unlockText: '기본 해금'
     },
@@ -419,10 +420,10 @@ window.GAME_DATA = (() => {
       name: '중력 붕괴',
       shortName: '중력붕괴',
       icon: '🌀',
-      elementLabel: '🕳️ 3초 탄막 흡수 블랙홀 · 보스 표식',
+      elementLabel: '🕳️ 3초 중력 특이점 · 약점 표식(+50%) · 종료 폭발',
       cd: 11.5,
       color: '#c084fc',
-      desc: '3초간 적과 탄환을 빨아들이는 특이점 소환! 보스도 50% 감속 + 약점 표식(+50%)'
+      desc: '3초간 주변 적을 빨아들이는 특이점 소환! 약점 표식(+50%) · 종료 시 광역 중력 대폭발'
     },
     {
       id: 'sk_plague',
@@ -773,7 +774,7 @@ window.GAME_DATA = (() => {
       desc: '모든 무기 타격 시 ❄️ 냉기(감속) 부여 · Lv.5 도달 시 A/B 원소 각성' },
     { id: 'chain_reactor', name: '연쇄 반응기', icon: '⚗️', category: 'utility', slotType: 'passive', maxLv: 5,
       tier: 0, unlockCost: 0, owner: null, tags: ['fire', 'volt', 'ice', 'poison'],
-      desc: '원소 반응 시 주변 1~3기에게 42% 연쇄 폭발 전파 (레벨당 전파 수 ↑)' }
+      desc: '원소 반응 시 주변 1~3기에게 30% 연쇄 폭발 전파 (레벨당 전파 수 ↑)' }
   ];
 
   // =========================================================

@@ -164,11 +164,11 @@
         type: 'napalm'
       });
     } else if (skillId === 'sk_gravity') {
-      // 5) 중력 붕괴: 3.0초 지속 대형 중력 특이점 (적 탄환 흡수 소멸 + 보스 50% 감속/표식 + 종료 폭발)
+      // 5) 중력 붕괴: 3.0초 지속 대형 중력 특이점 (일반 적 흡인 + 표식 + 종료 폭발 · 탄환 제거 및 보스 감속 제거)
       const target = findNearestEnemy(state, ox, oy, 420 * scale);
       const cx = target ? target.x : clamp(ox + (p.facingX || 1) * 140 * scale, 60, CONFIG.WORLD_SIZE - 60);
       const cy = target ? target.y : clamp(oy + (p.facingY || 0) * 140 * scale, 60, CONFIG.WORLD_SIZE - 60);
-      const pullR = 275 * area;
+      const pullR = 240 * area;
       if (!isMirror) {
         playLocalSfx(state, 'shockwave');
         shakeLocalCamera(state, 11);
@@ -180,7 +180,6 @@
         skipDmgMult: true,
         isEvo: !isMirror,
         isGravitySkill: true,
-        absorbsEBullets: true,
         x: cx, y: cy,
         r: (isMirror ? 18 : 26) * scale,
         pullR,
@@ -195,10 +194,8 @@
           damageEnemy(state, e, baseDmg * 0.85, { source: src, skipDmgMult: true, color: '#c084fc' });
           if (!e.dead) {
             applyStatus(state, e, 'mark', isMirror ? 4.5 : 6.0, { bonus: 0.50 });
-            if (e.isBoss || (e.shield || 0) > 0) {
-              applyStatus(state, e, 'slow', isMirror ? 3.5 : 5.0);
-            } else {
-              applyStatus(state, e, 'stun', isMirror ? 0.9 : 1.8);
+            if (!e.isBoss && (e.shield || 0) <= 0) {
+              applyStatus(state, e, 'stun', isMirror ? 0.9 : 1.5);
             }
           }
         }
@@ -575,10 +572,10 @@
       if (!e.dead && distSq(p.x, p.y, e.x, e.y) <= r * r) {
         damageEnemy(state, e, dmg, {
           source: 'evo_absolute_zero', color: '#a5f3fc',
-          forceStatus: 'slow', statusDur: 4.2, statusExtra: { slowMult: 0.30 }
+          forceStatus: 'slow', statusDur: 3.6, statusExtra: { slowMult: 0.48 }
         });
-        if (!e.dead && Math.random() < 0.45) {
-          applyStatus(state, e, 'stun', 0.9);
+        if (!e.dead && Math.random() < 0.25) {
+          applyStatus(state, e, 'stun', 0.75);
         }
       }
     }
@@ -885,10 +882,10 @@
       if (t.frost <= 0) {
         const isEvoA = !!evo.evo_absolute_zero;
         const isEvoB = !!evo.evo_permafrost_field;
-        t.frost = (isEvoA ? 1.95 : (isEvoB ? 2.50 : Math.max(1.70, 3.65 - frostLv * 0.36))) * cdr * getOcCdrMult(state, 'frost');
-        const dmg = isEvoA ? 68 : (isEvoB ? 42 : (18 + frostLv * 9));
+        t.frost = (isEvoA ? 2.35 : (isEvoB ? 2.50 : Math.max(1.70, 3.65 - frostLv * 0.36))) * cdr * getOcCdrMult(state, 'frost');
+        const dmg = isEvoA ? 64 : (isEvoB ? 42 : (18 + frostLv * 9));
         if (isEvoA) {
-          const r = 310 * area * aoeArea * getOcAreaMult(state, 'frost');
+          const r = 235 * area * aoeArea * getOcAreaMult(state, 'frost');
           triggerAbsoluteZeroWave(state, r, dmg);
           if (!state.pendingFrosts) state.pendingFrosts = [];
           state.pendingFrosts.push({ delay: 0.24, r, dmg });
@@ -1381,40 +1378,39 @@
         const target = findNearestEnemy(state, p.x, p.y, 480);
         if (target) {
           if (isEvoB) {
-            // v7.0 쌍성 퀘이사(B): 소형 블랙홀 2기 서로 공전하며 추적 이동 · 경로 적 흡인 + 탄환 흡수
-            t.blackhole = 4.2 * cdr;
+            // 쌍성 퀘이사(B): 소형 블랙홀 2기 서로 공전하며 추적 이동 · 경로 적 흡인 (탄환 흡수 제거)
+            t.blackhole = 4.6 * cdr;
             for (let qi = 0; qi < 2; qi++) {
               state.blackholes.push({
                 source: 'evo_twin_quasar',
                 ownerId: p.id,
                 isTwinQuasar: true,
-                absorbsEBullets: true,
                 centerX: target.x, centerY: target.y,
                 x: target.x + (qi === 0 ? -42 : 42),
                 y: target.y,
                 orbitAngle: qi * Math.PI,
                 r: 20 * area * aoeArea,
-                pullR: 175 * area * aoeArea,
+                pullR: 155 * area * aoeArea,
                 dmg: 28,
                 boomDmg: 105,
                 tickTimer: 0,
-                life: 4.5,
-                maxLife: 4.5,
+                life: 4.2,
+                maxLife: 4.2,
                 isEvo: true
               });
             }
           } else {
-            t.blackhole = (isEvoA ? 4.3 : Math.max(3.5, 6.1 - bhLv * 0.45)) * cdr * getOcCdrMult(state, 'blackhole');
+            t.blackhole = (isEvoA ? 5.0 : Math.max(3.8, 6.2 - bhLv * 0.45)) * cdr * getOcCdrMult(state, 'blackhole');
             state.blackholes.push({
               source: isEvoA ? 'evo_singularity' : 'blackhole',
               x: target.x, y: target.y,
-              r: (isEvoA ? 30 : 18 + bhLv * 2) * area * aoeArea,
-              pullR: (isEvoA ? 265 : 148 + bhLv * 20) * area * aoeArea,
-              dmg: isEvoA ? 32 : (11 + bhLv * 4),
-              boomDmg: isEvoA ? 192 : (48 + bhLv * 20),
+              r: (isEvoA ? 26 : 18 + bhLv * 2) * area * aoeArea,
+              pullR: (isEvoA ? 205 : 138 + bhLv * 16) * area * aoeArea,
+              dmg: isEvoA ? 30 : (11 + bhLv * 4),
+              boomDmg: isEvoA ? 175 : (48 + bhLv * 20),
               tickTimer: 0,
-              life: isEvoA ? 4.0 : 2.6 + bhLv * 0.25,
-              maxLife: isEvoA ? 4.0 : 2.6 + bhLv * 0.25,
+              life: isEvoA ? 3.6 : 2.6 + bhLv * 0.25,
+              maxLife: isEvoA ? 3.6 : 2.6 + bhLv * 0.25,
               isEvo: isEvoA
             });
           }

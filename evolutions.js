@@ -227,8 +227,8 @@
       id: 'evo_twin_quasar', weapon: 'blackhole', branch: 'B', weaponReq: 5,
       name: '쌍성 퀘이사', icon: '🌌', roleTag: '이동 흡수',
       compare: '고정 폭파 vs 이동 흡수',
-      summary: '소형 블랙홀 2기 공전 추적 · 경로 적 흡인 + 탄환 흡수',
-      desc: '소형 블랙홀 2개가 서로 공전하며 적을 추적 이동하고 경로의 적 흡인 및 적 탄환을 흡수합니다.'
+      summary: '소형 블랙홀 2기 공전 추적 · 경로 적 흡인 + 종료 폭발',
+      desc: '소형 블랙홀 2개가 서로 공전하며 적을 추적 이동하고 경로의 적을 흡인한 뒤 폭발합니다.'
     },
 
     {
@@ -250,8 +250,8 @@
       id: 'evo_absolute_zero', weapon: 'frost', branch: 'A', weaponReq: 5,
       name: '절대영도', icon: '🧊', roleTag: '광역 파동',
       compare: '광역 파동 vs 지형·파쇄',
-      summary: '전방위 2중 냉기 파동 · 70% 감속 + 확률 기절 파쇄',
-      desc: '전방위 2중 냉기 파동으로 70% 강력 감속과 확률 기절 파쇄를 발동합니다.'
+      summary: '전방위 2중 냉기 파동 · 52% 감속 + 확률 기절 파쇄',
+      desc: '전방위 2중 냉기 파동으로 52% 강력 감속과 확률 기절 파쇄를 발동합니다.'
     },
     {
       id: 'evo_permafrost_field', weapon: 'frost', branch: 'B', weaponReq: 5,
@@ -272,8 +272,8 @@
       id: 'evo_blight_cloud', weapon: 'hazard', branch: 'B', weaponReq: 5,
       name: '블라이트 클라우드', icon: '☣️', roleTag: '이동·방깎',
       compare: '고정 이중원소 vs 이동·방깎',
-      summary: '적 밀집 추적 독 구름(받피증 +30% 부식) · 처치 시 분열',
-      desc: '적 밀집 지역을 추적하는 독 구름(받는 피해 +30% 부식)을 생성하고 중독 적 처치 시 구름이 분열합니다.'
+      summary: '적 밀집 추적 독 구름(받피증 +18% 부식) · 처치 시 분열',
+      desc: '적 밀집 지역을 추적하는 독 구름(받는 피해 +18% 부식)을 생성하고 중독 적 처치 시 구름이 분열합니다.'
     },
 
     {

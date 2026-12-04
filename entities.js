@@ -1042,41 +1042,18 @@
         bh.y = clamp(bh.centerY + Math.sin(bh.orbitAngle) * 54, 24, CONFIG.WORLD_SIZE - 24);
       }
 
-      // 중력 붕괴 스킬 특이점 & 쌍성 퀘이사: 범위 내 적 탄환 흡수 소멸
-      if (bh.absorbsEBullets) {
-        const absR2 = bh.pullR * bh.pullR;
-        const eatR2 = (bh.r + 22) * (bh.r + 22);
-        for (let k = state.eBullets.length - 1; k >= 0; k--) {
-          const eb = state.eBullets[k];
-          const d2 = distSq(bh.x, bh.y, eb.x, eb.y);
-          if (d2 <= absR2) {
-            if (d2 <= eatR2) {
-              spawnParticles(state, eb.x, eb.y, '#c084fc', 2, 65);
-              swapPop(state.eBullets, k);
-            } else {
-              const dist = Math.sqrt(d2) || 1;
-              eb.x += ((bh.x - eb.x) / dist) * 320 * dt;
-              eb.y += ((bh.y - eb.y) / dist) * 320 * dt;
-            }
-          }
-        }
-      }
-
       const bhPullR2 = bh.pullR * bh.pullR;
       forEachEnemyNear(state, bh.x, bh.y, bh.pullR, (e) => {
         const d2 = distSq(bh.x, bh.y, e.x, e.y);
         if (d2 <= bhPullR2) {
           if (!e.isBoss && (e.shield || 0) <= 0 && !timeStopped) {
             const dist = Math.sqrt(d2) || 1;
-            const pull = (bh.isPhantomDecoy ? 115 : (bh.isEvo ? 195 : 135)) * dt;
+            const pull = (bh.isPhantomDecoy ? 115 : (bh.isEvo ? 145 : 115)) * dt;
             e.x += ((bh.x - e.x) / dist) * pull;
             e.y += ((bh.y - e.y) / dist) * pull;
           }
           if (doTick) {
             damageEnemy(state, e, bh.dmg, { source: bh.source, skipDmgMult: !!bh.skipDmgMult, color: bh.isEvo ? '#e879f9' : '#a855f7' });
-            if (bh.isGravitySkill && !e.dead && (e.isBoss || (e.shield || 0) > 0)) {
-              applyStatus(state, e, 'slow', 2.0);
-            }
           }
         }
       });

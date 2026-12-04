@@ -2598,7 +2598,7 @@
       }
 
       if (!timeStopped) {
-        const stunned = e.status && e.status.stun > 0;
+        const stunned = !e.isBoss && e.status && e.status.stun > 0;
         if (!stunned) {
           let spdMult = 1.0;
           if (e.status && e.status.slow > 0) {
