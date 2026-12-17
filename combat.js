@@ -837,7 +837,7 @@ window.CombatSystem = (() => {
 
     const projDmgMult = 1.0 + (cs.projDmgMult || 0) + (tsEf.projDmgAdd || 0);
     let projSpeedMult = 1.0 + precLv * 0.10 + (tsEf.projSpeedAdd || 0);
-    let projPierceAdd = tsEf.projPierceAdd || 0;
+    let projPierceAdd = (cs.projPierceAdd || 0) + (tsEf.projPierceAdd || 0);
     const meleeDmgMult = 1.0 + (cs.meleeDmgMult || 0) + meleeLv * 0.12 + (tsEf.meleeDmgAdd || 0);
     const meleeAreaMult = 1.0 + (cs.meleeAreaMult || 0) + meleeLv * 0.05;
     const meleeKnockMult = 1.0 + meleeLv * 0.05 + (tsEf.meleeKnockAdd || 0);

@@ -12,7 +12,7 @@ window.GAME_DATA = (() => {
     FINAL_STAGE: 60,            // 60스테이지 최종 보스 격파 시 엔딩
     HIDDEN_BOSS_STAGE: 80,      // 무한모드 80스테이지 히든 최종 보스 (3페이즈)
     BIOME_STAGES: 12,           // 12스테이지마다 바이옴 전환 (총 5개)
-    BIOME_HP_STEP_MULT: 1.21,   // v7.21 새 바이옴 진입 시 잡몹 체력 +21% (후반 DPS 압사 완화)
+    BIOME_HP_STEP_MULT: 1.22,   // 새 바이옴 진입 시 잡몹 체력 +22% (중후반 교전 밀도 강화)
     WAVE_EVENT_INTERVAL: 26,    // 26초마다 웨이브 이벤트 (전투 밀도 강화)
     FIELD_OBJECT_INTERVAL: 42,  // 42초마다 보급 포드 / 붉은 제단 출현
     BOSS_TARGET_FIGHT_SEC: 30,  // 평균 DPS 연동 보스 체력 기준(초)
@@ -126,16 +126,16 @@ window.GAME_DATA = (() => {
     const biomeIdx = getBiomeIndexForStage(stage);
     const biomeHpMult = Math.pow(CONFIG.BIOME_HP_STEP_MULT, biomeIdx);
     // ST.20 이후 잡몹 HP 성장 + ST.50+ 후반/엔드리스 구간 추가 내구도 보강
-    const lateStageHpMult = stage > 20 ? (1 + (stage - 20) * 0.036) : 1.0;
+    const lateStageHpMult = stage > 20 ? (1 + (stage - 20) * 0.038) : 1.0;
     const endlessHpMult = stage > 50 ? (1 + (stage - 50) * 0.028) : 1.0;
-    // v7.16 밸런스: 4분(20스테이지) 이후 적 대미지 성장률을 대폭 완화해 후반 억까 원샷 방지
-    const dmgMin = min <= 4 ? min : (min <= 8 ? 4 + (min - 4) * 0.48 : 5.92 + (min - 8) * 0.28);
+    // 4분(20스테이지) 이후 적 대미지 성장률: 억까 원샷은 피하되 긴장감 있는 완만한 상향
+    const dmgMin = min <= 4 ? min : (min <= 8 ? 4 + (min - 4) * 0.50 : 6.00 + (min - 8) * 0.30);
     return {
-      hpMult:     Math.pow(1 + min * 0.58, 1.49) * biomeHpMult * lateStageHpMult * endlessHpMult * diff.enemyHpMult,
+      hpMult:     Math.pow(1 + min * 0.60, 1.50) * biomeHpMult * lateStageHpMult * endlessHpMult * diff.enemyHpMult,
       bossHpMult: Math.pow(1 + min * 0.65, 1.48) * diff.enemyHpMult,
       biomeHpMult,
-      dmgMult:    Math.pow(1 + dmgMin * 0.25, 1.12) * diff.enemyDmgMult,
-      spdMult:    Math.min(diffId === 'hard' ? 2.05 : 1.90, Math.pow(1 + min * 0.090, 1.16) * diff.enemySpdMult)
+      dmgMult:    Math.pow(1 + dmgMin * 0.27, 1.13) * diff.enemyDmgMult,
+      spdMult:    Math.min(diffId === 'hard' ? 2.06 : 1.92, Math.pow(1 + min * 0.094, 1.16) * diff.enemySpdMult)
     };
   }
 
@@ -158,8 +158,8 @@ window.GAME_DATA = (() => {
       color: '#00f0ff',
       startWeaponLabel: '펄스 캐논 Lv.2',
       startUpgrades: { pulse: 2 },
-      traitText: '최대 체력 +5 · 방어력 +4% · 이동속도 +15% · 경험치 +10% · 투사체 피해 +18% · 쿨타임 -6% · 치명타 +5%',
-      stats: { maxHpAdd: 5, armorDrAdd: 0.04, moveSpeedMult: 0.15, xpMult: 0.10, projDmgMult: 0.18, cdrAdd: 0.06, critAdd: 0.05 },
+      traitText: '최대 체력 +5 · 방어력 +4% · 이동속도 +15% · 경험치 +10% · 투사체 피해 +26% · 투사체 관통 +1 · 쿨타임 -6% · 치명타 +8%',
+      stats: { maxHpAdd: 5, armorDrAdd: 0.04, moveSpeedMult: 0.15, xpMult: 0.10, projDmgMult: 0.26, projPierceAdd: 1, cdrAdd: 0.06, critAdd: 0.08 },
       unlockedByDefault: true,
       unlockText: '기본 해금'
     },
@@ -172,8 +172,8 @@ window.GAME_DATA = (() => {
       color: '#38bdf8',
       startWeaponLabel: '이지스 배시 Lv.2 (자동 조준 방패 충격파 · 기절 · 임시 방벽)',
       startUpgrades: { aegis_bash: 2 },
-      traitText: '기본 체력 115 (+15) · 방어력 +14% · 이동속도 +8% · 근접 피해 +15% · 근접 범위 +8% · 근접 흡혈',
-      stats: { maxHpAdd: 15, armorDrAdd: 0.14, moveSpeedMult: 0.08, meleeDmgMult: 0.15, meleeAreaMult: 0.08, meleeLeech: 1 },
+      traitText: '기본 체력 115 (+15) · 방어력 +14% · 이동속도 +8% · 근접 피해 +24% · 근접 범위 +15% · 근접 흡혈',
+      stats: { maxHpAdd: 15, armorDrAdd: 0.14, moveSpeedMult: 0.08, meleeDmgMult: 0.24, meleeAreaMult: 0.15, meleeLeech: 1 },
       unlockedByDefault: true,
       unlockText: '기본 해금'
     },
@@ -186,8 +186,8 @@ window.GAME_DATA = (() => {
       color: '#c084fc',
       startWeaponLabel: '체인 라이트닝 Lv.2',
       startUpgrades: { chain: 2 },
-      traitText: '원소·반응 피해 +26% · 쿨타임 -8% · 범위 +12% · 피버 충전 +15%',
-      stats: { statusMult: 0.26, cdrAdd: 0.08, areaMult: 0.12, feverGainMult: 0.15 },
+      traitText: '방어력 +6% · 원소·반응 피해 +30% · 보스 피해 +12% · 쿨타임 -8% · 범위 +14% · 피버 충전 +15%',
+      stats: { armorDrAdd: 0.06, statusMult: 0.30, bossDmgMultAdd: 0.12, cdrAdd: 0.08, areaMult: 0.14, feverGainMult: 0.15 },
       unlockedByDefault: true,
       unlockText: '기본 해금'
     },
@@ -200,8 +200,8 @@ window.GAME_DATA = (() => {
       color: '#ffd166',
       startWeaponLabel: '보조 드론 Lv.2 (2기 · 본체 무사격)',
       startUpgrades: { drone: 2 },
-      traitText: '소환 피해 +20% · 쿨타임 -8% · 치명타 +8% · 행운 증가 · 시작 리롤 +1 / 제외 +1',
-      stats: { summonDmgMult: 0.20, cdrAdd: 0.08, critAdd: 0.08, luckAdd: 0.25, rerollAdd: 1, banishAdd: 1 },
+      traitText: '체력 +10 · 소환 피해 +26% · 쿨타임 -8% · 치명타 +8% · 행운 증가 · 시작 리롤 +1 / 제외 +1',
+      stats: { maxHpAdd: 10, summonDmgMult: 0.26, cdrAdd: 0.08, critAdd: 0.08, luckAdd: 0.25, rerollAdd: 1, banishAdd: 1 },
       unlockedByDefault: true,
       unlockText: '기본 해금'
     },
@@ -214,16 +214,16 @@ window.GAME_DATA = (() => {
       color: '#34d399',
       startWeaponLabel: '레일 저격총 Lv.2 (보스·고체력 우선 고치명 관통)',
       startUpgrades: { rail_sniper: 2 },
-      traitText: '체력 +10 · 방어력 +5% · 이속 +8% · 치명타 +12% · 치명 피해 +28% · 보스·실드 피해 +16% · 쿨타임 -10% · 치명 표식 · 치명 처치 쿨감',
+      traitText: '체력 +5 · 방어력 +3% · 이속 +8% · 치명타 +10% · 치명 피해 +22% · 보스·실드 피해 +16% · 쿨타임 -8% · 치명 표식 · 치명 처치 쿨감',
       stats: {
-        maxHpAdd: 10,
-        armorDrAdd: 0.05,
+        maxHpAdd: 5,
+        armorDrAdd: 0.03,
         moveSpeedMult: 0.08,
-        critAdd: 0.12,
-        critDmgAdd: 0.28,
+        critAdd: 0.10,
+        critDmgAdd: 0.22,
         bossDmgMultAdd: 0.16,
         shieldDmgMultAdd: 0.16,
-        cdrAdd: 0.10,
+        cdrAdd: 0.08,
         critMark: 1,
         critKillCdr: 1
       },
@@ -978,18 +978,18 @@ window.GAME_DATA = (() => {
   // 7. 적 11종 · 웨이브 이벤트 5종 · 60스테이지 6보스
   // =========================================================
   const ENEMIES = {
-    basic:    { name: '드론',       r: 10, hp: 26,  spd: 84,  dmg: 10, xp: 6,  color: '#ff3b7f', shape: 'circle' },
-    runner:   { name: '러너',       r: 8,  hp: 16,  spd: 146, dmg: 9,  xp: 7,  color: '#ff9f1c', shape: 'triangle' },
-    tank:     { name: '탱커',       r: 16, hp: 115, spd: 56,  dmg: 18, xp: 18, color: '#a855f7', shape: 'square' },
-    shooter:  { name: '슈터',       r: 11, hp: 42,  spd: 72,  dmg: 12, xp: 14, color: '#00f5d4', shape: 'diamond', shootCd: 2.2 },
-    splitter: { name: '슬라임',     r: 14, hp: 64,  spd: 68,  dmg: 14, xp: 15, color: '#80ed99', shape: 'hex', splits: 2, splitType: 'mini', splitInvuln: 0.28 },
-    mini:     { name: '미니슬라임', r: 7,  hp: 18,  spd: 126, dmg: 8,  xp: 4,  color: '#c7f9cc', shape: 'circle' },
-    elite:    { name: '엘리트',     r: 18, hp: 300, spd: 90,  dmg: 24, xp: 48, color: '#ffd166', shape: 'star', isElite: true, shieldRatio: 0.35 },
+    basic:    { name: '드론',       r: 10, hp: 28,  spd: 84,  dmg: 11, xp: 6,  color: '#ff3b7f', shape: 'circle' },
+    runner:   { name: '러너',       r: 8,  hp: 18,  spd: 146, dmg: 10, xp: 7,  color: '#ff9f1c', shape: 'triangle' },
+    tank:     { name: '탱커',       r: 16, hp: 126, spd: 56,  dmg: 19, xp: 18, color: '#a855f7', shape: 'square' },
+    shooter:  { name: '슈터',       r: 11, hp: 46,  spd: 72,  dmg: 13, xp: 14, color: '#00f5d4', shape: 'diamond', shootCd: 2.2 },
+    splitter: { name: '슬라임',     r: 14, hp: 70,  spd: 68,  dmg: 15, xp: 15, color: '#80ed99', shape: 'hex', splits: 2, splitType: 'mini', splitInvuln: 0.28 },
+    mini:     { name: '미니슬라임', r: 7,  hp: 20,  spd: 126, dmg: 9,  xp: 4,  color: '#c7f9cc', shape: 'circle' },
+    elite:    { name: '엘리트',     r: 18, hp: 335, spd: 90,  dmg: 26, xp: 48, color: '#ffd166', shape: 'star', isElite: true, shieldRatio: 0.38 },
 
-    charger:  { name: '돌진기',     r: 11, hp: 56,  spd: 88,  dmg: 17, xp: 18, color: '#ff595e', shape: 'arrow',  ai: 'charger',  chargeCd: 3.1 },
-    shielder: { name: '실드가디언', r: 15, hp: 102, spd: 65,  dmg: 18, xp: 26, color: '#38bdf8', shape: 'shield', ai: 'shielder', shieldRatio: 0.90 },
-    barrage:  { name: '탄막포격기', r: 13, hp: 86,  spd: 64,  dmg: 15, xp: 28, color: '#f472b6', shape: 'oct',    ai: 'barrage',  shootCd: 2.5 },
-    hydra:    { name: '군체분열기', r: 17, hp: 168, spd: 62,  dmg: 20, xp: 34, color: '#a3e635', shape: 'hex',    splits: 3, splitType: 'runner', splitInvuln: 0.35 }
+    charger:  { name: '돌진기',     r: 11, hp: 62,  spd: 88,  dmg: 18, xp: 18, color: '#ff595e', shape: 'arrow',  ai: 'charger',  chargeCd: 3.1 },
+    shielder: { name: '실드가디언', r: 15, hp: 110, spd: 65,  dmg: 19, xp: 26, color: '#38bdf8', shape: 'shield', ai: 'shielder', shieldRatio: 0.92 },
+    barrage:  { name: '탄막포격기', r: 13, hp: 94,  spd: 64,  dmg: 16, xp: 28, color: '#f472b6', shape: 'oct',    ai: 'barrage',  shootCd: 2.5 },
+    hydra:    { name: '군체분열기', r: 17, hp: 182, spd: 62,  dmg: 21, xp: 34, color: '#a3e635', shape: 'hex',    splits: 3, splitType: 'runner', splitInvuln: 0.35 }
   };
 
   const WAVE_EVENTS = [

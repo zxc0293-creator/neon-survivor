@@ -1152,7 +1152,7 @@
             const baseA = Math.atan2(target.y - p.y, target.x - p.x);
             const spd = 560 * pSpeed;
             const ovCount = 1 + multiLv;
-            const ovDmg = Math.round(118 / (1 + multiLv * 0.22));
+            const ovDmg = Math.round(96 / (1 + multiLv * 0.22));
             for (let oi = 0; oi < ovCount; oi++) {
               if (state.bullets.length >= 260) break;
               const a = baseA + (oi - (ovCount - 1) / 2) * 0.18;
@@ -1167,7 +1167,7 @@
                 r: 12.5 * pSize,
                 dmg: ovDmg,
                 bouncesLeft: 10,
-                bounceAmp: 0.15,
+                bounceAmp: 0.09,
                 sizeAmp: 0.10,
                 pierce: 0,
                 life: 3.4,
@@ -2077,21 +2077,34 @@
         const curSpd = Math.max(Math.hypot(p.vx || 0, p.vy || 0), state.stats.moveSpeed || CONFIG.PLAYER_BASE_SPEED);
         const spdRatio = clamp((curSpd - CONFIG.PLAYER_BASE_SPEED) / (CONFIG.PLAYER_BASE_SPEED * 0.6), 0, 1);
         const spdBonus = 1 + spdRatio * (isEvoB ? 0.90 : 0.25);
-        const life = isEvoA ? 4.5 : (isEvoB ? 0.80 : (2.4 + trLv * 0.35));
+        const life = isEvoA ? 4.5 : (isEvoB ? 0.65 : (2.4 + trLv * 0.35));
+        const trailR = (isEvoA ? 78 : (isEvoB ? 72 : (28 + trLv * 5))) * area;
+        const trailBurnDps = (isEvoA ? ((10 + 5 * 5) * 2) : (10 + trLv * 5)) * state.stats.dmgMult;
         state.zones.push({
           source: isEvoA ? 'evo_phoenix_wake' : (isEvoB ? 'evo_ignition_trail' : 'trail'),
           ownerId: p.id,
           isTrail: true,
           isIgnitionTrail: isEvoB,
-          detonateDmg: isEvoB ? Math.round(78 * spdBonus) : 0,
+          detonateDmg: isEvoB ? Math.round(210 * spdBonus) : 0,
           x: p.x, y: p.y,
-          r: (isEvoA ? 58 : (isEvoB ? 54 : (28 + trLv * 5))) * area,
-          dmg: (isEvoA ? 42 : (isEvoB ? 28 : (12 + trLv * 6))) * spdBonus,
-          burnDps: (isEvoA ? ((10 + 5 * 5) * 2) : (10 + trLv * 5)) * state.stats.dmgMult,
+          r: trailR,
+          dmg: (isEvoA ? 78 : (isEvoB ? 52 : (12 + trLv * 6))) * spdBonus,
+          burnDps: trailBurnDps,
           tickTimer: 0,
           life, maxLife: life,
           type: isEvoA ? 'phoenix_wake' : (isEvoB ? 'ignition_trail' : 'fire_trail')
         });
+        if (isEvoA) {
+          const burstR = trailR * 1.15;
+          forEachEnemyNear(state, p.x, p.y, burstR, (e) => {
+            if (distSq(p.x, p.y, e.x, e.y) <= (burstR + e.r) * (burstR + e.r)) {
+              damageEnemy(state, e, Math.round(68 * spdBonus), {
+                source: 'evo_phoenix_wake', color: '#7dd3fc',
+                forceStatus: 'burn', statusDur: 4.0, statusExtra: { dps: trailBurnDps }
+              });
+            }
+          });
+        }
         if (state.particles.length < 235) {
           spawnParticles(state, p.x, p.y, isEvoA ? '#7dd3fc' : '#fb923c', (isEvoA || isEvoB) ? 3 : 2, 70);
         }
@@ -2105,22 +2118,22 @@
       if (t.aegis_bash <= 0) {
         const isEvoA = !!evo.evo_titan_aegis;
         const isEvoB = !!evo.evo_reactive_fortress;
-        t.aegis_bash = (isEvoA ? 1.10 : (isEvoB ? 1.20 : Math.max(0.95, 1.75 - bashLv * 0.16))) * cdr * getOcCdrMult(state, 'aegis_bash');
+        t.aegis_bash = (isEvoA ? 0.90 : (isEvoB ? 1.20 : Math.max(0.95, 1.75 - bashLv * 0.16))) * cdr * getOcCdrMult(state, 'aegis_bash');
         const bashEff = Math.min(getOcAreaMult(state, 'aegis_bash') > 1 ? 1.42 : 1.25, bashScale * getOcAreaMult(state, 'aegis_bash'));
-        const bashR = (isEvoB ? 175 : (isEvoA ? 118 : (84 + bashLv * 6))) * bashEff;
+        const bashR = (isEvoB ? 175 : (isEvoA ? 158 : (84 + bashLv * 6))) * bashEff;
         const nearTarget = findNearestEnemy(state, p.x, p.y, bashR * 1.55);
         const faceA = nearTarget
           ? Math.atan2(nearTarget.y - p.y, nearTarget.x - p.x)
           : Math.atan2(p.facingY || 0, p.facingX || 1);
         const arc = isEvoA ? Math.PI : (isEvoB ? 0.78 : 1.02);
 
-        const hpScaleDmg = p.maxHp * (isEvoA ? 0.50 : (isEvoB ? 0.42 : (0.16 + bashLv * 0.04)));
+        const hpScaleDmg = p.maxHp * (isEvoA ? 0.85 : (isEvoB ? 0.42 : (0.16 + bashLv * 0.04)));
         let storedBonus = 0;
         if (isEvoB && (p.reactiveCharge || 0) > 0) {
           storedBonus = p.reactiveCharge;
           p.reactiveCharge = 0;
         }
-        const dmg = (isEvoB ? 92 : (isEvoA ? 98 : (32 + bashLv * 13))) + hpScaleDmg + storedBonus;
+        const dmg = (isEvoB ? 92 : (isEvoA ? 140 : (32 + bashLv * 13))) + hpScaleDmg + storedBonus;
 
         playLocalSfx(state, 'shockwave');
         if (isEvoA) {
@@ -2176,7 +2189,8 @@
           }
           hitCount++;
           if (e.isBoss) hitBoss = true;
-          damageEnemy(state, e, dmg, {
+          const bashHitDmg = (isEvoA && (e.isBoss || e.isElite)) ? Math.round(dmg * 1.35) : dmg;
+          damageEnemy(state, e, bashHitDmg, {
             source: isEvoB ? 'evo_reactive_fortress' : (isEvoA ? 'evo_titan_aegis' : 'aegis_bash'),
             color: (isEvoA || isEvoB) ? '#ffd166' : '#38bdf8',
             knockback: (isEvoA || isEvoB) ? 44 : 34

@@ -700,16 +700,17 @@
           bt.y += (dy / dist) * step;
         }
         if (bt.biteCd <= 0) {
-          const biteR = isBehemoth ? 76 * area : (isVampSwarm ? 34 : 24);
+          const biteR = isBehemoth ? 76 * area : (isVampSwarm ? 48 : 24);
           let bitCount = 0;
-          const maxBites = isBehemoth ? 8 : (isVampSwarm ? 2 : 1); // v7.2: 뱀파이어 편대 동시 물기 3 -> 2
+          const maxBites = isBehemoth ? 8 : (isVampSwarm ? 4 : 1);
           forEachEnemyNear(state, bt.x, bt.y, biteR, (hitEnemy) => {
             if (bitCount >= maxBites) return false;
             if ((hitEnemy.invulnTimer || 0) > 0) return;
             if (distSq(bt.x, bt.y, hitEnemy.x, hitEnemy.y) > (biteR + hitEnemy.r) * (biteR + hitEnemy.r)) return;
             bitCount++;
-            let bDmg = isBehemoth ? 88 : (isVampSwarm ? 30 : (17 + batLv * 7)); // v7.2: 뱀파이어 편대 물기 피해 42 -> 30
-            if ((isVampSwarm || isBehemoth) && hitEnemy.hp <= (hitEnemy.maxHp || 1) * 0.40) bDmg *= 1.35;
+            let bDmg = isBehemoth ? 88 : (isVampSwarm ? 56 : (17 + batLv * 7));
+            if (isVampSwarm && hitEnemy.hp <= (hitEnemy.maxHp || 1) * 0.50) bDmg *= 1.50;
+            else if (isBehemoth && hitEnemy.hp <= (hitEnemy.maxHp || 1) * 0.40) bDmg *= 1.35;
             const batSrc = isBehemoth ? 'evo_blood_behemoth' : (isVampSwarm ? 'evo_vampire_swarm' : 'crimson_bat');
             damageEnemy(state, hitEnemy, bDmg, {
               source: batSrc,
@@ -727,7 +728,7 @@
             if (isBehemoth) {
               addEffect(state, { type: 'slash', x: bt.x, y: bt.y, angle: bt.angle, r: biteR * 0.9, arc: 1.6, isEvo: true, color: '#ff2a85', life: 0.18, maxLife: 0.18 });
             }
-            bt.biteCd = (isBehemoth ? 0.48 : (isVampSwarm ? 0.40 : Math.max(0.32, 0.56 - batLv * 0.05))) * cdr * sumCd; // v7.2: 뱀파이어 편대 물기 쿨 0.32 -> 0.40
+            bt.biteCd = (isBehemoth ? 0.48 : (isVampSwarm ? 0.28 : Math.max(0.32, 0.56 - batLv * 0.05))) * cdr * sumCd;
             if ((p._batHealCd || 0) <= 0 && p.hp < p.maxHp) {
               p._batHealCd = isBehemoth ? 0.95 : (isVampSwarm ? 0.85 : 1.15);
               const heal = isBehemoth ? 3.0 : (isVampSwarm ? 2.0 : 1.5);
@@ -802,7 +803,7 @@
             const maxR = Math.max(a.linkR, b.linkR);
             if (distSq(a.x, a.y, b.x, b.y) <= maxR * maxR) {
               linkedAny = true;
-              const lineDmg = isFortress ? Math.max(a.dmg, Math.round((18 + (u.pylon || 5) * 8) * 2.2)) : a.dmg;
+              const lineDmg = isFortress ? Math.max(a.dmg, Math.round((18 + (u.pylon || 5) * 8) * 3.0)) : a.dmg;
               forEachEnemyNearRect(state, a.x, a.y, b.x, b.y, linkHalfW, (e) => {
                 if (hitThisTick.has(e)) return;
                 const d2 = pointToSegDistSq(e.x, e.y, a.x, a.y, b.x, b.y);
@@ -819,13 +820,13 @@
             }
           }
         }
-        if (!linkedAny) {
+        if (!linkedAny || isFortress) {
           for (const py of state.pylons) {
-            const zapR = (isFortress ? 125 : 88) * area;
+            const zapR = (isFortress ? 165 : 88) * area;
             forEachEnemyNear(state, py.x, py.y, zapR, (e) => {
               if (!hitThisTick.has(e) && distSq(py.x, py.y, e.x, e.y) <= zapR * zapR) {
                 hitThisTick.add(e);
-                damageEnemy(state, e, py.dmg * 0.85, {
+                damageEnemy(state, e, py.dmg * (isFortress ? 1.35 : 0.85), {
                   source: isTether ? 'evo_arc_tether' : (isFortress ? 'evo_fortress' : 'pylon'),
                   color: '#fde047',
                   forceStatus: 'shock',
@@ -1201,7 +1202,7 @@
 
       z.tickTimer -= dt;
       if (z.tickTimer <= 0) {
-        z.tickTimer = 0.35;
+        z.tickTimer = (z.type === 'phoenix_wake' || z.type === 'ignition_trail') ? 0.25 : 0.35;
         forEachEnemyNear(state, z.x, z.y, z.r, (e) => {
           if (distSq(z.x, z.y, e.x, e.y) <= (z.r + e.r) * (z.r + e.r)) {
             if (z.type === 'thunder_anvil') {
@@ -1616,12 +1617,12 @@
               if (b.sizeAmp) b.r = Math.min(34, b.r * (1 + b.sizeAmp));
               // 오버로드 디스크(B): 10회째 도탄 완료 시 초대형 폭발
               if (b.isOverloadDisc && b.bouncesLeft === 0) {
-                const boomR = 138 * state.stats.areaMult;
+                const boomR = 118 * state.stats.areaMult;
                 addEffect(state, { type: 'explosion', x: e.x, y: e.y, r: 16, maxR: boomR, color: '#facc15', life: 0.34, maxLife: 0.34 });
                 if (isLocalContext(state)) window.SoundEngine.play('explosion');
                 forEachEnemyNear(state, e.x, e.y, boomR, (other) => {
                   if (distSq(e.x, e.y, other.x, other.y) <= (boomR + other.r) * (boomR + other.r)) {
-                    damageEnemy(state, other, Math.round(b.dmg * 1.35), { source: 'evo_overload_disc', color: '#fde047', knockback: 26 });
+                    damageEnemy(state, other, Math.round(b.dmg * 1.00), { source: 'evo_overload_disc', color: '#fde047', knockback: 26 });
                   }
                 });
                 swapPop(state.bullets, i);

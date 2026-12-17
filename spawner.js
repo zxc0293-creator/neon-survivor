@@ -465,8 +465,8 @@
       let totalW = 0;
       for (let wi = 0; wi < weights.length; wi++) totalW += weights[wi][1];
 
-      // v7.21 후반 전술 편대 스폰 (ST.37+): 실드가디언+탄막포격기 호위 편대 또는 돌진기 다수 동시 출현
-      if (st >= 37 && Math.random() < 0.28) {
+      // 중후반 전술 편대 스폰 (ST.24+): 실드가디언+탄막포격기 호위 편대 또는 돌진기 다수 동시 출현
+      if (st >= 24 && Math.random() < (st >= 37 ? 0.32 : 0.22)) {
         const sqPos = pickSpawnPos(560, 740);
         if (Math.random() < 0.55) {
           spawnEnemy('shielder', { x: sqPos.x, y: sqPos.y });
@@ -496,7 +496,7 @@
 
     App.state.eliteTimer -= dt;
     if (App.state.eliteTimer <= 0) {
-      App.state.eliteTimer = Math.max(7.5, 15 - App.state.stage * 0.16);
+      App.state.eliteTimer = Math.max(6.5, 13.5 - App.state.stage * 0.15);
       spawnEnemy('elite');
       if (App.state.stage >= 25 && Math.random() < Math.min(0.65, 0.25 + (App.state.stage - 25) * 0.01)) {
         spawnEnemy('elite');
